@@ -1,6 +1,6 @@
 # Alfred Studio
 
-A single-user Facebook publishing dashboard. The static website runs on GitHub
+A single-user Facebook and Instagram publishing dashboard. The static website runs on GitHub
 Pages; GitHub Actions runs the existing Python scripts. Drafts and schedules are
 JSON files in a private Git branch. A small serverless gateway checks the studio
 password and connects to GitHub. There is no database.
@@ -282,6 +282,66 @@ secrets of the same name, which remain the defaults.
 
 The bot is available in the GitHub installation only, not in the Cloudflare installation.
 
+## Instagram
+
+Each post can go to Facebook, Instagram, or both. This works in the GitHub
+installation only. The Cloudflare installation does not support Instagram yet, and
+its website does not show the Instagram choices.
+
+### Set up Instagram
+
+1. Make the Instagram account a **Business** or **Creator** account (in the Instagram
+   app: Settings → Account type).
+2. Link it to your Facebook Page (Page settings → Linked accounts).
+3. If Meta asks for **Page Publishing Authorization**, complete it. Until then,
+   Instagram cannot publish.
+4. Make a new Page token. Run `.venv/bin/python scripts/facebook_page_token.py` again. In
+   the Graph API Explorer, give the short-lived token the permissions
+   `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`
+   and `instagram_content_publish`. The script saves the Page token as
+   `FB_PAGE_ACCESS_TOKEN` and the linked Instagram account's ID as `IG_USER_ID`
+   in `.env`. Instagram uses the same Page token as Facebook.
+5. Save `IG_USER_ID` in **Settings → Instagram → Instagram account ID** (numbers only),
+   and save the new Page token in **Settings → Facebook**. Or add both as Actions
+   secrets in the private automation repository (`IG_USER_ID`,
+   `FB_PAGE_ACCESS_TOKEN`). The helper `scripts/configure_automation.py` also uploads them
+   from `.env`.
+6. Redeploy the gateway by hand (see below).
+
+The gateway must be redeployed after this update, for the media link, the post
+targets and the Telegram changes:
+
+```bash
+npx wrangler deploy -c gateway/wrangler.jsonc
+```
+
+### How it works
+
+- **Per-post choice.** The editor has **Facebook** and **Instagram** checkboxes
+  (**Post to**). Recurring schedules have the same choice. Posts and schedules made
+  before this update stay Facebook only.
+- **Link posts skip Instagram.** News posts are links, and Instagram cannot post
+  links. They go to Facebook only, and the result shows "Skipped on Instagram".
+- **Caption limit.** Instagram captions can have at most 2,200 characters (Facebook
+  allows more). The editor shows a counter and will not publish a longer caption to
+  Instagram.
+- **Photo shape.** Instagram only accepts photos between 4:5 (tall) and 1.91:1
+  (wide). Other photos are padded with borders to fit and sent as JPEG.
+- **Temporary public link.** Instagram downloads the media from a web address, so the
+  studio saves a copy under a long random name and serves it from the gateway at
+  `/media/<random name>.jpg` (`.mp4` for videos). Only someone who has the link can
+  open it. It expires on its own (videos get up to 6 hours) and is removed after
+  Instagram finishes. Videos are published as Reels.
+- **Facebook first.** Facebook publishes first and its result is saved. If Facebook
+  is uncertain, Instagram is not tried.
+- **Problems are warnings.** If Instagram fails after Facebook worked, the post stays
+  **published** with an Instagram warning, and it shows under **Activity → Needs
+  attention**. Instagram is never retried by itself: check the Instagram account
+  before posting again.
+- **Telegram bot.** Say where to post ("post it on Instagram too"). The bot shows the
+  choice before you tap **Approve**, and the result message says what happened on each
+  network.
+
 ## Recurring schedules
 
 Choose the format, weekdays, preferred time, timezone, and action:
@@ -393,12 +453,13 @@ model edits are rejected. The standalone CLI keeps its environment configuration
 
 ## Credentials
 
-Settings can replace the Facebook Page token, Page ID, OpenAI API key, Google
+Settings can replace the Facebook Page token, Page ID, Instagram account ID
+(see [Instagram](#instagram)), OpenAI API key, Google
 service account JSON, and source folder IDs. Blank fields leave existing values in
 place. Existing secret values cannot be retrieved through the website.
 
 Page ID and folder IDs appear as editable saved values. Models are managed in the
-separate **AI model** section. The worker copies seven allowlisted non-secret fields
+separate **AI model** section. The worker copies eight allowlisted non-secret fields
 (including the legacy model values for migration) into private state at
 the beginning of each run. **Refresh saved values** requests a worker check to load
 the current values; it does not publish posts. The timestamp shows when the values
