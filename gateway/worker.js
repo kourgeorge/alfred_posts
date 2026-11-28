@@ -2,7 +2,7 @@
 // GitHub installation: state and uploads live on the private repository's
 // studio-state branch, credentials are Actions secrets, and commands run in
 // GitHub Actions (deployment/studio.yml). The shared logic is in core.js.
-import { HttpError, base64, createGateway, encoder } from './core.js';
+import { HttpError, base64, createGateway, encoder, unbase64 } from './core.js';
 
 const REPOSITORY = 'kourgeorge/alfred_posts_automation';
 // The studio's own address, and the GitHub Pages address it replaced (kept working).
@@ -52,23 +52,38 @@ function readMedia(env, path, limit) {
     headers:{Accept:'application/vnd.github.raw+json'}});
 }
 
-async function saveUploadFile(env, path, bytes) {
-  if (!(await github(env, '')).private) throw new HttpError(403, 'Uploads require a private automation repository.');
+// Git's id for a file with these bytes (what GitHub reports as the file's sha).
+async function blobSha(bytes) {
   const prefix = encoder.encode(`blob ${bytes.length}\0`);
   const object = new Uint8Array(prefix.length + bytes.length); object.set(prefix); object.set(bytes, prefix.length);
-  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-1', object))].map(b=>b.toString(16).padStart(2,'0')).join('');
-  const content = base64(bytes);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1', object))].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// content is checked base64 of size bytes. It goes to GitHub as it is: a 2 MiB part is
+// never decoded, encoded again or hashed unless the file already exists (CPU limit).
+async function saveUpload(env, path, content, size, ownSha) {
+  if (!(await github(env, '')).private) throw new HttpError(403, 'Uploads require a private automation repository.');
+  // Base64 holds no quote or backslash, so it can go into the JSON text without escaping.
+  const body = `{"branch":"studio-state","message":"Save private Studio upload","content":"${content}"}`;
+  let sha;
   for (let attempt = 0; attempt < 3; attempt++) {
-    const result = await github(env, `/contents/${path}`, {method:'PUT', allowConflict:true,
-      body:JSON.stringify({branch:'studio-state', message:'Save private Studio upload', content})});
-    if (result?.content?.sha === sha) return {sha, size:bytes.length};
+    const result = await github(env, `/contents/${path}`, {method:'PUT', allowConflict:true, body});
+    const saved = result?.content;
+    if (typeof saved?.sha === 'string' && /^[0-9a-f]{40}$/.test(saved.sha) && (saved.size === undefined || saved.size === size))
+      return {sha:saved.sha, size};
     if (!result?.conflict) throw new HttpError(502, 'The upload could not be saved. Try again.');
     const existing = await github(env, `/contents/${path}?ref=studio-state`, {allowMissing:true});
-    if (existing?.sha === sha) return {sha, size:bytes.length};
-    if (existing) throw new HttpError(409, 'This upload already contains a different file. Choose the file again.');
+    if (existing) {
+      sha ??= await ownSha();
+      if (existing.sha === sha) return {sha, size};
+      throw new HttpError(409, 'This upload already contains a different file. Choose the file again.');
+    }
   }
   throw new HttpError(503, 'The upload storage is busy. Try again shortly.');
 }
+
+const saveUploadFile = (env, path, bytes) => saveUpload(env, path, base64(bytes), bytes.length, () => blobSha(bytes));
+const saveUploadBase64 = (env, path, content, size) => saveUpload(env, path, content, size, () => blobSha(unbase64(content)));
 
 async function readUploadPart(env, path) {
   let entry = await github(env, `/contents/${path}?ref=studio-state`, {allowMissing:true});
@@ -113,6 +128,7 @@ export const githubBackend = {
     await github(env, `/actions/secrets/${name}`, { method: 'PUT', body: JSON.stringify({ encrypted_value: value.encrypted_value, key_id: value.key_id }) });
   },
   writeUpload: saveUploadFile,
+  writeUploadBase64: saveUploadBase64,
   readUpload: readUploadPart,
   readMedia,
   readFile,
