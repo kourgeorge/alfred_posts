@@ -2,6 +2,8 @@
 import base64
 import hashlib
 import io
+import os
+import time
 from urllib.parse import urlparse
 
 import requests
@@ -10,8 +12,20 @@ from PIL import Image, ImageOps
 import content
 import drive
 import facebook
+import instagram
+from config import WorkflowError
 from studio.uploads import Uploads, validate_description, validate_media
 from studio.news import NewsService, public_url
+from studio.store import media_url
+
+# The public gateway that serves temporary media links (STUDIO.md "Password gateway").
+DEFAULT_GATEWAY = "https://alfred-studio-gateway.kourgeorge.workers.dev"
+VIDEO_LINK_TTL = 6 * 3600  # Reels may take a while; the link is removed once Instagram finishes.
+
+
+class InstagramUncertain(Exception):
+    """Instagram was asked to publish but did not confirm; never retry it blindly."""
+    uncertain = True
 
 
 def digest(data):
@@ -44,7 +58,9 @@ def thumbnail(data):
 class MediaService:
     def __init__(self, config, uploads=None):
         self.config = config
+        self.store = uploads  # Also stages the temporary public links Instagram fetches.
         self.uploads = Uploads(uploads) if uploads else None
+        self.sleep = time.sleep
 
     def check_upload(self, post_type, upload_id):
         item, data = self.uploads.read(upload_id)
@@ -131,3 +147,69 @@ class MediaService:
                          params={"fields": "id,permalink_url,status"}, timeout=30)
         r.raise_for_status()
         return r.json()
+
+    # Instagram. Photos must come from a public link; Reels are sent as bytes when
+    # Meta allows it, otherwise from a temporary link too.
+    def _link(self, data, content_type, ttl):
+        if self.store is None:
+            raise ValueError("Instagram needs the studio storage to share the media by link.")
+        token = self.store.stage_media(data, content_type, ttl)
+        gateway = os.environ.get("STUDIO_GATEWAY_URL") or DEFAULT_GATEWAY
+        return token, media_url(gateway, token, content_type)
+
+    def remove_media(self, token):
+        try:
+            self.store.remove_media(token)
+        except Exception:
+            pass  # Links expire on their own; removing early is only tidier.
+
+    def publish_instagram(self, draft, data):
+        """Returns {status: published|processing, container_id, id, url, media_token}.
+        An error before the publish request means nothing was posted; an error
+        during it is raised as InstagramUncertain."""
+        c, caption = self.config, draft["text"]
+        if draft["type"] == "video":
+            token = None
+            try:
+                container = instagram.create_reel_from_bytes(c, caption, data)
+            except Exception:
+                # Byte uploads need "Facebook Login for Business"; fall back to a link.
+                token, url = self._link(data, "video/mp4", VIDEO_LINK_TTL)
+                try:
+                    container = instagram.create_reel_container(c, caption, video_url=url)
+                except Exception:
+                    self.remove_media(token)
+                    raise
+            # Reels take time to process; the service publishes them once FINISHED.
+            return {"status": "processing", "container_id": container, "id": None, "url": None,
+                    "media_token": token}
+        token, url = self._link(instagram.prepare_jpeg(data), "image/jpeg", 3600)
+        try:
+            container = instagram.create_photo_container(c, url, caption)
+            status = instagram.container_status(c, container)
+            for _ in range(10):
+                if status != "IN_PROGRESS":
+                    break
+                self.sleep(3)
+                status = instagram.container_status(c, container)
+            if status != "FINISHED":
+                raise WorkflowError(f"Instagram photo was not ready (status {status}).")
+            result = self.finish_instagram(container)
+        finally:
+            self.remove_media(token)
+        return {"status": "published", "container_id": container, "media_token": None, **result}
+
+    def finish_instagram(self, container_id):
+        """Publish a FINISHED container; returns {id, url}."""
+        try:
+            media_id = instagram.publish_container(self.config, container_id)
+        except Exception as error:
+            raise InstagramUncertain(str(error)) from error
+        try:
+            link = instagram.permalink(self.config, media_id)
+        except Exception:
+            link = None  # The post is live; only its link is missing.
+        return {"id": media_id, "url": link if link and link.startswith("https://www.instagram.com/") else None}
+
+    def instagram_status(self, container_id):
+        return instagram.container_status(self.config, container_id)

@@ -19,9 +19,29 @@ def validate_schedule(value):
     days = value.get("days", [])
     if not days or any(type(d) is not int or d not in range(7) for d in days):
         raise ValueError("Choose at least one weekday.")
-    return {"name": name, "type": value["type"], "mode": value["mode"],
-            "timezone": value.get("timezone", "Asia/Jerusalem"), "time": value["time"],
-            "days": sorted(set(days)), "enabled": bool(value.get("enabled", True))}
+    result = {"name": name, "type": value["type"], "mode": value["mode"],
+              "timezone": value.get("timezone", "Asia/Jerusalem"), "time": value["time"],
+              "days": sorted(set(days)), "enabled": bool(value.get("enabled", True))}
+    # Only schedules that choose networks get the field, so older ones stay identical.
+    if "targets" in value:
+        result["targets"] = validate_targets(value["targets"])
+    return result
+
+
+NETWORKS = ("facebook", "instagram")
+
+
+def validate_targets(value):
+    """Where a post goes: a list with facebook, instagram or both."""
+    if (not isinstance(value, list) or not value or len(value) != len(set(value))
+            or any(target not in NETWORKS for target in value)):
+        raise ValueError("Choose Facebook, Instagram, or both.")
+    return [network for network in NETWORKS if network in value]
+
+
+def draft_targets(item):
+    """The networks a draft or schedule posts to; older ones without the field mean Facebook."""
+    return item.get("targets") or ["facebook"]
 
 
 def recent_slots(schedule, now=None, days_back=7):

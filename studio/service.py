@@ -9,7 +9,8 @@ import re
 from datetime import datetime, timezone
 
 from content import caption_prompt
-from studio.scheduler import TYPES, due_slot, parse_future, validate_schedule
+from instagram import CAPTION_LIMIT
+from studio.scheduler import TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
 from studio.store import now_iso
 from studio.models import fetch_models, save_model
@@ -70,7 +71,20 @@ def find_draft(state, draft_id):
     return draft
 
 
-def edit_draft(state, command):
+def check_targets(draft):
+    """Refuse what Instagram cannot take. News is a link: Instagram is skipped
+    when Facebook is also chosen, and refused when it is the only network."""
+    targets = draft_targets(draft)
+    if "instagram" not in targets:
+        return
+    if draft["type"] == "news":
+        if "facebook" not in targets:
+            raise ValueError("News posts share a link, which Instagram cannot post. Add Facebook to publish this post.")
+    elif len(draft["text"]) > CAPTION_LIMIT:
+        raise ValueError("The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.")
+
+
+def edit_draft(state, command, check=True):
     draft = find_draft(state, command["draft_id"])
     if draft["status"] not in ("draft", "scheduled", "failed"):
         raise ValueError("This post is already being published or has been published.")
@@ -80,7 +94,24 @@ def edit_draft(state, command):
     if not text or len(text) > 12000:
         raise ValueError("The caption must contain 1–12,000 characters.")
     draft.update(text=text, revision=draft["revision"] + 1, error=None)
+    if command.get("targets") is not None:
+        draft["targets"] = validate_targets(command["targets"])
+    if check:
+        check_targets(draft)
     return draft
+
+
+def mark_posted(state, item):
+    """Once any network has the post: resolve its missed run and remember the source."""
+    for missed in state.get("missed_runs", []):
+        if missed.get("draft_id") == item["id"]:
+            missed.update(status=item["status"], resolved_at=now_iso())
+    posted = state["posted"].setdefault(item["type"], [])
+    if item["source"]["key"] not in posted:
+        posted.append(item["source"]["key"])
+
+
+IG_UNCERTAIN = " Check Instagram before taking any further action. This post will not be retried automatically."
 
 
 class Studio:
@@ -95,9 +126,13 @@ class Studio:
             self._media = self.media_factory()
         return self._media
 
-    def generate(self, post_type, draft_id, schedule_id=None, upload_id=None, description=None, caption_style="default"):
+    def generate(self, post_type, draft_id, schedule_id=None, upload_id=None, description=None, caption_style="default",
+                 targets=None):
         if post_type not in POST_TYPES:
             raise ValueError("Unknown post type.")
+        if targets is not None:
+            targets = validate_targets(targets)
+            check_targets({"type": post_type, "targets": targets, "text": ""})
         state, _ = self.store.read()
         existing = next((d for d in state["drafts"] if d["id"] == draft_id), None)
         if existing:
@@ -120,6 +155,8 @@ class Studio:
             prepared = self.media.prepare(post_type, used, prompt=prompt)
         draft = {"id": draft_id, "type": post_type, "status": "draft", "revision": 1,
                  "created_at": now_iso(), "schedule_id": schedule_id, "caption_style": caption_style, **prepared}
+        if targets is not None:
+            draft["targets"] = targets
 
         def save(state):
             if not any(d["id"] == draft_id for d in state["drafts"]):
@@ -139,6 +176,9 @@ class Studio:
         if command.get("publish") and command.get("scheduled_at"):
             raise ValueError("Choose either to publish now or a publication time.")
         date = parse_future(command["scheduled_at"]) if command.get("scheduled_at") else None
+        targets = validate_targets(command["targets"]) if command.get("targets") is not None else None
+        if targets:
+            check_targets({"type": post_type, "targets": targets, "text": text})
         state, _ = self.store.read()
         if not any(d["id"] == draft_id for d in state["drafts"]):
             if sum(d["status"] in ("draft", "scheduled", "failed") for d in state["drafts"]) >= 30:
@@ -147,6 +187,8 @@ class Studio:
             draft = {"id": draft_id, "type": post_type, "status": "scheduled" if date else "draft", "revision": 1,
                      "created_at": now_iso(), "schedule_id": None, "caption_style": "default",
                      "scheduled_at": date, **prepared}
+            if targets:
+                draft["targets"] = targets
 
             def save(state):
                 if not any(d["id"] == draft_id for d in state["drafts"]):
@@ -191,13 +233,27 @@ class Studio:
                 status="failed", error="Could not verify the source media. Check the original file and generate a fresh draft if it changed."))
             raise
         self.store.change(lambda s: find_draft(s, draft["id"]).update(status="publishing"))
+        targets = draft_targets(draft)
+        if "facebook" in targets:
+            self._publish_facebook(draft, data, "instagram" in targets)
+        if "instagram" in targets:
+            # Facebook's result is already saved; an Instagram problem never undoes it.
+            self._publish_instagram(draft, data, alone="facebook" not in targets)
+        if draft["type"] == "video":
+            self.refresh_videos()
+            self.refresh_instagram()
+        return draft["id"]
+
+    def _publish_facebook(self, draft, data, instagram_next):
         try:
             result = self.media.publish(draft, data)
             if not result.get("id"):
                 raise RuntimeError("Facebook did not return a post ID.")
         except Exception:
+            extra = {"instagram": {"status": "skipped", "reason": "facebook_uncertain"}} if instagram_next else {}
             self.store.change(lambda s: find_draft(s, draft["id"]).update(
-                status="uncertain", error="Facebook did not return a confirmed result. Check the Facebook page before taking any further action. This post will not be retried automatically."))
+                status="uncertain", error="Facebook did not return a confirmed result. Check the Facebook page before taking any further action. This post will not be retried automatically.",
+                **extra))
             raise
         # Include the receipt in the Actions log even if the state API later fails.
         print(f"Facebook receipt for draft {draft['id']}: {result}", flush=True)
@@ -208,20 +264,82 @@ class Studio:
             item = find_draft(state, draft["id"])
             item.update(status="processing" if item["type"] == "video" else "published",
                         published_at=now_iso(), facebook_id=str(result["id"]), facebook_url=url)
-            for missed in state.get("missed_runs", []):
-                if missed.get("draft_id") == item["id"]:
-                    missed.update(status=item["status"], resolved_at=now_iso())
-            posted = state["posted"].setdefault(item["type"], [])
-            if item["source"]["key"] not in posted:
-                posted.append(item["source"]["key"])
+            mark_posted(state, item)
         self.store.change(finish)
-        if draft["type"] == "video":
-            self.refresh_videos()
-        return draft["id"]
+
+    def _publish_instagram(self, draft, data, alone):
+        failure = None
+        if draft["type"] == "news":
+            result = {"status": "skipped", "reason": "link"}
+        else:
+            try:
+                result = self.media.publish_instagram(draft, data)
+            except Exception as error:
+                failure = error
+                uncertain = getattr(error, "uncertain", False)
+                message = safe_error(error) + (IG_UNCERTAIN if uncertain else "")
+                result = {"status": "uncertain" if uncertain else "failed", "error": message}
+        print(f"Instagram result for draft {draft['id']}: {result.get('status')} {result.get('id') or ''}", flush=True)
+        record = {key: result.get(key) for key in ("status", "container_id", "id", "url", "error", "reason")}
+        if result.get("media_token"):
+            record["media_token"] = result["media_token"]
+
+        def finish(state):
+            item = find_draft(state, draft["id"])
+            item["instagram"] = record
+            if not alone:
+                return  # Facebook already set the post's status; this is only a warning.
+            if record["status"] in ("published", "processing"):
+                item.update(status=record["status"], published_at=now_iso())
+                mark_posted(state, item)
+            else:
+                item.update(status=record["status"], error=record["error"])
+        self.store.change(finish)
+        if alone and failure is not None:
+            raise failure
+
+    def refresh_instagram(self):
+        """Publish Reels Instagram has finished processing. Checked on every run."""
+        state, _ = self.store.read()
+        for draft in [d for d in state["drafts"] if (d.get("instagram") or {}).get("status") == "processing"]:
+            record = draft["instagram"]
+            try:
+                status = self.media.instagram_status(record["container_id"])
+            except Exception:
+                continue  # A later run checks again.
+            if status == "IN_PROGRESS":
+                continue
+            if status == "FINISHED":
+                def claim(state):
+                    item = find_draft(state, draft["id"])
+                    if (item.get("instagram") or {}).get("status") != "processing":
+                        return False
+                    item["instagram"]["status"] = "publishing"  # Stays so if the result is lost: never retried.
+                    return True
+                if not self.store.change(claim):
+                    continue
+                try:
+                    update = {"status": "published", "error": None, **self.media.finish_instagram(record["container_id"])}
+                except Exception as error:
+                    update = {"status": "uncertain", "error": safe_error(error) + IG_UNCERTAIN}
+            else:
+                update = {"status": "uncertain", "error": f"Instagram reported the Reel as {status.lower()} instead of ready to publish." + IG_UNCERTAIN}
+            if record.get("media_token"):
+                self.media.remove_media(record["media_token"])
+
+            def save(state, update=update):
+                item = find_draft(state, draft["id"])
+                item["instagram"].update(update)
+                item["instagram"].pop("media_token", None)
+                if "facebook" not in draft_targets(item):
+                    item["status"] = update["status"]
+                    if update["status"] == "uncertain":
+                        item["error"] = update["error"]
+            self.store.change(save)
 
     def refresh_videos(self):
         state, _ = self.store.read()
-        for draft in [d for d in state["drafts"] if d["status"] == "processing"]:
+        for draft in [d for d in state["drafts"] if d["status"] == "processing" and d.get("facebook_id")]:
             try:
                 result = self.media.video_status(draft["facebook_id"])
                 status = result.get("status", {})
@@ -289,11 +407,12 @@ class Studio:
             return self.store.change(save_prompt)
         if action == "generate":
             return self.generate(command.get("type"), command["id"], command.get("schedule_id"),
-                                 caption_style=command.get("caption_style", "default"))
+                                 caption_style=command.get("caption_style", "default"), targets=command.get("targets"))
         if action == "generate_upload":
             validate_id(command.get("upload_id"))
             return self.generate(command.get("type"), command["id"], upload_id=command["upload_id"],
-                                 description=command.get("description"), caption_style=command.get("caption_style", "default"))
+                                 description=command.get("description"), caption_style=command.get("caption_style", "default"),
+                                 targets=command.get("targets"))
         if action == "create_upload_draft":
             return self.create_upload_draft(command)
         if action == "replace_media":
@@ -303,7 +422,7 @@ class Studio:
         if action in ("save_draft", "schedule_draft", "cancel_draft"):
             date = parse_future(command.get("scheduled_at")) if action == "schedule_draft" else None
             def update(state):
-                draft = edit_draft(state, command)
+                draft = edit_draft(state, command, check=action != "cancel_draft")
                 if action == "schedule_draft":
                     draft.update(status="scheduled", scheduled_at=date)
                 elif action == "cancel_draft" or draft["status"] == "failed":
@@ -312,7 +431,7 @@ class Studio:
             return self.store.change(update)
         if action == "delete_draft":
             def delete(state):
-                draft = edit_draft(state, command)
+                draft = edit_draft(state, command, check=False)
                 draft.update(status="deleted", preview=None, scheduled_at=None)
             return self.store.change(delete)
         if action == "save_schedule":
@@ -344,6 +463,7 @@ class Studio:
         if action == "refresh":
             self.store.change(capture_missed)
             self.refresh_videos()
+            self.refresh_instagram()
             return None
         raise ValueError("Unknown command.")
 
@@ -379,6 +499,7 @@ class Studio:
         self.store.change(lambda s: s.setdefault("scheduler", {}).update(last_started_at=now.isoformat()))
         self.store.change(lambda s: capture_missed(s, now))
         self.refresh_videos()
+        self.refresh_instagram()
         state, _ = self.store.read()
         for item in state["drafts"]:
             if item["status"] == "scheduled" and datetime.fromisoformat(item["scheduled_at"]) <= now:
@@ -414,7 +535,10 @@ class Studio:
                     return
                 latest.update(last_status=draft["status"] if draft else "failed", last_error=error)
             try:
-                self.command({"id": draft_id, "action": "generate", "type": schedule["type"], "schedule_id": schedule["id"]})
+                generate = {"id": draft_id, "action": "generate", "type": schedule["type"], "schedule_id": schedule["id"]}
+                if schedule.get("targets"):
+                    generate["targets"] = schedule["targets"]
+                self.command(generate)
                 if schedule["mode"] == "publish":
                     self.command({"id": f"publish-{draft_id}", "action": "publish", "draft_id": draft_id, "revision": 1})
             except RuntimeError as error:
