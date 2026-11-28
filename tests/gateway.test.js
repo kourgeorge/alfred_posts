@@ -266,3 +266,22 @@ test('the public media address is built from the gateway address', async () => {
   for (const args of [['http://gateway.example', mediaToken, 'image/jpeg'], ['https://g', '../x', 'image/jpeg'], ['https://g', mediaToken, 'image/png']])
     assert.throws(() => mediaUrl(...args));
 });
+
+test('post targets accept facebook and instagram only, once each, and default when missing', async () => {
+  const { validateCommand, HttpError } = await import('../gateway/core.js');
+  const upload = {type:'image',upload_id:'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',text:'Hello'};
+  const withTargets = targets => (targets === undefined ? {} : {targets});
+  const commands = [
+    targets => ({id:'save-1',action:'save_draft',draft_id:'d1',...withTargets(targets)}),
+    targets => ({id:'sched-1',action:'schedule_draft',draft_id:'d1',...withTargets(targets)}),
+    targets => ({id:'pub-1',action:'publish',draft_id:'d1',...withTargets(targets)}),
+    targets => ({id:'upl-1',action:'create_upload_draft',...upload,...withTargets(targets)}),
+    targets => ({id:'rec-1',action:'save_schedule',schedule:{type:'image',...withTargets(targets)}}),
+  ];
+  for (const make of commands) {
+    for (const targets of [undefined, ['facebook'], ['instagram'], ['facebook','instagram'], ['instagram','facebook']])
+      assert.deepEqual(validateCommand(make(targets)), make(targets));
+    for (const targets of [[], ['twitter'], ['facebook','facebook'], ['Facebook'], 'facebook', null, {}, ['facebook','instagram','facebook']])
+      assert.throws(() => validateCommand(make(targets)), error => error instanceof HttpError && error.status === 400);
+  }
+});

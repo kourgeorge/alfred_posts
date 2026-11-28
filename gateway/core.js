@@ -101,6 +101,12 @@ export function uploadManifest(value, id) {
   return {id, name, type, mime, size, parts, sha256};
 }
 
+const TARGETS = ['facebook', 'instagram'];
+function validTargets(value) {
+  return Array.isArray(value) && value.length >= 1 && value.length <= TARGETS.length
+    && value.every(item => TARGETS.includes(item)) && new Set(value).size === value.length;
+}
+
 export function validateCommand(command) {
   if (!command || !actions.has(command.action) || typeof command.id !== 'string' || !/^[\w-]{1,100}$/.test(command.id))
     throw new HttpError(400, 'Invalid studio command.');
@@ -130,6 +136,13 @@ export function validateCommand(command) {
     || typeof command.prompt !== 'string' || !command.prompt.trim() || command.prompt.length > 8000
     || !Number.isInteger(command.revision) || command.revision < 0))
     throw new HttpError(400, 'Choose a post format and enter a prompt of 1–8,000 characters.');
+  // Which networks a post goes to. Missing means ["facebook"], as before.
+  if (['save_draft', 'schedule_draft', 'publish', 'create_upload_draft'].includes(command.action)
+    && command.targets !== undefined && !validTargets(command.targets))
+    throw new HttpError(400, 'Choose Facebook, Instagram, or both.');
+  if (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
+    && command.schedule.targets !== undefined && !validTargets(command.schedule.targets))
+    throw new HttpError(400, 'Choose Facebook, Instagram, or both.');
   if (command.action === 'save_model' && (typeof command.model !== 'string'
     || !/^[a-zA-Z0-9._-]{1,150}$/.test(command.model)
     || !Number.isInteger(command.revision) || command.revision < 0))
