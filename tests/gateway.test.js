@@ -42,7 +42,7 @@ test('only fixed repository endpoints and approved service secrets are available
   const token = await login(); const calls = [];
   const upstream = mock.method(globalThis, 'fetch', async (url, options) => {
     calls.push({url,options});
-    if (url.endsWith('/actions/secrets?per_page=100')) return Response.json({ secrets: [{name:'OPENAI_API_KEY'},{name:'UNRELATED_SECRET'}] });
+    if (url.endsWith('/actions/secrets?per_page=100')) return Response.json({ secrets: [{name:'OPENAI_API_KEY'},{name:'IG_USER_ID'},{name:'UNRELATED_SECRET'}] });
     if (options.method === 'POST' || options.method === 'PUT') return new Response(null, { status: 204 });
     return Response.json({ drafts: [], schedules: [], operations: [] });
   });
@@ -78,8 +78,9 @@ test('only fixed repository endpoints and approved service secrets are available
       assert.deepEqual(JSON.parse(JSON.parse(calls.at(-1).options.body).inputs.command),command);
     }
     const status = await worker.fetch(request('/api/secrets', {token}), env);
-    assert.deepEqual(await status.json(), {secrets:[{name:'OPENAI_API_KEY'}]});
+    assert.deepEqual(await status.json(), {secrets:[{name:'OPENAI_API_KEY'},{name:'IG_USER_ID'}]});
     assert.equal((await worker.fetch(request('/api/secrets/OPENAI_API_KEY', {method:'PUT',token,value:{key_id:'123',encrypted_value:'YWJjZA=='}}), env)).status, 204);
+    assert.equal((await worker.fetch(request('/api/secrets/IG_USER_ID', {method:'PUT',token,value:{key_id:'123',encrypted_value:'YWJjZA=='}}), env)).status, 204);
     assert.equal((await worker.fetch(request('/api/secrets/TAVILY_API_KEY', {method:'PUT',token,value:{key_id:'123',encrypted_value:'YWJjZA=='}}), env)).status, 204);
     const count = calls.length;
     for (const invalid of [{model:''},{model:'../../private'},{model:123},{model:'x'.repeat(151)},{revision:-1},{revision:null}])

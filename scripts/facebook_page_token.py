@@ -2,8 +2,10 @@
 
 Usage: .venv/bin/python scripts/facebook_page_token.py
 Asks for the app ID, app secret and a short-lived user token from the Graph API
-Explorer (with pages_show_list, pages_read_engagement and pages_manage_posts).
+Explorer (with pages_show_list, pages_read_engagement, pages_manage_posts,
+instagram_basic and instagram_content_publish).
 Nothing secret is printed; the Page token is written to .env as FB_PAGE_ACCESS_TOKEN.
+If the Page has a linked Instagram Business or Creator account, its ID is saved as IG_USER_ID.
 """
 from getpass import getpass
 import os
@@ -14,6 +16,8 @@ import requests
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = ROOT / ".env"
+PERMISSIONS = ("pages_show_list", "pages_read_engagement", "pages_manage_posts",
+               "instagram_basic", "instagram_content_publish")
 
 
 def graph(version, path, **params):
@@ -30,6 +34,7 @@ def main():
     page_id = os.environ.get("FB_PAGE_ID", "")
     app_id = input("App ID: ").strip()
     app_secret = getpass("App secret (hidden): ").strip()
+    print(f"In the Graph API Explorer, tick these permissions: {', '.join(PERMISSIONS)}")
     short_token = getpass("Short-lived user token (hidden): ").strip()
 
     long_token = graph(version, "oauth/access_token", grant_type="fb_exchange_token", client_id=app_id,
@@ -54,6 +59,21 @@ def main():
     set_key(ENV_FILE, "FB_PAGE_ID", page["id"])
     set_key(ENV_FILE, "FB_PAGE_ACCESS_TOKEN", page["access_token"])
     print(f"Saved FB_PAGE_ID and FB_PAGE_ACCESS_TOKEN to {ENV_FILE.name}.")
+
+    missing = [name for name in ("instagram_basic", "instagram_content_publish") if name not in info.get("scopes", [])]
+    if missing:
+        print(f"Instagram not set up: the token is missing {', '.join(missing)}. "
+              "Tick them in the Explorer and run this script again.")
+        return
+    linked = graph(version, page["id"], access_token=page["access_token"],
+                   fields="instagram_business_account").get("instagram_business_account")
+    if not linked:
+        print("Instagram not set up: this Page has no linked Instagram Business or Creator account. "
+              "Link one in the Page settings (or Meta Business Suite), then run this script again.")
+        return
+    set_key(ENV_FILE, "IG_USER_ID", linked["id"])
+    print(f"Instagram account: {linked['id']}")
+    print(f"Saved IG_USER_ID to {ENV_FILE.name}.")
 
 
 if __name__ == "__main__":
