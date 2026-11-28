@@ -10,7 +10,7 @@ const ORIGINS = ['https://alfstudio.kour.me', 'https://kourgeorge.github.io'];
 const UPLOAD_CHUNK = 2 * 1024 * 1024;
 
 async function github(env, path, options = {}) {
-  const {allowMissing, allowConflict, ...fetchOptions} = options;
+  const {allowMissing, allowConflict, raw, ...fetchOptions} = options;
   let response;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 20000);
@@ -34,8 +34,22 @@ async function github(env, path, options = {}) {
       ? 'The automation connection needs attention. Please contact the site owner.'
       : 'The automation request could not be completed. Please try again shortly.');
   }
+  if (raw) {
+    // Raw file bytes, refused when larger than the caller's limit.
+    if (Number(response.headers.get('Content-Length')) > raw) throw new HttpError(502, 'This file is too large.');
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.length > raw) throw new HttpError(502, 'This file is too large.');
+    return bytes;
+  }
   const text = await response.text();
   return text ? JSON.parse(text) : null;
+}
+
+// Staged public media (core.js checks the token and expiry); never any other folder.
+function readMedia(env, path, limit) {
+  if (!/^media\/[0-9a-f]{32}\/(?:manifest\.json|part-\d{2}\.bin)$/.test(path)) throw new HttpError(404, 'Not found.');
+  return github(env, `/contents/${path}?ref=studio-state`, {allowMissing:true, raw:limit,
+    headers:{Accept:'application/vnd.github.raw+json'}});
 }
 
 async function saveUploadFile(env, path, bytes) {
@@ -100,6 +114,7 @@ export const githubBackend = {
   },
   writeUpload: saveUploadFile,
   readUpload: readUploadPart,
+  readMedia,
   readFile,
   writeFile,
 };

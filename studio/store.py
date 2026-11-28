@@ -2,7 +2,11 @@
 import base64
 import copy
 import json
+import hashlib
+import math
 import os
+import re
+import secrets
 import time
 from datetime import datetime, timezone
 
@@ -16,12 +20,91 @@ def now_iso():
     return datetime.now(timezone.utc).isoformat()
 
 
+# Temporary public media links (Instagram fetches photos and videos by URL).
+# Files go to media/<128-bit random token>/ on the private branch, in the same
+# 2 MiB part format as uploads; the gateway serves them at /media/<token>.jpg
+# (or .mp4) until the manifest's expiry time, and never anything else.
+MEDIA_CHUNK = 2 * 1024 * 1024
+MEDIA_TYPES = {"image/jpeg": "jpg", "video/mp4": "mp4"}
+MEDIA_LIMIT = 50 * 1024 * 1024
+MEDIA_TOKEN = re.compile(r"[0-9a-f]{32}")
+MEDIA_TTL = 3600
+MEDIA_MAX_TTL = 24 * 3600
+
+
+def media_url(gateway_url, token, content_type):
+    """The public address the gateway serves this staged file at."""
+    if not MEDIA_TOKEN.fullmatch(str(token)) or content_type not in MEDIA_TYPES:
+        raise ValueError("Invalid media link.")
+    base = str(gateway_url or "").rstrip("/")
+    if not base.startswith("https://"):
+        raise ValueError("The gateway address must start with https://.")
+    return f"{base}/media/{token}.{MEDIA_TYPES[content_type]}"
+
+
+class MediaLinks:
+    """Shared staging logic; stores provide read_file, _list and _save."""
+
+    def stage_media(self, data, content_type, ttl=MEDIA_TTL):
+        if content_type not in MEDIA_TYPES:
+            raise ValueError("Only JPEG photos and MP4 videos can be shared by link.")
+        if not isinstance(data, (bytes, bytearray)) or not data or len(data) > MEDIA_LIMIT:
+            raise ValueError("The media file is empty or too large.")
+        if not isinstance(ttl, int) or not 60 <= ttl <= MEDIA_MAX_TTL:
+            raise ValueError("The media link must last between 1 minute and 1 day.")
+        data = bytes(data)
+        token = secrets.token_hex(16)
+        parts = math.ceil(len(data) / MEDIA_CHUNK)
+        manifest = {"type": content_type, "size": len(data), "parts": parts,
+                    "sha256": hashlib.sha256(data).hexdigest(), "expires_at": int(time.time()) + ttl}
+        writes = {f"media/{token}/part-{i:02d}.bin": data[i * MEDIA_CHUNK:(i + 1) * MEDIA_CHUNK]
+                  for i in range(parts)}
+        writes[f"media/{token}/manifest.json"] = json.dumps(manifest).encode()
+        try:
+            expired = self._expired_media_files()
+        except Exception:
+            expired = []  # Clean-up is best effort; staging must still work.
+        self._save(writes, expired, "Stage temporary media link")
+        return token
+
+    def remove_media(self, token):
+        if not isinstance(token, str) or not MEDIA_TOKEN.fullmatch(token):
+            raise ValueError("Invalid media link.")
+        files = self._list(f"media/{token}") or []
+        if not files:
+            return False
+        self._save({}, [f"media/{token}/{name}" for name in files], "Remove temporary media link")
+        return True
+
+    def cleanup_media(self):
+        """Delete every expired (or broken) media folder; returns how many were removed."""
+        expired = self._expired_media_files()
+        if expired:
+            self._save({}, expired, "Remove expired media links")
+        return len({path.split("/")[1] for path in expired})
+
+    def _expired_media_files(self, now=None):
+        now = time.time() if now is None else now
+        paths = []
+        for token in self._list("media") or []:
+            if not MEDIA_TOKEN.fullmatch(token):
+                continue
+            try:
+                manifest = json.loads(self.read_file(f"media/{token}/manifest.json", 8192))
+                expired = not isinstance(manifest.get("expires_at"), int) or manifest["expires_at"] <= now
+            except Exception:
+                expired = True  # Stages are one commit, so a broken folder is never half-written.
+            if expired:
+                paths += [f"media/{token}/{name}" for name in self._list(f"media/{token}") or []]
+        return paths
+
+
 def empty_state():
     return {"version": 1, "updated_at": now_iso(), "drafts": [], "schedules": [],
             "operations": [], "posted": {"image": [], "video": [], "question": [], "news": []}}
 
 
-class GitHubStore:
+class GitHubStore(MediaLinks):
     def __init__(self):
         self.repo = os.environ["GITHUB_REPOSITORY"]
         self.base = f"https://api.github.com/repos/{self.repo}"
@@ -84,6 +167,45 @@ class GitHubStore:
             raise ValueError("The uploaded file is too large.")
         return data
 
+    def _list(self, path):
+        """Names in a folder of the state branch, or None when it does not exist."""
+        response = self.api("GET", f"/contents/{path}", params={"ref": BRANCH})
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        entries = response.json()
+        return [entry["name"] for entry in entries] if isinstance(entries, list) else None
+
+    def _save(self, writes, deletes, message):
+        """Write and delete files on the state branch in one commit."""
+        blobs = {}
+        for path, data in writes.items():
+            response = self.api("POST", "/git/blobs", json={"content": base64.b64encode(data).decode(),
+                                                             "encoding": "base64"})
+            response.raise_for_status()
+            blobs[path] = response.json()["sha"]
+        for attempt in range(8):
+            ref = self.api("GET", f"/git/ref/heads/{BRANCH}")
+            ref.raise_for_status()
+            parent = ref.json()["object"]["sha"]
+            commit = self.api("GET", f"/git/commits/{parent}")
+            commit.raise_for_status()
+            tree = [{"path": path, "mode": "100644", "type": "blob", "sha": sha} for path, sha in blobs.items()]
+            tree += [{"path": path, "mode": "100644", "type": "blob", "sha": None} for path in deletes]
+            response = self.api("POST", "/git/trees", json={"base_tree": commit.json()["tree"]["sha"], "tree": tree})
+            response.raise_for_status()
+            response = self.api("POST", "/git/commits", json={"message": message,
+                                "tree": response.json()["sha"], "parents": [parent]})
+            response.raise_for_status()
+            response = self.api("PATCH", f"/git/refs/heads/{BRANCH}",
+                                json={"sha": response.json()["sha"], "force": False})
+            if response.status_code in (409, 422):
+                time.sleep(min(0.4 * (attempt + 1), 2))
+                continue
+            response.raise_for_status()
+            return
+        raise RuntimeError("State is busy. Please try again after the current operation finishes.")
+
     def change(self, mutate):
         # mutate must only change state, never make external calls: it may be retried.
         for attempt in range(8):
@@ -101,10 +223,28 @@ class GitHubStore:
         raise RuntimeError("State is busy. Please try again after the current operation finishes.")
 
 
-class MemoryStore:
+class MemoryStore(MediaLinks):
     """Test store; mirrors transaction isolation without network requests."""
     def __init__(self, state=None):
         self.state = state or empty_state()
+        self.files = {}
+
+    def read_file(self, path, limit):
+        if path not in self.files:
+            raise ValueError("The uploaded file is incomplete or unavailable. Upload it again.")
+        if len(self.files[path]) > limit:
+            raise ValueError("The uploaded file is too large.")
+        return self.files[path]
+
+    def _list(self, path):
+        prefix = path.rstrip("/") + "/"
+        names = {name[len(prefix):].split("/")[0] for name in self.files if name.startswith(prefix)}
+        return sorted(names) or None
+
+    def _save(self, writes, deletes, message):
+        for path in deletes:
+            self.files.pop(path, None)
+        self.files.update(writes)
 
     def read(self):
         return copy.deepcopy(self.state), "test"

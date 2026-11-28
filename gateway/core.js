@@ -137,17 +137,81 @@ export function validateCommand(command) {
   return command;
 }
 
+// Temporary public media links (Instagram fetches photos and videos by address).
+// The studio stages a file under media/<128-bit random token>/ with a manifest
+// (studio/store.py stage_media); anyone holding the link may read it until it
+// expires. Only that folder is ever read, and only for a strictly checked token.
+const MEDIA_PATH = /^\/media\/([0-9a-f]{32})\.(jpg|mp4)$/;
+const mediaTypes = { jpg: 'image/jpeg', mp4: 'video/mp4' };
+const MEDIA_LIMIT = 50 * 1024 * 1024;
+const MEDIA_MAX_SECONDS = 2 * 24 * 60 * 60;
+
+/** The public address of a staged file, built from the gateway's own address. */
+export function mediaUrl(gatewayUrl, token, type) {
+  const extension = Object.keys(mediaTypes).find(key => mediaTypes[key] === type);
+  if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token) || !extension) throw new Error('Invalid media link.');
+  const base = String(gatewayUrl || '').replace(/\/+$/, '');
+  if (!base.startsWith('https://')) throw new Error('The gateway address must start with https://.');
+  return `${base}/media/${token}.${extension}`;
+}
+
+async function serveMedia(request, env, backend, path) {
+  const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+  const missing = (status = 404) => new Response(null, { status, headers });
+  const match = path.match(MEDIA_PATH);
+  if (!match || !['GET', 'HEAD'].includes(request.method) || !backend.readMedia || !backend.configured(env)) return missing();
+  const token = match[1];
+  try {
+    const raw = await backend.readMedia(env, `media/${token}/manifest.json`, 8192);
+    if (!raw) return missing();
+    const { type, size, parts, expires_at: expires } = JSON.parse(new TextDecoder().decode(raw)) || {};
+    const now = Math.floor(Date.now() / 1000);
+    if (type !== mediaTypes[match[2]] || !Number.isInteger(size) || size < 1 || size > MEDIA_LIMIT
+      || parts !== Math.ceil(size / UPLOAD_CHUNK) || !Number.isInteger(expires)
+      || expires <= now || expires > now + MEDIA_MAX_SECONDS) return missing();
+    const fileHeaders = { ...headers, 'Content-Type': type, 'Content-Length': String(size) };
+    if (request.method === 'HEAD') return new Response(null, { status: 200, headers: fileHeaders });
+    let index = 0;
+    let stream = new ReadableStream({
+      async pull(controller) {
+        if (index >= parts) return controller.close();
+        const expected = index < parts - 1 ? UPLOAD_CHUNK : size - UPLOAD_CHUNK * (parts - 1);
+        try {
+          const bytes = await backend.readMedia(env, `media/${token}/part-${String(index).padStart(2, '0')}.bin`, UPLOAD_CHUNK);
+          if (!bytes || bytes.length !== expected) throw new Error('Media part is missing or the wrong size.');
+          index++;
+          controller.enqueue(bytes);
+        } catch (error) { controller.error(error); }
+      },
+    });
+    if (typeof FixedLengthStream === 'function') {
+      // Cloudflare Workers only send Content-Length for a stream of known length.
+      const fixed = new FixedLengthStream(size);
+      stream.pipeTo(fixed.writable).catch(() => {});
+      stream = fixed.readable;
+    }
+    return new Response(stream, { status: 200, headers: fileHeaders });
+  } catch (error) {
+    if (!(error instanceof HttpError)) console.error('Media link failed', error?.name ?? 'Error');
+    return missing(error instanceof HttpError && error.status >= 500 ? 502 : 404);
+  }
+}
+
 /**
  * backend: {
  *   name, origins(env, request) → allowed browser origins, configured(env) → bool,
  *   login(env) → extra login fields, readState(env) → state text or object,
  *   dispatch(env, command, ctx), secretNames(env) → names, publicKey(env)?,
  *   putSecret(env, name, value), writeUpload(env, path, bytes) → {sha, size},
- *   readUpload(env, path) → {content (base64), size}
+ *   readUpload(env, path) → {content (base64), size},
+ *   readMedia(env, path, limit)? → bytes or null (only ever called for media/<token>/...)
  * }
  */
 export function createGateway(backend) {
   return async function handle(request, env, ctx) {
+    // Public, unauthenticated: Instagram's servers fetch staged media here.
+    const pathname = new URL(request.url).pathname;
+    if (pathname.startsWith('/media/')) return serveMedia(request, env, backend, pathname);
     // Telegram calls this address directly (no browser origin, no studio session);
     // telegram.js checks Telegram's secret header and the sender instead.
     if (new URL(request.url).pathname === '/telegram/webhook') {

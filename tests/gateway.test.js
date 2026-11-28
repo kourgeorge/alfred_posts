@@ -183,3 +183,86 @@ test('upload formats, limits, paths and descriptions are validated before contac
     assert.equal(upstream.mock.callCount(),0);
   } finally {upstream.mock.restore();}
 });
+
+const mediaToken = '0123456789abcdef0123456789abcdef';
+function mediaRepository(files) {
+  const calls = [];
+  const upstream = mock.method(globalThis, 'fetch', async (url, options) => {
+    const address = new URL(url); calls.push(address.pathname);
+    assert.equal(options.headers.Authorization, `Bearer ${env.GITHUB_TOKEN}`);
+    assert.equal(options.headers.Accept, 'application/vnd.github.raw+json');
+    assert.equal(address.searchParams.get('ref'), 'studio-state');
+    const name = address.pathname.replace('/repos/kourgeorge/alfred_posts_automation/contents/', '');
+    assert.match(name, /^media\/[0-9a-f]{32}\//); // Nothing outside media/ is ever read.
+    return files.has(name) ? new Response(files.get(name)) : new Response('', {status:404});
+  });
+  return {calls, upstream};
+}
+function stage(files, token, bytes, {type='image/jpeg', expires=Math.floor(Date.now()/1000)+600, parts}={}) {
+  const count = Math.ceil(bytes.length/(2*1024*1024));
+  for (let i=0;i<count;i++) files.set(`media/${token}/part-${String(i).padStart(2,'0')}.bin`, bytes.subarray(i*2*1024*1024,(i+1)*2*1024*1024));
+  files.set(`media/${token}/manifest.json`, JSON.stringify({type,size:bytes.length,parts:parts ?? count,expires_at:expires}));
+}
+
+test('a staged media link is served publicly with the right type, length and bytes', async () => {
+  const files = new Map();
+  const photo = Buffer.alloc(2*1024*1024+5); for (let i=0;i<photo.length;i++) photo[i]=i%251;
+  stage(files, mediaToken, photo);
+  const video = '1'.repeat(32); stage(files, video, Buffer.from('mp4 bytes'), {type:'video/mp4'});
+  const {upstream} = mediaRepository(files);
+  try {
+    // No session, no browser origin: this is how Instagram's servers fetch the photo.
+    const response = await worker.fetch(new Request(`https://gateway.example/media/${mediaToken}.jpg`), env);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Content-Type'), 'image/jpeg');
+    assert.equal(response.headers.get('Content-Length'), String(photo.length));
+    assert.equal(response.headers.get('Cache-Control'), 'no-store');
+    assert.equal(response.headers.get('Access-Control-Allow-Origin'), null);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), photo);
+    const clip = await worker.fetch(new Request(`https://gateway.example/media/${video}.mp4`), env);
+    assert.equal(clip.status, 200);
+    assert.equal(clip.headers.get('Content-Type'), 'video/mp4');
+    assert.equal(await clip.text(), 'mp4 bytes');
+    const head = await worker.fetch(new Request(`https://gateway.example/media/${mediaToken}.jpg`, {method:'HEAD'}), env);
+    assert.equal(head.status, 200);
+    assert.equal(head.headers.get('Content-Length'), String(photo.length));
+  } finally { upstream.mock.restore(); }
+});
+
+test('expired, unknown, mismatched and path-trick media links get a plain 404', async () => {
+  const files = new Map();
+  const expired = 'a'.repeat(32); stage(files, expired, Buffer.from('old'), {expires:Math.floor(Date.now()/1000)-1});
+  const farFuture = 'b'.repeat(32); stage(files, farFuture, Buffer.from('x'), {expires:Math.floor(Date.now()/1000)+30*24*3600});
+  const badParts = 'c'.repeat(32); stage(files, badParts, Buffer.from('x'), {parts:3});
+  const missingPart = 'd'.repeat(32); stage(files, missingPart, Buffer.from('x')); files.delete(`media/${missingPart}/part-00.bin`);
+  stage(files, mediaToken, Buffer.from('photo'));
+  files.set('state.json', '{"secret":true}');
+  const {calls, upstream} = mediaRepository(files);
+  try {
+    for (const path of [`/media/${expired}.jpg`, `/media/${farFuture}.jpg`, `/media/${badParts}.jpg`,
+      `/media/${'e'.repeat(32)}.jpg`, `/media/${mediaToken}.mp4`, `/media/${mediaToken}.png`,
+      `/media/${mediaToken.toUpperCase()}.jpg`, `/media/${mediaToken.slice(1)}.jpg`, `/media/${mediaToken}.jpg/x`,
+      `/media/..%2fstate.json`, `/media/${mediaToken}%2f..%2f..%2fstate.json.jpg`,
+      `/media/${mediaToken}/manifest.json`, '/media/']) {
+      const response = await worker.fetch(new Request(`https://gateway.example${path}`), env);
+      assert.equal(response.status, 404, path);
+      assert.equal(await response.text(), '', path); // No detail leaked.
+    }
+    // Dot segments are resolved out of /media/ before routing, so they meet the signed-in API instead.
+    assert.equal((await worker.fetch(new Request('https://gateway.example/media/%2e%2e/state.json'), env)).status, 401);
+    assert.equal((await worker.fetch(new Request(`https://gateway.example/media/${mediaToken}.jpg`, {method:'PUT', body:'x'}), env)).status, 404);
+    assert.equal((await worker.fetch(new Request(`https://gateway.example/media/${mediaToken}.jpg`), {})).status, 404);
+    // A part gone missing stops the transfer instead of sending wrong bytes.
+    const broken = await worker.fetch(new Request(`https://gateway.example/media/${missingPart}.jpg`), env);
+    await assert.rejects(broken.arrayBuffer());
+    assert.ok(calls.every(path => path.includes('/contents/media/')));
+  } finally { upstream.mock.restore(); }
+});
+
+test('the public media address is built from the gateway address', async () => {
+  const { mediaUrl } = await import('../gateway/core.js');
+  assert.equal(mediaUrl('https://gateway.example/', mediaToken, 'image/jpeg'), `https://gateway.example/media/${mediaToken}.jpg`);
+  assert.equal(mediaUrl('https://gateway.example', mediaToken, 'video/mp4'), `https://gateway.example/media/${mediaToken}.mp4`);
+  for (const args of [['http://gateway.example', mediaToken, 'image/jpeg'], ['https://g', '../x', 'image/jpeg'], ['https://g', mediaToken, 'image/png']])
+    assert.throws(() => mediaUrl(...args));
+});
