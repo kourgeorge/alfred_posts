@@ -12,15 +12,38 @@ MESSAGES = {
            "deleted": "The post was deleted.", "saved_schedule": "The schedule \"{name}\" was saved.",
            "paused": "The schedule \"{name}\" is paused.", "resumed": "The schedule \"{name}\" is on again.",
            "deleted_schedule": "The schedule was deleted.", "ran_due": "The schedule check finished.",
-           "missing": "The post could not be found. Check Alfred Studio."},
+           "missing": "The post could not be found. Check Alfred Studio.",
+           "ig_published": "Published on Instagram: {url}", "ig_processing": "Sent to Instagram. The video is still processing.",
+           "ig_link": "Skipped on Instagram (link post).",
+           "ig_unconfirmed": "Not sent to Instagram, because Facebook did not confirm the post.",
+           "ig_failed": "Instagram did not work: {error}"},
     "he": {"draft": "נשמר כטיוטה ב-Alfred Studio.", "scheduled": "תוזמן ל-{time}.",
            "published": "פורסם בפייסבוק: {url}", "processing": "נשלח לפייסבוק. הסרטון עדיין בעיבוד: {url}",
            "unscheduled": "התזמון בוטל. הפוסט חזר לטיוטות.", "failed": "זה לא הצליח: {error}",
            "deleted": "הפוסט נמחק.", "saved_schedule": "התזמון \"{name}\" נשמר.",
            "paused": "התזמון \"{name}\" הושהה.", "resumed": "התזמון \"{name}\" פועל שוב.",
            "deleted_schedule": "התזמון נמחק.", "ran_due": "בדיקת התזמונים הסתיימה.",
-           "missing": "הפוסט לא נמצא. בדקו ב-Alfred Studio."},
+           "missing": "הפוסט לא נמצא. בדקו ב-Alfred Studio.",
+           "ig_published": "פורסם באינסטגרם: {url}", "ig_processing": "נשלח לאינסטגרם. הסרטון עדיין בעיבוד.",
+           "ig_link": "דילגנו על אינסטגרם (פוסט עם קישור).",
+           "ig_unconfirmed": "לא נשלח לאינסטגרם, כי פייסבוק לא אישר את הפוסט.",
+           "ig_failed": "אינסטגרם לא הצליח: {error}"},
 }
+
+
+def instagram_line(text, draft):
+    """One line about Instagram, or None when the post did not go there."""
+    record = draft.get("instagram")
+    if not isinstance(record, dict):
+        return None
+    status = record.get("status")
+    if status == "published":
+        return text["ig_published"].format(url=record.get("url") or "")
+    if status in ("processing", "publishing"):
+        return text["ig_processing"]
+    if status == "skipped":
+        return text["ig_link" if record.get("reason") == "link" else "ig_unconfirmed"]
+    return text["ig_failed"].format(error=record.get("error") or status)
 
 
 def message(command, state, error=None):
@@ -52,7 +75,10 @@ def message(command, state, error=None):
     if not draft:
         return text["missing"]
     if draft["status"] in ("published", "processing"):
-        return text[draft["status"]].format(url=draft.get("facebook_url", ""))
+        # One line per network: Facebook first, then Instagram.
+        lines = [text[draft["status"]].format(url=draft["facebook_url"])] if draft.get("facebook_url") else []
+        lines.append(instagram_line(text, draft))
+        return "\n".join(line for line in lines if line) or text[draft["status"]].format(url="")
     if draft["status"] == "scheduled":
         local = datetime.fromisoformat(draft["scheduled_at"]).astimezone(ZoneInfo("Asia/Jerusalem"))
         return text["scheduled"].format(time=local.strftime("%d/%m/%Y %H:%M"))

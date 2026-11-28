@@ -339,6 +339,87 @@ test('missed runs can be recovered, due tasks run, and only one change waits at 
   assert.equal(fake.dispatched[1].action, 'run_due');
 });
 
+test('a new post can go to Facebook, Instagram or both, within Instagram\'s limits', async () => {
+  const fake = world({ ai: [calls(['propose_post', { caption: 'x'.repeat(2201), when: 'draft', targets: ['instagram'] }],
+    ['propose_post', { caption: 'Hi', when: 'draft', targets: ['tiktok'] }], ['propose_post', { caption: 'Hi', when: 'draft', targets: [] }],
+    ['propose_post', { caption: 'Both please', when: 'now', targets: ['instagram', 'facebook'] }]), { role: 'assistant', content: '' }] });
+  await webhook(photo());
+  const errors = toolResults(fake).map(r => r.error);
+  assert.match(errors[0], /2,200/);
+  assert.match(errors[1], /facebook, instagram or both/);
+  assert.match(errors[2], /facebook, instagram or both/);
+  assert.match(shown(fake).text, /Both please[\s\S]*Publish now\n— Post to: Facebook and Instagram/);
+  // The AI is told how to ask and what Instagram cannot take.
+  assert.match(fake.openai[0].messages[0].content, /Facebook, Instagram or both\?[\s\S]*news posts skip Instagram[\s\S]*2,200 characters/);
+  await approve(fake);
+  assert.deepEqual([fake.dispatched[0].action, fake.dispatched[0].publish, fake.dispatched[0].targets], ['create_upload_draft', true, ['facebook', 'instagram']]);
+  // Not said: Facebook only, and the command has no targets (the studio's default).
+  mock.restoreAll();
+  const plain = world({ ai: [call('propose_post', { caption: 'Plain', when: 'draft' }), { role: 'assistant', content: '' }] });
+  await webhook(photo());
+  assert.match(shown(plain).text, /— Post to: Facebook$/);
+  await approve(plain);
+  assert.equal(plain.dispatched[0].targets, undefined);
+});
+
+test('edits and schedules can change their networks; news cannot go to Instagram alone', async () => {
+  const fake = world({ state: busyState(), ai: [calls(['propose_edit', { post_id: 'draft-e', targets: ['instagram'] }],
+    ['propose_edit', { post_id: 'draft-c', targets: ['facebook'] }], ['propose_edit', { post_id: 'draft-e', targets: ['facebook', 'instagram'] }]),
+    { role: 'assistant', content: '' },
+    call('propose_schedule', { schedule_id: 'sched-1', targets: ['instagram'] }), { role: 'assistant', content: '' }] });
+  await webhook(message({ text: 'post the news on instagram too' }));
+  const errors = toolResults(fake).map(r => r.error);
+  assert.match(errors[0], /News posts share a link/);
+  assert.match(errors[1], /Nothing would change/);
+  assert.match(shown(fake).text, /• Post to: Facebook and Instagram\nInstagram is skipped for news/);
+  await approve(fake);
+  assert.deepEqual([fake.dispatched[0].action, fake.dispatched[0].draft_id, fake.dispatched[0].targets], ['save_draft', 'draft-e', ['facebook', 'instagram']]);
+  await webhook(message({ text: 'morning tips only on instagram' }));
+  assert.match(shown(fake).text, /Change the schedule "Morning tips"[\s\S]*Post to: Instagram$/);
+  await approve(fake);
+  assert.deepEqual([fake.dispatched[1].action, fake.dispatched[1].schedule_id, fake.dispatched[1].schedule.targets], ['save_schedule', 'sched-1', ['instagram']]);
+  // Publishing now with a new network sends the networks with the command.
+  mock.restoreAll();
+  const now = world({ state: busyState(), ai: [call('propose_edit', { post_id: 'draft-a', when: 'now', targets: ['instagram'] }), { role: 'assistant', content: '' }] });
+  await webhook(message({ text: 'post it on instagram now' }));
+  await approve(now);
+  assert.deepEqual([now.dispatched[0].action, now.dispatched[0].targets], ['publish', ['instagram']]);
+});
+
+test('a new schedule posts to Facebook unless told otherwise', async () => {
+  const fake = world({ state: busyState(), ai: [call('propose_schedule', { name: 'Reels', format: 'video', days: ['mon'], time: '10:00', mode: 'draft',
+    targets: ['facebook', 'instagram'] }), { role: 'assistant', content: '' }] });
+  await webhook(message({ text: 'new schedule for both' }));
+  await approve(fake);
+  assert.deepEqual(fake.dispatched[0].schedule.targets, ['facebook', 'instagram']);
+  mock.restoreAll();
+  const plain = world({ state: busyState(), ai: [call('propose_schedule', { name: 'Tips', format: 'image', days: ['mon'], time: '10:00', mode: 'draft' }),
+    { role: 'assistant', content: '' }] });
+  await webhook(message({ text: 'new schedule' }));
+  assert.match(shown(plain).text, /Post to: Facebook$/);
+  await approve(plain);
+  assert.equal(plain.dispatched[0].schedule.targets, undefined);
+});
+
+test('get_post shows the networks and the Instagram link, problem or skipped note', async () => {
+  const state = busyState();
+  state.drafts.push(
+    { id: 'ig-ok', type: 'image', status: 'published', revision: 1, text: 'A', targets: ['facebook', 'instagram'],
+      facebook_url: 'https://www.facebook.com/1_2', instagram: { status: 'published', id: '9', url: 'https://www.instagram.com/p/abc/' } },
+    { id: 'ig-news', type: 'news', status: 'published', revision: 1, text: 'B', targets: ['facebook', 'instagram'],
+      facebook_url: 'https://www.facebook.com/3_4', instagram: { status: 'skipped', reason: 'link' } },
+    { id: 'ig-bad', type: 'image', status: 'published', revision: 1, text: 'C', targets: ['facebook', 'instagram'],
+      instagram: { status: 'failed', error: 'Instagram rejected the photo' } });
+  const fake = world({ state, ai: [calls(['get_post', { post_id: 'ig-ok' }], ['get_post', { post_id: 'ig-news' }], ['get_post', { post_id: 'ig-bad' }],
+    ['get_post', { post_id: 'draft-a' }]), { role: 'assistant', content: 'Here.' }] });
+  await webhook(message({ text: 'show them' }));
+  const [ok, news, bad, old] = toolResults(fake);
+  assert.deepEqual([ok.posts_to, ok.instagram, ok.instagram_url], [['facebook', 'instagram'], 'published', 'https://www.instagram.com/p/abc/']);
+  assert.match(news.instagram, /skipped: link post/);
+  assert.deepEqual([bad.instagram, bad.instagram_problem], ['failed', 'Instagram rejected the photo']);
+  assert.deepEqual([old.posts_to, old.instagram], [['facebook'], undefined]);
+});
+
 test('a suggestion saved by the previous bot version cannot be approved', async () => {
   const fake = world();
   await webhook(message({ text: '/reset' }));
