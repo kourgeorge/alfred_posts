@@ -85,8 +85,17 @@ export function dueTasks(state, now = new Date()) {
   });
   return [...posts, ...schedules].sort((a,b) => a.date - b.date);
 }
+// The networks a post can go to. Drafts and schedules without `targets` are older ones: Facebook only.
+export const NETWORKS = ['facebook', 'instagram'];
+export const INSTAGRAM_CAPTION_LIMIT = 2200;
+export const postTargets = item => {
+  const chosen = Array.isArray(item?.targets) ? NETWORKS.filter(network => item.targets.includes(network)) : [];
+  return chosen.length ? chosen : ['facebook'];
+};
+// Instagram failed or is unconfirmed: the post needs a look even when Facebook worked.
+export const instagramProblem = draft => ['failed', 'uncertain'].includes(draft?.instagram?.status);
 export const sourceUrl = value => {
-  try { const u=new URL(value);return u.protocol==='https:' && ['drive.google.com','docs.google.com','www.facebook.com','facebook.com','github.com'].includes(u.hostname) ? u.href : ''; }
+  try { const u=new URL(value);return u.protocol==='https:' && ['drive.google.com','docs.google.com','www.facebook.com','facebook.com','www.instagram.com','instagram.com','github.com'].includes(u.hostname) ? u.href : ''; }
   catch { return ''; }
 };
 export const newsUrl = value => {

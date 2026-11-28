@@ -229,3 +229,40 @@ test.describe('browser language preference', () => {
     await expect(page.getByRole('button', { name: 'Open studio', exact: true })).toBeVisible();
   });
 });
+
+const instagramStrings = ['Post to', "Instagram skipped: link posts can't go to Instagram", 'Choose Facebook, Instagram, or both.',
+  'The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.', 'Check Instagram', 'Skipped', 'Failed',
+  'Not confirmed', 'View on Instagram', 'Skipped on Instagram', "Link posts can't go to Instagram.", 'Facebook did not confirm the post, so Instagram was not tried.',
+  'Instagram is still processing the video.', 'Instagram: {error}', 'Instagram did not publish this post.', 'Publish to Instagram',
+  'Publish to Facebook and Instagram', 'This is a demo. Nothing will be sent to Facebook or Instagram.', 'Instagram accepted your post',
+  'Facebook and Instagram accepted your post', 'Facebook accepted your post, but Instagram did not. Open the post for details.',
+  'Facebook accepted your post. It was skipped on Instagram.', 'Instagram is processing your video', 'Your Instagram business or creator account.',
+  'Instagram account ID', 'The Instagram account ID should contain only numbers.'];
+
+test('every Instagram string has Hebrew and Arabic', () => {
+  for (const key of instagramStrings) {
+    expect(translations[key], key).toHaveLength(2);
+    expect(translations[key].every(text => text && text !== key), key).toBeTruthy();
+  }
+});
+
+for (const language of ['he', 'ar']) test(`${language} Instagram choices, news note and setting`, async ({ page }) => {
+  await page.goto('/');
+  await chooseLanguage(page, language);
+  await page.getByRole('button', { name: label(language, 'Explore the demo'), exact: true }).tap();
+  await navigate(page, 'create');
+  await page.getByRole('button', { name: label(language, 'Generate photo draft'), exact: true }).tap();
+  await expect(page.locator('.target-picker legend')).toHaveText(label(language, 'Post to'));
+  await page.locator('#target-instagram').tap();
+  await expect(page.locator('#target-instagram')).toBeChecked();
+  const limit = await page.evaluate(l => new Intl.NumberFormat(l).format(2200), language);
+  await expect(page.locator('#caption-count')).toContainText(limit);
+  await page.getByRole('button', { name: label(language, 'Publish now'), exact: true }).tap();
+  await expect(page.getByRole('dialog')).toContainText(label(language, 'This is a demo. Nothing will be sent to Facebook or Instagram.'));
+  await page.getByRole('button', { name: label(language, 'Keep editing'), exact: true }).tap();
+  await page.getByRole('button', { name: label(language, 'News Post'), exact: true }).tap();
+  await page.getByRole('button', { name: label(language, 'Find news & prepare post'), exact: true }).tap();
+  await expect(page.locator('.target-note')).toHaveText(label(language, "Instagram skipped: link posts can't go to Instagram"));
+  await navigate(page, 'settings');
+  await expect(page.getByLabel(label(language, 'Instagram account ID'), { exact: true })).toHaveValue('17841400000000000');
+});

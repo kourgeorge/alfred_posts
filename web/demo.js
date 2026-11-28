@@ -27,12 +27,14 @@ export function demoState() {
     source: { key: 'demo-question', name: 'Before you set off', url: null },
     text: 'שאלת חימום לדרך 🚦\n\nמתי כדאי לכוון את המראות?\n1. לפני תחילת הנסיעה\n2. בזמן הנסיעה\n3. רק כשהראות מוגבלת\n\nכתבו את התשובה שלכם בתגובות.\nלומדים לתיאוריה יחד: https://test4u.teachable.com/' };
   return { version: 1, drafts: [photo, video, question, { ...photo, id: 'demo-published', status: 'published',
-    published_at: ago(1), source: {...photo.source, name: 'Small habits. Safer roads.'} }],
+    published_at: ago(1), source: {...photo.source, name: 'Small habits. Safer roads.'},
+    // Sample of a post sent to both networks, with its own Instagram result.
+    targets: ['facebook', 'instagram'], instagram: { status: 'published', id: 'demo-instagram' } }],
     schedules: [
       { id: 'demo-s1', name: 'Morning driving tips', type: 'image', mode: 'draft', days: [0, 2, 4], time: '09:00', timezone: 'Asia/Jerusalem', enabled: true, starts_at: ago(0) },
       { id: 'demo-s2', name: 'The theory challenge', type: 'question', mode: 'publish', days: [1, 3, 6], time: '18:00', timezone: 'Asia/Jerusalem', enabled: true, starts_at: ago(0) },
       { id: 'demo-s3', name: 'A lesson for the weekend', type: 'video', mode: 'draft', days: [4], time: '10:30', timezone: 'Asia/Jerusalem', enabled: false },
-    ], operations: [], connection_settings: {updated_at:ago(0), values:{FB_PAGE_ID:'1234567890',
+    ], operations: [], connection_settings: {updated_at:ago(0), values:{FB_PAGE_ID:'1234567890',IG_USER_ID:'17841400000000000',
       DRIVE_FOLDER_ID:'demo-photo-folder',DRIVE_FOLDER_ID_VIDEO:'demo-video-folder',DRIVE_FOLDER_ID_QUESTIONS:'demo-question-folder',
       OPENAI_MODEL:'gpt-4.1-mini',OPENAI_MODEL_VIDEO:'gpt-4.1-mini',OPENAI_MODEL_QUESTION:'gpt-4.1-mini'}},
     posted: { image: ['sample'], video: [], question: [] } };
@@ -115,7 +117,8 @@ export function demoCommand(state, command) {
     case 'save_draft': case 'schedule_draft': case 'cancel_draft':
       Object.assign(draft, { text: command.text ?? draft.text, revision: draft.revision + 1,
         status: command.action === 'save_draft' ? draft.status : command.action === 'schedule_draft' ? 'scheduled' : 'draft',
-        scheduled_at: command.action === 'save_draft' ? draft.scheduled_at : command.scheduled_at || null });
+        scheduled_at: command.action === 'save_draft' ? draft.scheduled_at : command.scheduled_at || null,
+        ...(command.targets ? {targets: command.targets} : {}) });
       result = draft.id; break;
     case 'replace_media': {
       const upload=command.demo_upload;
@@ -124,9 +127,13 @@ export function demoCommand(state, command) {
         source:{key:`upload:${command.upload_id}`,upload_id:command.upload_id,name:upload.name,mime:upload.mime,size:upload.size,parts:upload.parts}});
       result = draft.id; break;
     }
-    case 'publish':
-      Object.assign(draft, {text: command.text ?? draft.text, status: 'published', published_at: new Date().toISOString(), revision: draft.revision + 1});
+    case 'publish': {
+      const targets = command.targets ?? draft.targets ?? ['facebook'];
+      Object.assign(draft, {text: command.text ?? draft.text, status: 'published', published_at: new Date().toISOString(), revision: draft.revision + 1, targets});
+      if (targets.includes('instagram'))
+        draft.instagram = draft.type === 'news' ? {status: 'skipped', reason: 'link'} : {status: 'published', id: `demo-instagram-${draft.id}`};
       result = draft.id; break;
+    }
     case 'delete_draft': draft.status = 'deleted'; break;
     case 'save_schedule': {
       const existing = state.schedules.find(s => s.id === command.schedule_id);
