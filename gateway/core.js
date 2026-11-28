@@ -10,7 +10,7 @@ export const UPLOAD_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const uploadFormats = {'image/jpeg':['image',['jpg','jpeg']], 'image/png':['image',['png']],
   'image/webp':['image',['webp']], 'video/mp4':['video',['mp4']], 'video/quicktime':['video',['mov']]};
 export const encoder = new TextEncoder();
-export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'OPENAI_API_KEY',
+export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_ID', 'OPENAI_API_KEY',
   'TAVILY_API_KEY',
   'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION',
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS']);
