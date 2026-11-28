@@ -11,7 +11,7 @@ import * as github from './api.js';
 import { demoState, demoCommand } from './demo.js';
 import { activityItems, filterActivity } from './activity.js';
 import { fileDetails, uploadFile, downloadUpload } from './uploads.js';
-import { escape as e, dayNames, typeNames, editable, formatDate, nextOccurrence, scheduleRun, dueTasks, inZone, zonedParts, sourceUrl, newsUrl } from './utils.js';
+import { escape as e, dayNames, typeNames, editable, formatDate, nextOccurrence, scheduleRun, dueTasks, inZone, zonedParts, sourceUrl, newsUrl, postTargets, instagramProblem, INSTAGRAM_CAPTION_LIMIT } from './utils.js';
 
 const root = document.querySelector('#app');
 let config = {gateway: ''};
@@ -35,6 +35,8 @@ let toastTimer;
 let renderedState = '';
 const edits = new Map();
 const editRevisions = new Map();
+// Unsaved Facebook/Instagram choices per draft, like `edits` for captions.
+const targetEdits = new Map();
 let editorSnapshot = null;
 let settingsView = 'connections';
 let promptType = 'image';
@@ -57,7 +59,64 @@ const route = () => ['overview','create','schedule','activity','settings'].inclu
 const currentDraft = () => state.drafts.find(d => d.id === selectedDraft);
 const draftText = draft => edits.get(draft.id) ?? draft.text;
 const blocked = () => pending || uploading ? 'disabled' : '';
-const badge = (status) => `<span class="badge ${e(status)}"><i></i>${e({draft:t("Draft"),scheduled:t("Scheduled"),preparing:t("Preparing"),publishing:t("Publishing"),processing:t("Processing"),published:t("Published"),failed:t("Needs attention"),uncertain:t("Check Facebook"),deleted:t("Deleted"),running:t("In progress"),complete:t("Complete"),waiting:t("Waiting for worker"),overdue:t("Overdue"),missed:t("Missed")}[status] || status)}</span>`;
+// Instagram publishing exists only in the GitHub (Python) install so far.
+const instagramReady = () => !cloud();
+// News posts are links, which Instagram cannot take, so they go to Facebook only.
+const draftTargets = draft => draft.type==='news' || !instagramReady() ? ['facebook'] : targetEdits.get(draft.id) ?? postTargets(draft);
+const badge = (status, draft = null) => `<span class="badge ${e(status)}"><i></i>${e({draft:t("Draft"),scheduled:t("Scheduled"),preparing:t("Preparing"),publishing:t("Publishing"),processing:t("Processing"),published:t("Published"),failed:t("Needs attention"),uncertain:draft&&!postTargets(draft).includes('facebook')?t("Check Instagram"):t("Check Facebook"),deleted:t("Deleted"),running:t("In progress"),complete:t("Complete"),waiting:t("Waiting for worker"),overdue:t("Overdue"),missed:t("Missed")}[status] || status)}</span>`;
+const networkNames = {facebook:'Facebook', instagram:'Instagram'};
+const networkIcon = network => network==='instagram' ? '<b class="instagram-mini" aria-hidden="true">◎</b>' : '<b class="facebook-mini" aria-hidden="true">f</b>';
+
+// One small status chip per network, once a post that involves Instagram has been sent.
+function networkBadges(draft) {
+  const targets = postTargets(draft);
+  if (['draft','scheduled','deleted'].includes(draft.status) || (!targets.includes('instagram') && !draft.instagram)) return '';
+  const labels = {published:t("Published"),processing:t("Processing"),publishing:t("Publishing"),preparing:t("Preparing"),skipped:t("Skipped"),failed:t("Failed"),uncertain:t("Not confirmed")};
+  const rows = [];
+  if (targets.includes('facebook')) rows.push(['facebook', draft.status==='failed'&&draft.facebook_id?'published':draft.status]);
+  const ig = draft.instagram?.status || (targets.includes('instagram') ? draft.status : null);
+  if (ig) rows.push(['instagram', ig]);
+  return `<div class="network-badges">${rows.map(([network,status])=>`<span class="network-badge ${e(status)}" data-network="${network}">${networkIcon(network)} ${networkNames[network]} · ${e(labels[status]||status)}</span>`).join('')}</div>`;
+}
+
+// Instagram's own result: a link, a skipped note, or its error.
+function instagramResult(draft, withLink = false) {
+  const ig = draft.instagram;
+  if (!ig) return '';
+  if (ig.status==='skipped') return `<p class="instagram-note">${icon('info')} <span><strong>${e(t("Skipped on Instagram"))}</strong> ${e(ig.reason==='link'?t("Link posts can't go to Instagram."):ig.reason==='facebook_uncertain'?t("Facebook did not confirm the post, so Instagram was not tried."):'')}</span></p>`;
+  if (instagramProblem(draft)) return ig.error===draft.error&&draft.error ? '' : `<p class="activity-error instagram-error">${e(t('Instagram: {error}',{error:t(sourceMessage(ig.error||"Instagram did not publish this post."))}))}</p>`;
+  if (ig.status==='processing' && !sourceUrl(ig.url)) return `<p class="instagram-note">${icon('clock')} <span>${e(t("Instagram is still processing the video."))}</span></p>`;
+  return withLink ? instagramLink(draft) : '';
+}
+const instagramLink = (draft, extra = 'text-link') => sourceUrl(draft.instagram?.url) ? `<a class="${extra}" href="${e(sourceUrl(draft.instagram.url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Instagram"))} ${icon('external')}</a>` : '';
+
+// The Facebook/Instagram checkboxes, shared by the post editor and the schedule form.
+function networkChoices({targets, name, idPrefix, disabled = false, news = false}) {
+  return `<fieldset class="target-picker"><legend>${e(t("Post to"))}</legend><div class="target-options">${['facebook','instagram'].map(network=>{
+    const off = disabled || (news && network==='instagram');
+    return `<label class="target-option" for="${idPrefix}-${network}"><input id="${idPrefix}-${network}" type="checkbox" name="${name}" value="${network}" aria-label="${networkNames[network]}" ${targets.includes(network)&&!(news&&network==='instagram')?'checked':''} ${off?'disabled':''} /><span>${networkIcon(network)} ${networkNames[network]}</span></label>`;
+  }).join('')}</div>${news?`<p class="field-hint target-note">${e(t("Instagram skipped: link posts can't go to Instagram"))}</p>`:''}<p id="${idPrefix}-error" class="form-error" role="alert"></p></fieldset>`;
+}
+
+function captionCount(draft, text) {
+  const instagram = draftTargets(draft).includes('instagram');
+  const over = instagram && text.length > INSTAGRAM_CAPTION_LIMIT;
+  return {over, text: instagram ? t('{count} / {limit} characters',{count:number(text.length),limit:number(INSTAGRAM_CAPTION_LIMIT)}) : t('{count} characters',{count:number(text.length)})};
+}
+const tooLongForInstagram = "The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.";
+
+function publishSuccess(targets) {
+  return targets.includes('instagram') ? targets.includes('facebook') ? "Facebook and Instagram accepted your post" : "Instagram accepted your post" : "Facebook accepted your post";
+}
+// After a publish finishes: say what each network did. Returns [message, isError] or null.
+function publishOutcome(draft) {
+  if (!draft?.instagram) return null;
+  const ig = draft.instagram.status;
+  if (!postTargets(draft).includes('facebook')) return ig==='processing' ? ["Instagram is processing your video", false] : null;
+  if (['failed','uncertain'].includes(ig)) return ["Facebook accepted your post, but Instagram did not. Open the post for details.", true];
+  if (ig==='skipped') return ["Facebook accepted your post. It was skipped on Instagram.", false];
+  return ["Facebook and Instagram accepted your post", false];
+}
 const typeIcon = (type) => `<span class="type-icon ${e(type)}">${icon(type)}</span>`;
 const brand = () => `<div class="brand"><span class="brand-symbol">${icon('leaf')}</span><span>alfred<span class="brand-dot">.</span></span></div>`;
 
@@ -154,7 +213,7 @@ function upcomingRows() {
 }
 
 function draftRow(draft) {
-  return `<button class="draft-row" data-action="open-draft" data-id="${e(draft.id)}">${typeIcon(draft.type)}<div class="draft-row-main"><strong dir="auto">${e(draft.source.name)}</strong><span>${e(typeNames[draft.type])} <b>·</b> ${e(formatDate(draft.created_at))}</span></div>${badge(draft.status)}<span class="draft-open">${e(t("Review"))} ${icon('arrow')}</span></button>`;
+  return `<button class="draft-row" data-action="open-draft" data-id="${e(draft.id)}">${typeIcon(draft.type)}<div class="draft-row-main"><strong dir="auto">${e(draft.source.name)}</strong><span>${e(typeNames[draft.type])} <b>·</b> ${e(formatDate(draft.created_at))}</span></div>${badge(draft.status,draft)}<span class="draft-open">${e(t("Review"))} ${icon('arrow')}</span></button>`;
 }
 
 function empty(ico,title,description) { return `<div class="empty-state">${icon(ico)}<strong>${title}</strong><p>${description}</p></div>`; }
@@ -191,15 +250,18 @@ function composer() {
   const canEdit = editable(draft);
   return `${heading(t("CREATE & PREVIEW"),t("Good ideas, ready to share."),t("Pick a format, make it yours, and see exactly what goes out."))}
     <div class="composer-layout"><section class="composer-controls">${sourcePanel()}
-    <div class="panel caption-panel"><div class="step-title"><span>02</span><h2>${e(t("Make it yours"))}</h2>${draft?badge(draft.status):''}</div>
+    <div class="panel caption-panel"><div class="step-title"><span>02</span><h2>${e(t("Make it yours"))}</h2>${draft?badge(draft.status,draft):''}</div>
     ${available.length?`<label for="draft-select">${e(t("Open a saved draft"))}</label><select id="draft-select"><option value="">${e(t("Choose a draft…"))}</option>${available.map(d=>`<option value="${e(d.id)}" ${d.id===selectedDraft?'selected':''}>${e(typeNames[d.type])} · ${e(d.source.name)}</option>`).join('')}</select>`:''}
-    ${draft?`<div class="source-label">${icon(draft.type)}<span>${e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer" aria-label="${e(t("Open original media"))}">${icon('external')}</a>`:''}</div>${canEdit&&draft.type!=='news'?replaceMediaControl():''}<label for="caption">${e(t("Post caption"))} <span>${e(t("Hebrew supported"))}</span></label><textarea id="caption" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(draftText(draft))}</textarea><div class="caption-meta"><span id="caption-count">${e(t('{count} characters',{count:number(draftText(draft).length)}))}</span><span id="edit-state">${edits.has(draft.id)?t("Unsaved changes"):t("Saved draft")}</span></div>
+    ${draft?`<div class="source-label">${icon(draft.type)}<span>${e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer" aria-label="${e(t("Open original media"))}">${icon('external')}</a>`:''}</div>${canEdit&&draft.type!=='news'?replaceMediaControl():''}<label for="caption">${e(t("Post caption"))} <span>${e(t("Hebrew supported"))}</span></label><textarea id="caption" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(draftText(draft))}</textarea><div class="caption-meta"><span id="caption-count" class="${captionCount(draft,draftText(draft)).over?'over':''}">${e(captionCount(draft,draftText(draft)).text)}</span><span id="edit-state">${edits.has(draft.id)||targetEdits.has(draft.id)?t("Unsaved changes"):t("Saved draft")}</span></div>
+    ${canEdit?`<p id="instagram-limit" class="form-error" role="status">${captionCount(draft,draftText(draft)).over?e(t(tooLongForInstagram)):''}</p>`:''}
+    ${canEdit&&instagramReady()?networkChoices({targets:draftTargets(draft),name:'draft-targets',idPrefix:'target',disabled:Boolean(pending||uploading),news:draft.type==='news'}):''}
+    ${networkBadges(draft)}${instagramResult(draft)}
     ${draft.caption_style&&draft.caption_style!=='default'&&Object.hasOwn(captionStyles,draft.caption_style)?`<p class="field-hint draft-style">${e(t('Generated style: {style}',{style:t(captionStyles[draft.caption_style].label)}))}</p>`:''}
     ${draft.type==='news'?newsSource(draft):''}
     ${draft.error?`<div class="form-error">${e(t(sourceMessage(draft.error)))}</div>`:''}${draft.status==='scheduled'?`<div class="inline-note">${icon('calendar')} ${e(t('Scheduled for {date}',{date:formatDate(draft.scheduled_at)}))}</div>`:''}
     ${canEdit?`<div class="editor-actions"><button class="text-link" data-action="revert-edits" ${blocked()}>${e(t("Revert edits"))}</button><button class="btn secondary" data-action="save-draft" ${blocked()}>${icon('check')} ${e(t("Save draft"))}</button><button class="icon-btn danger" data-action="delete-draft" aria-label="${e(t("Delete draft"))}" ${blocked()}>${icon('trash')}</button></div>`:''}`:empty('edit',t("A fresh draft starts here"),t("Generate a post or open a saved draft to edit the caption."))}</div>
     ${draft&&canEdit?`<div class="publish-actions"><button class="btn secondary" data-action="schedule-draft" ${blocked()}>${icon('calendar')} ${draft.status==='scheduled'?t("Change time"):t("Schedule post")}</button><button class="btn primary" data-action="publish" ${blocked()}>${icon('send')} ${e(t("Publish now"))}</button></div>${draft.status==='scheduled'?`<button class="text-link cancel-schedule" data-action="cancel-draft" ${blocked()}>${e(t("Move back to drafts"))}</button>`:''}`:''}</section>
-    <section class="preview-column"><div class="preview-heading"><span class="eyebrow">${e(t("LIVE PREVIEW"))}</span><span><b class="facebook-mini">f</b> Facebook</span></div><article class="facebook-card"><div class="facebook-header"><div class="avatar">AK</div><div><strong>מורה נהיגה - אלפרד קור</strong><span>${demo?t("Demo preview"):t("Post preview")} · ${icon('globe')}</span></div><span class="facebook-more">···</span></div><div id="preview-caption" class="preview-caption" dir="auto">${draft?e(draftText(draft)):t("Your next post starts with an idea.\nGenerate a draft to see it here.")}</div>${mediaPreview(draft)}<div class="facebook-reactions"><span>♡</span><span>${e(t("Like"))}</span><span>${e(t("Comment"))}</span><span>${e(t("Share"))}</span></div></article><p class="preview-note">${icon('info')} ${e(t("A close preview of your post. Facebook may display media and line breaks differently."))}</p>${draft?.facebook_url?`<a class="btn secondary" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}</section></div>`;
+    <section class="preview-column"><div class="preview-heading"><span class="eyebrow">${e(t("LIVE PREVIEW"))}</span><span>${(draft?draftTargets(draft):['facebook']).map(network=>`${networkIcon(network)} ${networkNames[network]}`).join(' ')}</span></div><article class="facebook-card"><div class="facebook-header"><div class="avatar">AK</div><div><strong>מורה נהיגה - אלפרד קור</strong><span>${demo?t("Demo preview"):t("Post preview")} · ${icon('globe')}</span></div><span class="facebook-more">···</span></div><div id="preview-caption" class="preview-caption" dir="auto">${draft?e(draftText(draft)):t("Your next post starts with an idea.\nGenerate a draft to see it here.")}</div>${mediaPreview(draft)}<div class="facebook-reactions"><span>♡</span><span>${e(t("Like"))}</span><span>${e(t("Comment"))}</span><span>${e(t("Share"))}</span></div></article><p class="preview-note">${icon('info')} ${e(t("A close preview of your post. Facebook may display media and line breaks differently."))}</p><div class="result-links">${draft?.facebook_url?`<a class="btn secondary" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${draft?instagramLink(draft,'btn secondary'):''}</div></section></div>`;
 }
 
 function replaceMediaControl() {
@@ -243,7 +305,7 @@ function schedulePage() {
 function scheduleCard(s) {
   const run=scheduleRun(s,state.drafts);
   const message=run?.error || ({waiting:t("Waiting for the next worker check."),overdue:t("The worker is delayed. This run can still catch up within 24 hours."),missed:t("This run needs review. Open Needs attention in Activity to prepare a missed draft.")}[run?.status] || t("Latest run"));
-  return `<article class="schedule-card ${s.enabled?'':'paused-card'}">${typeIcon(s.type)}<div class="schedule-card-main"><div><h3 dir="auto">${e(s.name)}</h3><span class="badge ${s.enabled?'active':'paused'}"><i></i>${s.enabled?t("Active"):t("Paused")}</span></div><p>${e(s.days.map(d=>dayNames()[d]).join(', '))} <b>·</b> ${e(s.time)} <b>·</b> ${e(s.timezone)} <b>·</b> ${s.mode==='draft'?t("Prepare a draft"):t("Publish automatically")}</p>${run?`<div class="schedule-run">${badge(run.status)}<span>${e(formatDate(run.date))} · ${e(message)}</span></div>`:''}</div><div class="schedule-card-actions"><button class="icon-btn" data-action="edit-schedule" data-id="${e(s.id)}" aria-label="${e(t('Edit {name}',{name:s.name}))}" ${blocked()}>${icon('edit')}</button><button class="switch ${s.enabled?'on':''}" role="switch" aria-checked="${s.enabled}" aria-label="${e(t('Enable {name}',{name:s.name}))}" data-action="toggle-schedule" data-id="${e(s.id)}" ${blocked()}><span></span></button></div></article>`;
+  return `<article class="schedule-card ${s.enabled?'':'paused-card'}">${typeIcon(s.type)}<div class="schedule-card-main"><div><h3 dir="auto">${e(s.name)}</h3><span class="badge ${s.enabled?'active':'paused'}"><i></i>${s.enabled?t("Active"):t("Paused")}</span></div><p>${e(s.days.map(d=>dayNames()[d]).join(', '))} <b>·</b> ${e(s.time)} <b>·</b> ${e(s.timezone)} <b>·</b> ${s.mode==='draft'?t("Prepare a draft"):t("Publish automatically")}${postTargets(s).includes('instagram')?` <b>·</b> ${postTargets(s).map(n=>networkNames[n]).join(' + ')}`:''}</p>${run?`<div class="schedule-run">${badge(run.status)}<span>${e(formatDate(run.date))} · ${e(message)}</span></div>`:''}</div><div class="schedule-card-actions"><button class="icon-btn" data-action="edit-schedule" data-id="${e(s.id)}" aria-label="${e(t('Edit {name}',{name:s.name}))}" ${blocked()}>${icon('edit')}</button><button class="switch ${s.enabled?'on':''}" role="switch" aria-checked="${s.enabled}" aria-label="${e(t('Enable {name}',{name:s.name}))}" data-action="toggle-schedule" data-id="${e(s.id)}" ${blocked()}><span></span></button></div></article>`;
 }
 
 function operationName(action) {
@@ -268,7 +330,7 @@ function activityPage() {
 function activityCard(item) {
   if(item.kind==='post') {
     const d=item.draft;
-    return `<article class="panel activity-post" data-post-id="${e(d.id)}"><header class="activity-post-header">${typeIcon(d.type)}<div class="activity-main"><strong dir="auto">${e(d.source.name)}</strong><span>${e(typeNames[d.type])} · ${e(formatDate(item.date))}</span></div>${badge(item.status)}</header>${d.error?`<p class="activity-error">${e(t(sourceMessage(d.error)))}</p>`:''}<div class="activity-post-content"><div class="activity-media">${mediaPreview(d)}</div><p class="activity-caption" dir="auto">${e(d.text)}</p></div><footer class="activity-post-actions"><button class="text-link" data-action="open-draft" data-id="${e(d.id)}">${icon(editable(d)?'edit':'chevron')} ${editable(d)?t("Review post"):t("Open full post")}</button>${sourceUrl(d.facebook_url)?`<a class="text-link" href="${e(sourceUrl(d.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}</footer></article>`;
+    return `<article class="panel activity-post" data-post-id="${e(d.id)}"><header class="activity-post-header">${typeIcon(d.type)}<div class="activity-main"><strong dir="auto">${e(d.source.name)}</strong><span>${e(typeNames[d.type])} · ${e(formatDate(item.date))}</span></div>${badge(item.status,d)}</header>${d.error?`<p class="activity-error">${e(t(sourceMessage(d.error)))}</p>`:''}${networkBadges(d)}${instagramResult(d)}<div class="activity-post-content"><div class="activity-media">${mediaPreview(d)}</div><p class="activity-caption" dir="auto">${e(d.text)}</p></div><footer class="activity-post-actions"><button class="text-link" data-action="open-draft" data-id="${e(d.id)}">${icon(editable(d)?'edit':'chevron')} ${editable(d)?t("Review post"):t("Open full post")}</button>${sourceUrl(d.facebook_url)?`<a class="text-link" href="${e(sourceUrl(d.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${instagramLink(d)}</footer></article>`;
   }
   const exists=state.schedules.some(s=>s.id===item.scheduleId);
   const message={scheduled:item.mode==='draft'?t("Will prepare a draft for review."):t("Will publish when its time arrives."),waiting:t("Ready for the next worker check."),overdue:t("Waiting for the worker. You can run due tasks now."),missed:t("This run is saved for recovery. Prepare a draft, review it, and publish when ready."),failed:item.error||t("The draft could not be prepared. Try preparing it again after fixing the issue.")}[item.status];
@@ -365,10 +427,11 @@ async function loadBot() {
 
 function connectionsPage() {
   const configured = name => `<span data-secret="${name}" class="secret-state ${secretNames.has(name)||demo?'set':''}">${demo?t("Demo"):!secretsLoaded?t("Not checked"):secretNames.has(name)?t("Configured"):t("Not configured")}</span>`;
-  const field = (id,name,label) => `<label for="${id}">${label}</label><input id="${id}" name="${name}" data-setting value="${e(state.connection_settings?.values?.[name]||'')}" placeholder="${state.connection_settings?t("Not configured"):t("Load saved values to view")}" ${name==='FB_PAGE_ID'?'inputmode="numeric"':''} autocomplete="off" ${blocked()} />`;
+  const field = (id,name,label) => `<label for="${id}">${label}</label><input id="${id}" name="${name}" data-setting value="${e(state.connection_settings?.values?.[name]||'')}" placeholder="${state.connection_settings?t("Not configured"):t("Load saved values to view")}" ${['FB_PAGE_ID','IG_USER_ID'].includes(name)?'inputmode="numeric"':''} autocomplete="off" ${blocked()} />`;
   const secret = (id,name,label,placeholder) => `<label for="${id}">${label}</label><div class="secret-input"><input id="${id}" type="password" name="${name}" placeholder="${placeholder}" autocomplete="new-password" ${blocked()} /><button type="button" class="text-link secret-toggle" data-action="toggle-secret" data-target="${id}" aria-label="${e(t('Show {label} replacement',{label:label.toLowerCase()}))}" aria-controls="${id}" aria-pressed="false" ${blocked()}>${e(t("Show"))}</button></div>`;
   return `<div class="settings-values-info"><div><strong>${e(t("Saved connection settings"))}</strong><p id="settings-values-status">${connectionSettingsStatus()}</p><p>${e(t("Show reveals only a replacement key or token you type."))}</p></div><button type="button" class="btn secondary" data-action="refresh-settings" ${blocked()}>${icon('refresh')} ${e(t("Refresh saved values"))}</button></div>
     <div class="settings-layout"><form id="settings-form" class="settings-form"><section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>${e(t("The page you’re sharing with."))}</p></div></div>${configured('FB_PAGE_ACCESS_TOKEN')}</div>${secret('fb-token','FB_PAGE_ACCESS_TOKEN',t("Page access token"),t("Paste a new page access token"))}<p class="field-hint">${e(t("Needs pages_manage_posts and pages_read_engagement permission."))}</p>${field('fb-page','FB_PAGE_ID',t("Facebook page ID"))}</section>
+    ${instagramReady()?`<section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>${e(t("Your Instagram business or creator account."))}</p></div></div></div>${field('ig-user','IG_USER_ID',t("Instagram account ID"))}<p class="field-hint">${e(t("Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions."))}</p></section>`:''}
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol openai-symbol">${icon('spark')}</span><div><h2>OpenAI</h2><p>${e(t("A little help finding the right words."))}</p></div></div>${configured('OPENAI_API_KEY')}</div>${secret('openai-key','OPENAI_API_KEY',t("API key"),t("Paste a new OpenAI API key"))}<p class="field-hint">${e(t("Used to generate Hebrew captions. API usage is billed to your OpenAI account."))}</p><button type="button" class="text-link" data-action="settings-view" data-view="model" ${blocked()}>${e(t("Choose the model for all posts"))} ${icon('chevron')}</button></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol news-symbol">${icon('news')}</span><div><h2>Tavily</h2><p>${e(t("Recent stories, ready to share."))}</p></div></div>${configured('TAVILY_API_KEY')}</div>${secret('tavily-key','TAVILY_API_KEY',t("Tavily API key"),t("Paste a new Tavily API key"))}<p class="field-hint">${e(t("Used to search news and find article images. Search usage is billed to your Tavily account."))}</p></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol google-symbol">${icon('image')}</span><div><h2>Google Drive & Forms</h2><p>${e(t("Your library of photos, videos, and questions."))}</p></div></div>${configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>${[['DRIVE_FOLDER_ID',t("Photo folder ID")],['DRIVE_FOLDER_ID_VIDEO',t("Video folder ID")],['DRIVE_FOLDER_ID_QUESTIONS',t("Question forms folder ID")]].map(([name,label])=>field(name,name,label)).join('')}<details><summary>${e(t("Replace service account"))} ${icon('chevron')}</summary><label for="google-key">${e(t("Service account JSON"))}</label><textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" class="credential-textarea" placeholder="${e(t("Paste the new service account JSON"))}" spellcheck="false" autocomplete="off" ${blocked()}></textarea><p class="field-hint">${e(t("Share each media folder and question form with the service account email."))}</p></details></section>
@@ -444,7 +507,7 @@ function lockStudio() {
   for(const url of uploadedMedia.values()) URL.revokeObjectURL(url);
   uploadedMedia.clear();clearUpload();uploadDescription='';uploadError='';sourceMode='library';
   closeModal();github.disconnect();demo=false;signedIn=false;pending=null;
-  state={drafts:[],schedules:[],operations:[]};edits.clear();editRevisions.clear();
+  state={drafts:[],schedules:[],operations:[]};edits.clear();targetEdits.clear();editRevisions.clear();
   editorSnapshot=null;secretNames.clear();secretsLoaded=false;secretsError='';selectedDraft=null;bot=null;botError='';botBusy=false;
   selectedCaptionStyle='default';
   modelEdit=null;promptEdits.clear();promptSnapshot=null;promptType='image';settingsView='connections';render();window.scrollTo(0,0);
@@ -495,10 +558,11 @@ async function sync() {
           if(old.promptType)promptEdits.delete(old.promptType);
           if(old.action==='save_model')modelEdit=null;
           if(op.result && state.drafts.some(d=>d.id===op.result)) {
-            selectedDraft=op.result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(op.result);editRevisions.delete(op.result);
+            selectedDraft=op.result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(op.result);targetEdits.delete(op.result);editRevisions.delete(op.result);
             if(old.openResult) location.hash='create';
           }
-          toast(old.success);
+          const outcome=old.action==='publish'?publishOutcome(state.drafts.find(d=>d.id===(op.result||old.draftId))):null;
+          toast(outcome?outcome[0]:old.success,outcome?.[1]);
         }
         render();
       }
@@ -514,17 +578,18 @@ async function sync() {
 async function command(payload,label,success) {
   if(pending||uploading) return toast(t("Let the current request finish first."));
   const id=crypto.randomUUID();
-  pending={id,action:payload.action,label:sourceMessage(label),success:sourceMessage(success),started:Date.now(),phase:'sending',promptType:payload.action==='save_prompt'?payload.type:null,openResult:payload.action==='recover_missed'}; render();
+  pending={id,action:payload.action,label:sourceMessage(label),success:sourceMessage(success),started:Date.now(),phase:'sending',promptType:payload.action==='save_prompt'?payload.type:null,openResult:payload.action==='recover_missed',draftId:payload.draft_id}; render();
   try {
     if(demo) {
       await new Promise(resolve=>setTimeout(resolve,450));
       if(!signedIn||!demo||pending?.id!==id)return;
       const result=demoCommand(state,{...payload,id});
-      if(result && state.drafts.some(d=>d.id===result)) {selectedDraft=result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(result);editRevisions.delete(result);}
+      if(result && state.drafts.some(d=>d.id===result)) {selectedDraft=result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(result);targetEdits.delete(result);editRevisions.delete(result);}
       if(payload.action==='recover_missed' && result) location.hash='create';
       if(payload.action==='save_prompt')promptEdits.delete(payload.type);
       if(payload.action==='save_model')modelEdit=null;
-      pending=null;render();toast(t('{message} (demo only)',{message:t(sourceMessage(success))}));
+      const outcome=payload.action==='publish'?publishOutcome(state.drafts.find(d=>d.id===payload.draft_id)):null;
+      pending=null;render();toast(t('{message} (demo only)',{message:t(sourceMessage(outcome?outcome[0]:success))}),outcome?.[1]);
     } else {
       await github.dispatch({...payload,id});
       if(!signedIn || pending?.id !== id)return;
@@ -620,7 +685,8 @@ async function watchUpload(draft) {
 function draftCommand(action,extra={}) {
   const d=currentDraft();
   const snapshot=editorSnapshot?.id===d.id?editorSnapshot:{revision:d.revision,text:draftText(d)};
-  return {action,draft_id:d.id,revision:snapshot.revision,text:snapshot.text,...extra};
+  const targets=instagramReady()&&['save_draft','schedule_draft','publish'].includes(action)?{targets:draftTargets(d)}:{};
+  return {action,draft_id:d.id,revision:snapshot.revision,text:snapshot.text,...targets,...extra};
 }
 
 function modal(title,description,body) {
@@ -633,7 +699,7 @@ function closeModal() { mediaRequest?.abort();mediaRequest=null;document.querySe
 
 function scheduleModal(id) {
   const schedule=state.schedules.find(s=>s.id===id) || {name:'',type:'image',time:'09:00',timezone:'Asia/Jerusalem',mode:'draft',days:[0,1,2,3,4],enabled:true};
-  modal(id?t("Edit your rhythm"):t("Make consistency simple"),t("A recurring time for your next great post."),`<form id="schedule-form" data-id="${e(id||'')}"><label for="schedule-name">${e(t("Schedule name"))}</label><input id="schedule-name" name="name" dir="auto" value="${e(schedule.name)}" placeholder="${e(t("e.g. Morning driving tips"))}" maxlength="100" required /><div class="form-grid"><div><label for="schedule-type">${e(t("Post format"))}</label><select id="schedule-type" name="type">${['image','video','question'].map(type=>`<option value="${type}" ${schedule.type===type?'selected':''}>${typeNames[type]}</option>`).join('')}</select></div><div><label for="schedule-time">${e(t("Preferred time"))}</label><input id="schedule-time" type="time" name="time" value="${e(schedule.time)}" required /></div></div><label>${e(t("Repeat on"))}</label><div class="day-picker">${dayNames().map((day,i)=>`<label><input type="checkbox" name="days" value="${i}" ${schedule.days.includes(i)?'checked':''}/><span>${day}</span></label>`).join('')}</div><label for="schedule-zone">${e(t("Timezone"))}</label><input id="schedule-zone" name="timezone" value="${e(schedule.timezone)}" list="timezones" required /><datalist id="timezones"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="America/New_York"><option value="UTC"></datalist><label for="schedule-mode">${e(t("When it’s time"))}</label><select id="schedule-mode" name="mode"><option value="draft" ${schedule.mode==='draft'?'selected':''}>${e(t("Prepare a draft for me to review"))}</option><option value="publish" ${schedule.mode==='publish'?'selected':''}>${e(t("Generate and publish automatically"))}</option></select><p class="field-hint" id="mode-hint">${schedule.mode==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.")}</p><div id="schedule-error" class="form-error" role="alert"></div><div class="modal-actions">${id?`<button type="button" class="icon-btn danger" data-action="delete-schedule" data-id="${e(id)}" aria-label="${e(t("Delete schedule"))}">${icon('trash')}</button>`:''}<button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Save schedule"))}</button></div></form>`);
+  modal(id?t("Edit your rhythm"):t("Make consistency simple"),t("A recurring time for your next great post."),`<form id="schedule-form" data-id="${e(id||'')}"><label for="schedule-name">${e(t("Schedule name"))}</label><input id="schedule-name" name="name" dir="auto" value="${e(schedule.name)}" placeholder="${e(t("e.g. Morning driving tips"))}" maxlength="100" required /><div class="form-grid"><div><label for="schedule-type">${e(t("Post format"))}</label><select id="schedule-type" name="type">${['image','video','question'].map(type=>`<option value="${type}" ${schedule.type===type?'selected':''}>${typeNames[type]}</option>`).join('')}</select></div><div><label for="schedule-time">${e(t("Preferred time"))}</label><input id="schedule-time" type="time" name="time" value="${e(schedule.time)}" required /></div></div>${instagramReady()?networkChoices({targets:postTargets(schedule),name:'targets',idPrefix:'schedule-target'}):''}<label>${e(t("Repeat on"))}</label><div class="day-picker">${dayNames().map((day,i)=>`<label><input type="checkbox" name="days" value="${i}" ${schedule.days.includes(i)?'checked':''}/><span>${day}</span></label>`).join('')}</div><label for="schedule-zone">${e(t("Timezone"))}</label><input id="schedule-zone" name="timezone" value="${e(schedule.timezone)}" list="timezones" required /><datalist id="timezones"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="America/New_York"><option value="UTC"></datalist><label for="schedule-mode">${e(t("When it’s time"))}</label><select id="schedule-mode" name="mode"><option value="draft" ${schedule.mode==='draft'?'selected':''}>${e(t("Prepare a draft for me to review"))}</option><option value="publish" ${schedule.mode==='publish'?'selected':''}>${e(t("Generate and publish automatically"))}</option></select><p class="field-hint" id="mode-hint">${schedule.mode==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.")}</p><div id="schedule-error" class="form-error" role="alert"></div><div class="modal-actions">${id?`<button type="button" class="icon-btn danger" data-action="delete-schedule" data-id="${e(id)}" aria-label="${e(t("Delete schedule"))}">${icon('trash')}</button>`:''}<button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Save schedule"))}</button></div></form>`);
 }
 
 document.addEventListener('submit', async event=> {
@@ -677,7 +743,9 @@ document.addEventListener('submit', async event=> {
       const days=data.getAll('days').map(Number);
       if(!days.length) throw new Error(t("Choose at least one day."));
       new Intl.DateTimeFormat('en',{timeZone:data.get('timezone')}).format();
-      const schedule={name:data.get('name').trim(),type:data.get('type'),time:data.get('time'),timezone:data.get('timezone'),mode:data.get('mode'),days,enabled:state.schedules.find(s=>s.id===form.dataset.id)?.enabled??true};
+      const targets=data.getAll('targets');
+      if(instagramReady()&&!targets.length) throw new Error(t("Choose Facebook, Instagram, or both."));
+      const schedule={name:data.get('name').trim(),type:data.get('type'),time:data.get('time'),timezone:data.get('timezone'),mode:data.get('mode'),days,enabled:state.schedules.find(s=>s.id===form.dataset.id)?.enabled??true,...(instagramReady()?{targets}:{})};
       const id=form.dataset.id;closeModal();
       await command({action:'save_schedule',schedule,schedule_id:id||undefined},t("Saving your schedule…"),t("Schedule saved"));
     } catch(error) {const target=document.querySelector('#schedule-error');if(target) target.textContent=t(sourceMessage(error.message));else toast(error.message,true);}
@@ -696,6 +764,7 @@ document.addEventListener('submit', async event=> {
       if(!Object.keys(values).length) throw new Error(t("Change a setting or enter a replacement credential to save."));
       if(values.GOOGLE_SERVICE_ACCOUNT_JSON) {const parsed=JSON.parse(values.GOOGLE_SERVICE_ACCOUNT_JSON);if(!parsed.private_key||!parsed.client_email||parsed.type!=='service_account')throw new Error(t("Enter a valid Google service account JSON file."));}
       if(values.FB_PAGE_ID&&!/^\d+$/.test(values.FB_PAGE_ID)) throw new Error(t("The Facebook page ID should contain only numbers."));
+      if(values.IG_USER_ID&&!/^\d+$/.test(values.IG_USER_ID)) throw new Error(t("The Instagram account ID should contain only numbers."));
       submit.disabled=true;submit.textContent=t("Saving securely…");document.querySelector('[data-language]').disabled=true;
       if(!demo) await github.saveSecrets(values);
       // The bot keeps its own copy of the OpenAI key (the gateway cannot read GitHub Secrets).
@@ -732,7 +801,10 @@ document.addEventListener('input',event=> {
     if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
     edits.set(selectedDraft,event.target.value);editorSnapshot.text=event.target.value;
     document.querySelector('#preview-caption').textContent=event.target.value;
-    document.querySelector('#caption-count').textContent=t('{count} characters',{count:number(event.target.value.length)});
+    const count=captionCount(currentDraft(),event.target.value);
+    document.querySelector('#caption-count').textContent=count.text;
+    document.querySelector('#caption-count').classList.toggle('over',count.over);
+    const limit=document.querySelector('#instagram-limit');if(limit)limit.textContent=count.over?t(tooLongForInstagram):'';
     document.querySelector('#edit-state').textContent=t("Unsaved changes");
   }
 });
@@ -745,6 +817,15 @@ document.addEventListener('change',event=> {
   if(['media-upload','camera-photo','camera-video'].includes(event.target.id))selectUpload(event.target.files[0]);
   if(event.target.id==='replace-media')replaceMedia(event.target.files[0]);
   if(event.target.id==='draft-select') {selectedDraft=event.target.value;selectedType=currentDraft()?.type||selectedType;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;render();}
+  if(event.target.name==='draft-targets'&&currentDraft()&&!pending&&!uploading) {
+    const chosen=[...document.querySelectorAll('input[name="draft-targets"]:checked')].map(input=>input.value);
+    if(!chosen.length) {event.target.checked=true;document.querySelector('#target-error').textContent=t("Choose Facebook, Instagram, or both.");return;}
+    if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
+    targetEdits.set(selectedDraft,chosen);render();document.getElementById(event.target.id)?.focus();
+  }
+  if(event.target.name==='targets'&&event.target.closest('#schedule-form')&&!event.target.form.querySelector('input[name="targets"]:checked')) {
+    event.target.checked=true;document.querySelector('#schedule-target-error').textContent=t("Choose Facebook, Instagram, or both.");
+  }
   if(event.target.id==='schedule-mode') document.querySelector('#mode-hint').textContent=event.target.value==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.");
 });
 
@@ -820,12 +901,19 @@ document.addEventListener('click',async event=> {
   if(action==='type') {selectedType=button.dataset.type;selectedDraft=null;render();}
   if(action==='open-draft') {selectedDraft=button.dataset.id;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;navigate('create');}
   if(action==='generate') await command({action:'generate',type:sourceMode==='news'?'news':selectedType,caption_style:selectedCaptionStyle},t(sourceMode==='news'?"Searching news and preparing your post…":"Creating your draft…"),t("Your draft is ready to review"));
-  if(action==='revert-edits') {edits.delete(selectedDraft);editRevisions.delete(selectedDraft);render();}
+  if(action==='revert-edits') {edits.delete(selectedDraft);targetEdits.delete(selectedDraft);editRevisions.delete(selectedDraft);render();}
   if(action==='save-draft') await command(draftCommand('save_draft'),t("Saving your draft…"),t("Draft saved"));
   if(action==='publish') {
-    modal(t("Ready for your audience?"),demo?t("This is a demo. No post will be sent to Facebook."):t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page."),`<div class="publish-summary">${typeIcon(currentDraft().type)}<strong>${e(currentDraft().source.name)}</strong></div><div class="modal-actions"><button class="btn secondary" data-action="close-modal">${e(t("Keep editing"))}</button><button class="btn primary" data-action="confirm-publish">${icon('send')} ${demo?t("Simulate publishing"):t("Publish to Facebook")}</button></div>`);
+    const draft=currentDraft(),targets=draftTargets(draft),both=targets.length===2,ig=targets.includes('instagram');
+    const tooLong=ig&&draftText(draft).length>INSTAGRAM_CAPTION_LIMIT;
+    const description=demo?(ig?t("This is a demo. Nothing will be sent to Facebook or Instagram."):t("This is a demo. No post will be sent to Facebook."))
+      :both?t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page and Instagram account.")
+      :ig?t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Instagram account.")
+      :t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page.");
+    const label=demo?t("Simulate publishing"):both?t("Publish to Facebook and Instagram"):ig?t("Publish to Instagram"):t("Publish to Facebook");
+    modal(t("Ready for your audience?"),description,`<div class="publish-summary">${typeIcon(draft.type)}<strong>${e(draft.source.name)}</strong></div><div class="network-badges publish-networks">${targets.map(network=>`<span class="network-badge" data-network="${network}">${networkIcon(network)} ${networkNames[network]}</span>`).join('')}</div>${tooLong?`<p class="form-error" role="alert">${e(t(tooLongForInstagram))}</p>`:''}<div class="modal-actions"><button class="btn secondary" data-action="close-modal">${e(t("Keep editing"))}</button><button class="btn primary" data-action="confirm-publish" ${tooLong?'disabled':''}>${icon('send')} ${label}</button></div>`);
   }
-  if(action==='confirm-publish') {closeModal();await command(draftCommand('publish'),t("Publishing your post…"),t("Facebook accepted your post"));}
+  if(action==='confirm-publish') {closeModal();const payload=draftCommand('publish');await command(payload,t("Publishing your post…"),t(publishSuccess(payload.targets??['facebook'])));}
   if(action==='delete-draft') modal(t("Let this idea go?"),t("This deletes the draft and cancels its scheduled publication."),`<div class="modal-actions"><button class="btn secondary" data-action="close-modal">${e(t("Keep draft"))}</button><button class="btn danger-solid" data-action="confirm-delete-draft">${e(t("Delete draft"))}</button></div>`);
   if(action==='confirm-delete-draft') {closeModal();const payload=draftCommand('delete_draft');selectedDraft=null;await command(payload,t("Deleting your draft…"),t("Draft deleted"));}
   if(action==='schedule-draft') {

@@ -19,6 +19,8 @@ for (const width of [1440,390]) test(`saved settings and replacement visibility 
   await page.route('https://alfred-studio-gateway.kourgeorge.workers.dev/**',async route=> {
     const request=route.request();const path=new URL(request.url()).pathname;
     let body={};
+    // A new OpenAI key is also copied to the Telegram bot.
+    if(path==='/api/telegram')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:1,users:[],enabled:true})});
     if(path==='/api/login')body={token:'test-session',repository:'kourgeorge/alfred_posts_automation'};
     if(path==='/api/state')body=remote;
     if(path==='/api/secrets')body={secrets:[{name:'OPENAI_API_KEY'},{name:'FB_PAGE_ACCESS_TOKEN'}]};
@@ -102,4 +104,21 @@ test('refresh loads older installations and polling preserves in-progress edits'
   await page.getByRole('button',{name:'Refresh saved values',exact:true}).click();
   await expect(page.locator('#toast')).toContainText('Save or clear your changes');
   expect(commands).toHaveLength(1);
+});
+
+test('Instagram account ID is shown, checked and saved with a hint about the page token',async({page})=> {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Explore the demo'}).click();
+  await page.getByRole('link',{name:'Settings',exact:true}).click();
+  const field=page.getByLabel('Instagram account ID',{exact:true});
+  await expect(field).toHaveValue('17841400000000000');
+  await expect(page.getByRole('heading',{name:'Instagram',exact:true})).toBeVisible();
+  await expect(page.locator('#settings-form')).toContainText('instagram_content_publish');
+  await field.fill('not-a-number');
+  await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+  await expect(page.locator('#settings-error')).toHaveText('The Instagram account ID should contain only numbers.');
+  await field.fill('17841499999999999');
+  await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+  await expect(page.locator('#toast')).toContainText('Credentials simulated');
+  await expect(page.getByLabel('Instagram account ID',{exact:true})).toHaveValue('17841499999999999');
 });

@@ -527,3 +527,101 @@ test('wrong password stays locked and an expired session clears private content'
   await expect(page.locator('.draft-row')).toHaveCount(0);
   expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
 });
+
+test('post editor picks Facebook and Instagram, checks the Instagram caption limit and shows both results', async ({page}) => {
+  await demo(page);
+  await page.getByRole('button',{name:'Create a post',exact:true}).click();
+  await page.getByRole('button',{name:'Generate photo draft'}).click();
+  const facebook=page.getByRole('checkbox',{name:'Facebook',exact:true});
+  const instagram=page.getByRole('checkbox',{name:'Instagram',exact:true});
+  // A draft without targets is Facebook only, as before.
+  await expect(facebook).toBeChecked();
+  await expect(instagram).not.toBeChecked();
+  await expect(page.locator('#caption-count')).not.toContainText('2,200');
+  await facebook.click();
+  await expect(facebook).toBeChecked();
+  await expect(page.locator('#target-error')).toHaveText('Choose Facebook, Instagram, or both.');
+  await instagram.check();
+  await expect(instagram).toBeChecked();
+  await expect(page.locator('#edit-state')).toHaveText('Unsaved changes');
+  await expect(page.locator('#caption-count')).toContainText('/ 2,200 characters');
+  await expect(page.locator('.preview-heading')).toContainText('Instagram');
+  await page.locator('#caption').fill('א'.repeat(2300));
+  await expect(page.locator('#caption-count')).toHaveClass(/over/);
+  await expect(page.locator('#instagram-limit')).toContainText('too long for Instagram');
+  await page.getByRole('button',{name:'Publish now'}).click();
+  await expect(page.getByRole('dialog')).toContainText('Nothing will be sent to Facebook or Instagram');
+  await expect(page.getByRole('dialog').getByRole('button',{name:'Simulate publishing'})).toBeDisabled();
+  await page.getByRole('button',{name:'Keep editing'}).click();
+  await page.locator('#caption').fill('A short caption for both networks');
+  await expect(page.locator('#instagram-limit')).toHaveText('');
+  await page.getByRole('button',{name:'Publish now'}).click();
+  await page.getByRole('button',{name:'Simulate publishing'}).click();
+  await expect(page.locator('#toast')).toContainText('Facebook and Instagram accepted your post');
+  await expect(page.locator('.caption-panel .network-badge[data-network="facebook"]')).toContainText('Published');
+  await expect(page.locator('.caption-panel .network-badge[data-network="instagram"]')).toContainText('Published');
+});
+
+test('news posts skip Instagram and recurring schedules save their networks', async ({page}) => {
+  await demo(page);
+  await page.getByRole('button',{name:'Create a post',exact:true}).click();
+  await page.getByRole('button',{name:'News Post',exact:true}).click();
+  await page.getByRole('button',{name:'Find news & prepare post'}).click();
+  await expect(page.locator('.news-source')).toBeVisible();
+  await expect(page.getByRole('checkbox',{name:'Instagram',exact:true})).toBeDisabled();
+  await expect(page.getByRole('checkbox',{name:'Instagram',exact:true})).not.toBeChecked();
+  await expect(page.locator('.target-note')).toHaveText("Instagram skipped: link posts can't go to Instagram");
+  await page.getByRole('link',{name:'Schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Add a schedule'}).click();
+  await page.getByLabel('Schedule name').fill('Both networks');
+  await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();
+  await page.getByRole('dialog').getByRole('checkbox',{name:'Facebook',exact:true}).click();
+  await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();
+  await expect(page.locator('#schedule-target-error')).toHaveText('Choose Facebook, Instagram, or both.');
+  await page.getByRole('dialog').getByRole('checkbox',{name:'Instagram',exact:true}).check();
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  await expect(page.locator('.schedule-card').filter({hasText:'Both networks'})).toContainText('Facebook + Instagram');
+});
+
+test('Instagram results, skips and problems show in the editor and Activity', async ({page}) => {
+  const remote=demoState();
+  Object.assign(remote.drafts[0],{status:'published',published_at:'2026-10-03T09:00:00Z',targets:['facebook','instagram'],
+    facebook_url:'https://www.facebook.com/page_post',instagram:{status:'published',id:'ig-1',url:'https://www.instagram.com/p/abc123/'}});
+  Object.assign(remote.drafts[1],{status:'published',published_at:'2026-10-02T09:00:00Z',targets:['facebook','instagram'],
+    facebook_url:'https://www.facebook.com/page_video',instagram:{status:'failed',error:'Instagram did not accept the video format. Use an MP4 or MOV video (H.264, AAC audio).'}});
+  Object.assign(remote.drafts[2],{type:'news',status:'published',published_at:'2026-10-01T09:00:00Z',targets:['facebook','instagram'],
+    source:{...remote.drafts[2].source,url:'https://www.bbc.com/news',publisher:'bbc.com',region:'world',source_date:'2026-10-01T00:00:00Z'},
+    instagram:{status:'skipped',reason:'link'}});
+  // An older draft without targets.
+  remote.drafts.push({...demoState().drafts[0],id:'old-draft',source:{key:'old',name:'An older draft',url:null}});
+  const sent=[];
+  await page.route('https://alfred-studio-gateway.kourgeorge.workers.dev/**',async route=> {
+    const req=route.request();const path=new URL(req.url()).pathname;
+    if(path==='/api/commands') {sent.push(req.postDataJSON());return route.fulfill({status:204,body:''});}
+    const body=path==='/api/login'?{token:'test-session',repository:'kourgeorge/alfred_posts_automation'}:remote;
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+  });
+  await page.goto('/#activity');
+  await page.getByLabel('Password',{exact:true}).fill('test-password');
+  await page.getByRole('button',{name:'Open studio'}).click();
+  const photo=page.locator('[data-post-id="demo-photo"]');
+  await expect(photo.getByRole('link',{name:'View on Instagram'})).toHaveAttribute('href','https://www.instagram.com/p/abc123/');
+  await expect(photo.getByRole('link',{name:'View on Facebook'})).toBeVisible();
+  const video=page.locator('[data-post-id="demo-video"]');
+  await expect(video.locator('.instagram-error')).toContainText('Instagram: Instagram did not accept the video format');
+  await expect(video.locator('.network-badge[data-network="instagram"]')).toContainText('Failed');
+  await expect(page.locator('[data-post-id="demo-question"]')).toContainText('Skipped on Instagram');
+  await page.getByRole('button',{name:/^Needs attention/}).click();
+  await expect(page.locator('[data-post-id="demo-video"]')).toBeVisible();
+  await expect(page.locator('[data-post-id="demo-photo"]')).toHaveCount(0);
+  await page.getByRole('button',{name:/^All activity/}).click();
+  await photo.getByRole('button',{name:'Open full post'}).click();
+  await expect(page.locator('.preview-column').getByRole('link',{name:'View on Instagram'})).toHaveAttribute('href','https://www.instagram.com/p/abc123/');
+  await page.locator('#draft-select').selectOption('old-draft');
+  await expect(page.getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();
+  await expect(page.getByRole('checkbox',{name:'Instagram',exact:true})).not.toBeChecked();
+  await page.getByRole('checkbox',{name:'Instagram',exact:true}).check();
+  await page.getByRole('button',{name:'Publish now'}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Publish to Facebook and Instagram',exact:true}).click();
+  await expect.poll(()=>sent.at(-1)).toMatchObject({action:'publish',draft_id:'old-draft',targets:['facebook','instagram']});
+});

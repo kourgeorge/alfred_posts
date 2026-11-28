@@ -1,4 +1,4 @@
-import { inZone, nextOccurrence, scheduleRun } from './utils.js';
+import { inZone, nextOccurrence, scheduleRun, instagramProblem } from './utils.js';
 
 export function activityItems(state, now = new Date()) {
   const records = new Map();
@@ -7,7 +7,7 @@ export function activityItems(state, now = new Date()) {
       ? 'overdue' : draft.status;
     return {kind:'post',id:draft.id,draft,status,
       date:draft.published_at || draft.scheduled_at || draft.created_at,
-      attention:!['published','scheduled'].includes(status)};
+      attention:!['published','scheduled'].includes(status) || instagramProblem(draft)};
   };
   const drafts = new Map(state.drafts.map(d => [d.id, d]));
   const recovered = new Set();
