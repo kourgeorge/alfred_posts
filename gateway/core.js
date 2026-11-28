@@ -22,11 +22,33 @@ export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 export const base64 = bytes => {
-  const view = new Uint8Array(bytes); let text = '';
+  const view = new Uint8Array(bytes);
+  if (typeof view.toBase64 === 'function') return view.toBase64();
+  let text = '';
   for (let i = 0; i < view.length; i += 8192) text += String.fromCharCode(...view.subarray(i, i + 8192));
   return btoa(text);
 };
-export const unbase64 = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+export const unbase64 = value => {
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(value);
+  const text = atob(value); const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
+};
+const BASE64_DIGITS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+/**
+ * The number of bytes a padded base64 string (as btoa writes it) stands for, or -1
+ * when it is not one. Checks without decoding, so large upload parts stay cheap.
+ */
+export function base64Size(value) {
+  if (typeof value !== 'string' || !value.length || value.length % 4) return -1;
+  const pad = value.endsWith('==') ? 2 : value.endsWith('=') ? 1 : 0;
+  const firstPad = value.indexOf('=');
+  if (firstPad !== -1 && firstPad !== value.length - pad) return -1;
+  if (/[^A-Za-z0-9+/=]/.test(value)) return -1;
+  // The unused low bits of the last digit must be zero, as btoa writes them.
+  if (pad && BASE64_DIGITS.indexOf(value[value.length - pad - 1]) & (pad === 2 ? 15 : 3)) return -1;
+  return value.length / 4 * 3 - pad;
+}
 async function signingKey(env) {
   return crypto.subtle.importKey('raw', encoder.encode(`${env.SESSION_SECRET}\0${env.STUDIO_PASSWORD}`),
     { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
@@ -216,6 +238,7 @@ async function serveMedia(request, env, backend, path) {
  *   login(env) → extra login fields, readState(env) → state text or object,
  *   dispatch(env, command, ctx), secretNames(env) → names, publicKey(env)?,
  *   putSecret(env, name, value), writeUpload(env, path, bytes) → {sha, size},
+ *   writeUploadBase64(env, path, content, size)? → {sha, size} (upload parts, content already checked),
  *   readUpload(env, path) → {content (base64), size},
  *   readMedia(env, path, limit)? → bytes or null (only ever called for media/<token>/...)
  * }
@@ -271,13 +294,11 @@ export function createGateway(backend) {
         const file = `uploads/${part[1]}/part-${String(index).padStart(2,'0')}.bin`;
         if (request.method === 'GET') return respond(await backend.readUpload(env, file));
         const value = await body(request, Math.ceil(UPLOAD_CHUNK / 3) * 4 + 128);
-        if (typeof value?.content !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(value.content))
-          throw new HttpError(400, 'This upload part is invalid.');
-        let bytes;
-        try { bytes = unbase64(value.content); } catch { throw new HttpError(400, 'This upload part is invalid.'); }
-        if (!bytes.length || bytes.length > UPLOAD_CHUNK || base64(bytes) !== value.content)
-          throw new HttpError(400, 'This upload part is invalid.');
-        return respond(await backend.writeUpload(env, file, bytes));
+        const size = base64Size(value?.content);
+        if (size < 1 || size > UPLOAD_CHUNK) throw new HttpError(400, 'This upload part is invalid.');
+        // A backend that stores base64 as it is (GitHub) gets the checked text untouched.
+        if (backend.writeUploadBase64) return respond(await backend.writeUploadBase64(env, file, value.content, size));
+        return respond(await backend.writeUpload(env, file, unbase64(value.content)));
       }
       const upload = path.match(new RegExp(`^/api/uploads/(${UPLOAD_ID})$`));
       if (upload && request.method === 'POST') {
