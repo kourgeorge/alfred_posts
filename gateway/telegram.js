@@ -29,7 +29,7 @@ const EDITABLE = ['draft', 'scheduled', 'failed'];
 const TEXT = {
   en: {
     private: id => `This bot is private. Your Telegram user ID is ${id}. Ask the studio owner to add it.`,
-    welcome: 'Hi! Send me a photo or video, with a few words about it if you like, and I will write a Facebook post. '
+    welcome: 'Hi! Send me a photo or video, with a few words about it if you like, and I will write a post for Facebook, Instagram or both. '
       + 'You can also ask what is scheduled, change or reschedule a post, publish it now, create a draft from your Drive or the news, '
       + 'and manage your recurring schedules. Nothing changes until you tap Approve.',
     reset: 'Started a new conversation.',
@@ -54,7 +54,9 @@ const TEXT = {
     resume: name => `Resume the schedule "${name}"?`,
     removeSchedule: name => `Delete the schedule "${name}"? Future runs stop. Posts it already created stay.`,
     recover: (name, time) => `Prepare the missed post from "${name}" (${time})? It is saved as a draft for you to review.`,
-    runDue: 'Run the schedule check now? Due posts set to publish are sent to Facebook; other due tasks prepare drafts.',
+    runDue: 'Run the schedule check now? Due posts set to publish are sent to their networks; other due tasks prepare drafts.',
+    targets: list => `Post to: ${list.map(n => n === 'instagram' ? 'Instagram' : 'Facebook').join(' and ')}`,
+    linkSkip: 'Instagram is skipped for news: it cannot post links.',
     formats: { image: 'photo', video: 'video', question: 'question', news: 'news' },
     days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     styles: Object.fromEntries(Object.entries(CAPTION_STYLES).map(([key, style]) => [key, style.label.toLowerCase()])),
@@ -65,7 +67,7 @@ const TEXT = {
   },
   he: {
     private: id => `הבוט הזה פרטי. מזהה המשתמש שלך בטלגרם הוא ${id}. בקשו מבעל הסטודיו להוסיף אותו.`,
-    welcome: 'שלום! שלחו לי תמונה או סרטון, אפשר עם כמה מילים עליו, ואכתוב פוסט לפייסבוק. '
+    welcome: 'שלום! שלחו לי תמונה או סרטון, אפשר עם כמה מילים עליו, ואכתוב פוסט לפייסבוק, לאינסטגרם או לשניהם. '
       + 'אפשר גם לשאול מה מתוזמן, לשנות פוסט או את המועד שלו, לפרסם עכשיו, ליצור טיוטה מהדרייב או מהחדשות '
       + 'ולנהל את התזמונים הקבועים. שום דבר לא משתנה עד שתלחצו על "אישור".',
     reset: 'התחלנו שיחה חדשה.',
@@ -90,7 +92,9 @@ const TEXT = {
     resume: name => `להפעיל מחדש את התזמון "${name}"?`,
     removeSchedule: name => `למחוק את התזמון "${name}"? ההרצות הבאות ייעצרו. פוסטים שכבר נוצרו יישארו.`,
     recover: (name, time) => `להכין את הפוסט שהוחמץ מ"${name}" (${time})? הוא יישמר כטיוטה לבדיקה שלכם.`,
-    runDue: 'להריץ עכשיו את בדיקת התזמונים? פוסטים שהגיע זמנם ומוגדרים לפרסום יישלחו לפייסבוק; משימות אחרות יכינו טיוטות.',
+    runDue: 'להריץ עכשיו את בדיקת התזמונים? פוסטים שהגיע זמנם ומוגדרים לפרסום יישלחו לרשתות שלהם; משימות אחרות יכינו טיוטות.',
+    targets: list => `פרסום ב: ${list.map(n => n === 'instagram' ? 'אינסטגרם' : 'פייסבוק').join(' ו')}`,
+    linkSkip: 'בחדשות מדלגים על אינסטגרם: אי אפשר לפרסם בו קישורים.',
     formats: { image: 'תמונה', video: 'סרטון', question: 'שאלה', news: 'חדשות' },
     days: ['שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת', 'ראשון'],
     styles: { default: 'השמור', neutral: 'ניטרלי', funny: 'מצחיק', friendly: 'ידידותי', professional: 'מקצועי', educational: 'לימודי',
@@ -110,11 +114,16 @@ class Notice extends Error {
 const tool = (name, description, properties = {}, required = []) => ({ type: 'function', function: { name, description,
   parameters: { type: 'object', additionalProperties: false, required, properties } } });
 const WHEN = 'An Israel local time as YYYY-MM-DDTHH:MM to schedule it, "now" to publish immediately, or "draft"';
+const NETWORKS = ['facebook', 'instagram'];
+const IG_CAPTION = 2200; // Instagram's caption limit.
+const TARGETS_FIELD = { type: 'array', items: { type: 'string', enum: NETWORKS },
+  description: 'Where to post: facebook, instagram or both. Leave it out when the owner did not say (Facebook only).' };
 const TOOLS = [
   tool('propose_post', 'Show the owner a caption for the photo or video they sent, with Approve and Cancel buttons. '
     + 'Call it again with the full new caption to make changes.', {
-    caption: { type: 'string', description: 'The complete Facebook caption.' },
-    when: { type: 'string', description: `${WHEN} to save it in Alfred Studio.` } }, ['caption', 'when']),
+    caption: { type: 'string', description: 'The complete caption.' },
+    when: { type: 'string', description: `${WHEN} to save it in Alfred Studio.` },
+    targets: TARGETS_FIELD }, ['caption', 'when']),
   tool('list_posts', 'List saved posts. "open" (the default) is drafts, scheduled posts and posts that need attention.', {
     filter: { type: 'string', enum: ['open', 'scheduled', 'drafts', 'attention', 'published', 'all'],
       description: '"attention" also lists missed schedule runs.' } }),
@@ -123,7 +132,8 @@ const TOOLS = [
     post_id: { type: 'string' },
     caption: { type: 'string', description: 'The complete new caption.' },
     when: { type: 'string', description: `${WHEN} to unschedule it and move it back to the drafts.` },
-    replace_media: { type: 'boolean', description: 'Use the photo or video the owner sent in this chat instead of the current one.' } },
+    replace_media: { type: 'boolean', description: 'Use the photo or video the owner sent in this chat instead of the current one.' },
+    targets: { ...TARGETS_FIELD, description: 'The new networks for the post: facebook, instagram or both. Leave it out to keep them.' } },
     ['post_id']),
   tool('propose_delete', 'Ask the owner to approve deleting a post that is not published yet.', { post_id: { type: 'string' } }, ['post_id']),
   tool('propose_generate', 'Ask the owner to approve creating a new draft, like the studio\'s Create page: '
@@ -138,7 +148,8 @@ const TOOLS = [
     format: { type: 'string', enum: TYPES },
     days: { type: 'array', items: { type: 'string', enum: DAYS } },
     time: { type: 'string', description: 'HH:MM, 24-hour, in the schedule\'s time zone (Israel time for a new schedule).' },
-    mode: { type: 'string', enum: ['draft', 'publish'], description: '"draft" prepares a draft to review; "publish" posts without review.' } }),
+    mode: { type: 'string', enum: ['draft', 'publish'], description: '"draft" prepares a draft to review; "publish" posts without review.' },
+    targets: { ...TARGETS_FIELD, description: 'Where its posts go: facebook, instagram or both. Leave it out to keep them (Facebook only for a new schedule).' } }),
   tool('propose_schedule_switch', 'Ask the owner to approve pausing (on=false) or resuming (on=true) a schedule.', {
     schedule_id: { type: 'string' }, on: { type: 'boolean' } }, ['schedule_id', 'on']),
   tool('propose_delete_schedule', 'Ask the owner to approve deleting a recurring schedule.', { schedule_id: { type: 'string' } }, ['schedule_id']),
@@ -263,11 +274,15 @@ function systemPrompt(chat, state, now) {
   const pending = chat.pending;
   const type = upload?.type ?? 'image';
   return [
-    'You are the assistant of Alfred Studio, which publishes posts to the Facebook page of a driving school. '
+    'You are the assistant of Alfred Studio, which publishes posts to the Facebook page and the Instagram account of a driving school. '
       + 'You chat with the page owner on Telegram. You can do everything the studio website does with posts and schedules.',
     'Posts:',
-    '- When the owner sends a photo or video, write a Facebook caption for it with the writing instructions below, then call propose_post. '
+    '- When the owner sends a photo or video, write a caption for it with the writing instructions below, then call propose_post. '
       + 'If they did not say when to post, use when="draft" and add one short sentence saying they can ask you to schedule it or post it now.',
+    '- Networks: a post goes to Facebook, Instagram or both (the targets field). If the owner did not say where, leave targets out '
+      + '(Facebook only) and ask in your short sentence: "Facebook, Instagram or both?". When they answer, propose again with targets.',
+    '- Instagram cannot post links: news posts skip Instagram, and a news post cannot go to Instagram only. '
+      + `Instagram captions can have at most ${IG_CAPTION.toLocaleString('en-US')} characters: for Instagram, keep the caption shorter, or post to Facebook only.`,
     '- For changes to that caption before it is approved, call propose_post again with the full new caption.',
     '- list_posts and get_post show saved posts. propose_edit changes a saved post: its caption, its time '
       + '(a new time, "now" to publish it, "draft" to unschedule it), or its photo or video (replace_media, with the one the owner sent here).',
@@ -285,7 +300,8 @@ function systemPrompt(chat, state, now) {
     '- After a propose_ tool the details and buttons are shown automatically. Do not repeat them; reply with at most one short sentence, or nothing.',
     '- If a tool returns an error, fix the request or ask the owner.',
     '- Post statuses: draft, scheduled, overdue (its time passed but it was not published), failed (needs attention), '
-      + 'uncertain (Facebook did not confirm: the owner should check the page before anything else), published.',
+      + 'uncertain (Facebook or Instagram did not confirm: the owner should check the page before anything else), published. '
+      + 'get_post also shows the Instagram result: its link, a problem, or that it was skipped.',
     '- Times are in Israel time. Reply in the owner\'s language, briefly and in plain words.',
     '- Base a caption on what you can see and what the owner wrote. For a video you see only one still frame: '
       + 'do not describe what happens in the video or what is said in it.',
@@ -340,6 +356,38 @@ const caption = value => {
   return text && text.length <= 12000 ? text : null;
 };
 
+/** The networks a post or schedule goes to; older ones without the field mean Facebook. */
+const draftTargets = item => Array.isArray(item?.targets) && item.targets.length ? item.targets : ['facebook'];
+const sameList = (a, b) => a.join() === b.join();
+
+/** The networks the AI asked for, in a fixed order; no targets when it did not say. */
+function parseTargets(value) {
+  if (value === undefined || value === null) return {};
+  const list = Array.isArray(value) ? value.map(v => String(v).toLowerCase()) : [];
+  if (!list.length || list.some(v => !NETWORKS.includes(v))) return { error: 'Targets must be facebook, instagram or both.' };
+  return { targets: NETWORKS.filter(n => list.includes(n)) };
+}
+
+/** What Instagram cannot take, as an error message for the AI. */
+function instagramProblem(type, targets, text) {
+  if (!targets.includes('instagram')) return null;
+  if (type === 'news') return targets.includes('facebook') ? null
+    : 'News posts share a link, which Instagram cannot post. Add facebook to the targets, or post to Facebook only.';
+  if (text.length > IG_CAPTION) return `The caption has ${text.length} characters, but Instagram allows at most 2,200. `
+    + 'Shorten it, or post to Facebook only.';
+  return null;
+}
+
+/** The Instagram result of a post, as the AI sees it. */
+function instagramResult(draft) {
+  const ig = draft.instagram;
+  if (!ig || typeof ig !== 'object') return draft.type === 'news' && draftTargets(draft).includes('instagram')
+    ? { instagram: 'will be skipped: news posts are links, which Instagram cannot post' } : {};
+  if (ig.status === 'skipped') return { instagram: ig.reason === 'link' ? 'skipped: link post (Instagram cannot post links)'
+    : 'skipped: Facebook did not confirm the post, so Instagram was not tried' };
+  return { instagram: ig.status, ...(ig.url ? { instagram_url: ig.url } : {}), ...(ig.error ? { instagram_problem: ig.error } : {}) };
+}
+
 /**
  * The AI's tools. Lists answer straight away; a propose_ tool only remembers one
  * proposal, with the exact studio command it runs, shown after the AI's reply.
@@ -380,7 +428,8 @@ function tools(chat, state, now) {
       if (!draft) return { error: 'There is no post with this id. Call list_posts first.' };
       return { ...postSummary(draft, schedules, now), caption: String(draft.text ?? '').slice(0, 4000),
         ...(draft.source?.description ? { media_description: draft.source.description } : {}),
-        ...(draft.facebook_url ? { facebook_url: draft.facebook_url } : {}), can_change: EDITABLE.includes(draft.status) };
+        posts_to: draftTargets(draft), ...(draft.facebook_url ? { facebook_url: draft.facebook_url } : {}), ...instagramResult(draft),
+        can_change: EDITABLE.includes(draft.status) };
     },
     propose_post(args) {
       if (!chat.upload) return { error: 'There is no photo or video yet. Ask the owner to send one.' };
@@ -388,10 +437,16 @@ function tools(chat, state, now) {
       if (!text) return { error: 'The caption must contain 1–12,000 characters.' };
       const { when, error } = args.when === 'draft' ? { when: 'draft' } : parseWhen(args.when, now);
       if (error) return { error };
+      const chosen = parseTargets(args.targets);
+      if (chosen.error) return { error: chosen.error };
       const upload = chat.upload;
-      return propose({ kind: 'post', caption: text, when, uses_upload: true, command: { action: 'create_upload_draft',
+      const targets = chosen.targets ?? ['facebook'];
+      const problem = instagramProblem(upload.type, targets, text);
+      if (problem) return { error: problem };
+      return propose({ kind: 'post', caption: text, when, targets, uses_upload: true, command: { action: 'create_upload_draft',
         type: upload.type, upload_id: upload.id, text, ...(upload.description ? { description: upload.description } : {}),
-        ...(when === 'now' ? { publish: true } : when !== 'draft' ? { scheduled_at: when } : {}) } });
+        ...(when === 'now' ? { publish: true } : when !== 'draft' ? { scheduled_at: when } : {}),
+        ...(chosen.targets ? { targets: chosen.targets } : {}) } });
     },
     propose_edit(args) {
       const draft = post(args.post_id);
@@ -410,14 +465,19 @@ function tools(chat, state, now) {
       if (media && draft.type === 'news') return { error: 'News posts share the original link, so their media cannot be replaced.' };
       if (media && when) return { error: 'Replace the photo or video first. After the owner approves it, propose the time change.' };
       if (when === 'draft' && draft.status === 'draft') when = null;
-      if (!text && !when && !media) return { error: 'Nothing would change. Ask the owner what to change.' };
-      const base = { draft_id: draft.id, revision: draft.revision, ...(text ? { text } : {}) };
+      const chosen = parseTargets(args.targets);
+      if (chosen.error) return { error: chosen.error };
+      const targets = chosen.targets && !sameList(chosen.targets, draftTargets(draft)) ? chosen.targets : null;
+      if (!text && !when && !media && !targets) return { error: 'Nothing would change. Ask the owner what to change.' };
+      const refused = instagramProblem(draft.type, targets ?? draftTargets(draft), text ?? String(draft.text ?? ''));
+      if (refused) return { error: refused };
+      const base = { draft_id: draft.id, revision: draft.revision, ...(text ? { text } : {}), ...(targets ? { targets } : {}) };
       const command = media ? { action: 'replace_media', ...base, text: text ?? draft.text, type: chat.upload.type, upload_id: chat.upload.id }
         : when === 'now' ? { action: 'publish', ...base }
         : when === 'draft' ? { action: 'cancel_draft', ...base }
         : when ? { action: 'schedule_draft', ...base, scheduled_at: when }
         : { action: 'save_draft', ...base };
-      return propose({ kind: 'edit', current: String(draft.text ?? ''), caption: text, when, media, uses_upload: media,
+      return propose({ kind: 'edit', current: String(draft.text ?? ''), caption: text, when, media, targets, news: draft.type === 'news', uses_upload: media,
         stays: !when && draft.status === 'scheduled' ? draft.scheduled_at : null, command });
     },
     propose_delete({ post_id }) {
@@ -458,9 +518,14 @@ function tools(chat, state, now) {
       if (!clock || +clock[1] > 23 || +clock[2] > 59) return { error: 'Use a 24-hour time like 09:00.' };
       const mode = args.mode ?? existing.mode;
       if (!['draft', 'publish'].includes(mode)) return { error: 'The mode must be "draft" or "publish".' };
+      const chosen = parseTargets(args.targets);
+      if (chosen.error) return { error: chosen.error };
+      const targets = chosen.targets ?? existing?.targets;
+      // Only schedules that choose networks get the field, so older ones stay identical.
       const value = { name, type, mode, days, time: `${clock[1].padStart(2, '0')}:${clock[2]}`,
-        timezone: existing?.timezone ?? ZONE, enabled: existing?.enabled ?? true };
-      if (existing && ['name', 'type', 'mode', 'time', 'timezone'].every(k => value[k] === existing[k]) && value.days.join() === existing.days.join())
+        timezone: existing?.timezone ?? ZONE, enabled: existing?.enabled ?? true, ...(targets ? { targets } : {}) };
+      if (existing && ['name', 'type', 'mode', 'time', 'timezone'].every(k => value[k] === existing[k]) && value.days.join() === existing.days.join()
+        && sameList(draftTargets(value), draftTargets(existing)))
         return { error: 'Nothing would change. Ask the owner what to change.' };
       return propose({ kind: 'schedule', previous: existing?.name ?? null, schedule: value,
         command: { action: 'save_schedule', schedule: value, ...(existing ? { schedule_id: existing.id } : {}) } });
@@ -530,10 +595,12 @@ function proposalText(p, lang) {
   const time = value => formatTime(new Date(value), lang);
   const when = value => value === 'now' ? t.now : value === 'draft' ? t.draft : t.at(time(value));
   switch (p.kind) {
-    case 'post': return `${clip(p.caption, t)}\n\n— ${when(p.when)}`;
+    case 'post': return `${clip(p.caption, t)}\n\n— ${when(p.when)}\n— ${t.targets(p.targets ?? ['facebook'])}`;
     case 'edit': return [t.edit,
       ...(p.media ? [`• ${t.newMedia}`] : []),
       ...(p.when ? [`• ${p.when === 'now' ? t.now : p.when === 'draft' ? t.toDraft : t.moveTo(time(p.when))}`] : []),
+      ...(p.targets ? [`• ${t.targets(p.targets)}`] : []),
+      ...(p.targets && p.news && p.targets.includes('instagram') ? [t.linkSkip] : []),
       ...(p.stays ? [t.stays(time(p.stays))] : []),
       '', p.caption ? `${t.newCaption}\n${clip(p.caption, t)}` : clip(p.current, t, 600)].join('\n');
     case 'delete': return `${t.remove}\n\n${clip(p.current, t, 600)}`;
@@ -541,7 +608,7 @@ function proposalText(p, lang) {
     case 'schedule': {
       const s = p.schedule;
       return [p.previous ? t.changeSchedule(p.previous) : t.newSchedule, '', ...t.scheduleLines({ ...s,
-        format: t.formats[s.type], days: s.days.map(d => t.days[d]).join(', ') })].join('\n');
+        format: t.formats[s.type], days: s.days.map(d => t.days[d]).join(', ') }), t.targets(draftTargets(s))].join('\n');
     }
     case 'switch': return p.on ? t.resume(p.name) : t.pause(p.name);
     case 'delete_schedule': return t.removeSchedule(p.name);

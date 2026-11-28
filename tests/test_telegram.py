@@ -75,6 +75,39 @@ class TelegramDraftTest(TestCase):
             with self.subTest(command=command["action"]):
                 self.assertEqual(telegram.message({"id": "telegram-x-0001", **command}, self.store.state), expected)
 
+    def test_results_are_reported_for_each_network(self):
+        def state(**draft):
+            return {"drafts": [{"id": "telegram-1111-2222", "type": "image", "status": "published", **draft}], "schedules": []}
+        fb = {"facebook_url": "https://www.facebook.com/1_2"}
+        cases = [
+            (state(**fb), "Published on Facebook: https://www.facebook.com/1_2"),
+            (state(**fb, instagram={"status": "published", "id": "9", "url": "https://www.instagram.com/p/abc/"}),
+             "Published on Facebook: https://www.facebook.com/1_2\nPublished on Instagram: https://www.instagram.com/p/abc/"),
+            (state(instagram={"status": "published", "url": "https://www.instagram.com/p/abc/"}),
+             "Published on Instagram: https://www.instagram.com/p/abc/"),
+            (state(type="news", **fb, instagram={"status": "skipped", "reason": "link"}),
+             "Published on Facebook: https://www.facebook.com/1_2\nSkipped on Instagram (link post)."),
+            (state(**fb, instagram={"status": "failed", "error": "Instagram rejected the photo"}),
+             "Published on Facebook: https://www.facebook.com/1_2\nInstagram did not work: Instagram rejected the photo"),
+            (state(status="processing", type="video", instagram={"status": "processing", "container_id": "c1"}),
+             "Sent to Instagram. The video is still processing."),
+        ]
+        for value, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(telegram.message(self.command(), value), expected)
+        self.assertEqual(telegram.message(self.command(notify_language="he"), cases[3][0]),
+                         "פורסם בפייסבוק: https://www.facebook.com/1_2\nדילגנו על אינסטגרם (פוסט עם קישור).")
+
+    def test_instagram_result_is_reported_after_a_real_publish(self):
+        self.app.command(self.command(id="telegram-both-0001", targets=["facebook", "instagram"]))
+        with patch("studio.media.facebook.post_photo_to_page", return_value={"id": "1_2"}), \
+                patch.object(self.app.media, "publish_instagram", create=True,
+                             return_value={"status": "published", "id": "9", "url": "https://www.instagram.com/p/xyz/"}):
+            self.app.command({"id": "telegram-both-0002", "action": "publish", "draft_id": "telegram-both-0001", "revision": 1})
+        text = telegram.message({"id": "x", "action": "publish", "draft_id": "telegram-both-0001"}, self.store.state)
+        self.assertEqual(text.splitlines(), ["Published on Facebook: https://www.facebook.com/1_2",
+                                             "Published on Instagram: https://www.instagram.com/p/xyz/"])
+
     def test_notification_reports_errors_and_never_breaks_the_run(self):
         with patch.dict("os.environ", {"TELEGRAM_BOT_TOKEN": "bot-token"}), \
                 patch("studio.telegram.requests.post", side_effect=OSError("https://api.telegram.org/botbot-token")) as post, \
