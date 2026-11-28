@@ -18,9 +18,40 @@ from studio.uploads import validate_description, validate_id
 POST_TYPES = (*TYPES, "news")
 PROMPT_TYPES = (*POST_TYPES, "news_selection")
 
+INSTAGRAM_ERRORS = {
+    "190": "Instagram access token is invalid or expired. Update the Page token in Settings.",
+    "9004": "Instagram could not fetch the photo or video link. Try again later.",
+    "2207052": "Instagram could not fetch the photo or video link. Try again later.",
+    "36003": "Instagram did not accept the photo shape. It must be between 4:5 (tall) and 1.91:1 (wide).",
+    "2207009": "Instagram did not accept the photo shape. It must be between 4:5 (tall) and 1.91:1 (wide).",
+    "36001": "Instagram did not accept the photo format. Use a JPEG photo.",
+    "352": "Instagram did not accept the video format. Use an MP4 or MOV video (H.264, AAC audio).",
+    "2207026": "Instagram did not accept the video format. Use an MP4 or MOV video (H.264, AAC audio).",
+    "36004": "The caption is too long for Instagram. Keep it under 2,200 characters.",
+    "2207010": "The caption is too long for Instagram. Keep it under 2,200 characters.",
+    "9": "Instagram's daily posting limit was reached. Try again tomorrow.",
+    "2207042": "Instagram's daily posting limit was reached. Try again tomorrow.",
+    "2207050": "The Instagram account is restricted. Check it in the Instagram app.",
+}
+
+
+def _instagram_error(text):
+    # Meta sends a general "code" and often a more exact "error_subcode".
+    subcode = re.search(r'"error_subcode"\s*:\s*(\d+)', text)
+    code = re.search(r'"code"\s*:\s*(\d+)', text)
+    for match in (subcode, code):
+        if match and match.group(1) in INSTAGRAM_ERRORS:
+            return INSTAGRAM_ERRORS[match.group(1)]
+    if code:
+        return f"Instagram rejected the request (code {code.group(1)}). Check the account link and permissions."
+    return "Instagram rejected the request. Check the account link and permissions."
+
+
 def safe_error(error):
     if isinstance(error, ValueError):
         return str(error)
+    if str(error).startswith("Instagram"):
+        return _instagram_error(str(error))
     # The legacy Facebook wrapper embeds JSON in its error. Extract a numeric
     # provider code only, never persist the raw response or authenticated URLs.
     match = re.search(r'"code"\s*:\s*(\d+)', str(error))
