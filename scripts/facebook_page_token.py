@@ -28,6 +28,23 @@ def graph(version, path, **params):
     return body
 
 
+def page_by_id(version, page_id, user_token):
+    """Fetch a Page and its token straight from /{page_id}; exit with a clear message if that fails."""
+    help_text = ("Your account needs full control of the Page (in Meta Business Suite), and the Page "
+                 "must be ticked in the Graph API Explorer pop-up together with pages_show_list.")
+    if not page_id:
+        raise SystemExit(f"No Pages found and no Page ID given. {help_text}")
+    try:
+        page = graph(version, page_id, access_token=user_token, fields="id,name,access_token")
+    except SystemExit as error:
+        raise SystemExit(f"Could not get Page {page_id}. {error} {help_text}") from None
+    if not page.get("access_token"):
+        raise SystemExit(f"Facebook gave no Page token for Page {page_id}. {help_text}")
+    page.setdefault("name", page_id)
+    page.setdefault("id", page_id)
+    return page
+
+
 def main():
     load_dotenv(ENV_FILE)
     version = os.environ.get("FB_GRAPH_VERSION", "v23.0")
@@ -40,10 +57,13 @@ def main():
     long_token = graph(version, "oauth/access_token", grant_type="fb_exchange_token", client_id=app_id,
                        client_secret=app_secret, fb_exchange_token=short_token)["access_token"]
     pages = graph(version, "me/accounts", access_token=long_token, fields="id,name,access_token", limit=100)["data"]
-    if not pages:
-        raise SystemExit("No Pages found. Make sure you ticked your Page and pages_show_list in the Explorer.")
-
     page = next((p for p in pages if p["id"] == page_id), None)
+    if page is None and (not pages or page_id):
+        # me/accounts does not list Pages reached through a Business portfolio role,
+        # so ask for the Page directly. A Page token from a long-lived user token does not expire.
+        if not page_id:
+            page_id = input("Page ID (FB_PAGE_ID): ").strip()
+        page = page_by_id(version, page_id, long_token)
     if page is None:
         for number, p in enumerate(pages, 1):
             print(f"{number}. {p['name']} ({p['id']})")
