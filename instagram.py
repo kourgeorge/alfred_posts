@@ -160,3 +160,39 @@ def prepare_jpeg(image_bytes: bytes) -> bytes:
             quality -= 10
         else:
             image = image.resize((max(1, image.width * 3 // 4), max(1, image.height * 3 // 4)))
+
+
+STATS_METRICS = "reach,views,saved,shares"
+
+
+class InsightsPermissionError(WorkflowError):
+    """Instagram refused the insights because instagram_manage_insights is missing."""
+
+
+def media_stats(config: Config, media_id: str) -> dict:
+    """Likes, comments (media fields) and reach / views / saved / shares (insights)
+    of one published post. Photos and Reels use the same metrics; Reels count
+    plays as views. Raises InsightsPermissionError only when the likes and
+    comments were read but the insights need instagram_manage_insights."""
+    params = {"access_token": config.fb_page_access_token}
+    response = requests.get(f"{_base(config)}/{media_id}",
+                            params={**params, "fields": "like_count,comments_count"}, timeout=60)
+    body = _check(response, "stats")
+    stats = {"like_count": body.get("like_count"), "comments_count": body.get("comments_count")}
+    response = requests.get(f"{_base(config)}/{media_id}/insights",
+                            params={**params, "metric": STATS_METRICS}, timeout=60)
+    if not response.ok:
+        text = response.text or ""
+        if response.status_code in (400, 403) and ("instagram_manage_insights" in text or '"code":10' in text
+                                                  or '"code": 10' in text or '"code":200' in text
+                                                  or '"code": 200' in text):
+            error = InsightsPermissionError("Stats need the instagram_manage_insights permission")
+            error.partial = stats
+            raise error
+        raise WorkflowError(f"Instagram insights failed ({response.status_code}): {text}")
+    for item in response.json().get("data", []):
+        values = item.get("values") or [{}]
+        value = item.get("total_value", {}).get("value", values[0].get("value"))
+        if item.get("name") in STATS_METRICS.split(","):
+            stats[item["name"]] = value
+    return stats

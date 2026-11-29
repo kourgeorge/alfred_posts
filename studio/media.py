@@ -219,3 +219,6 @@ class MediaService:
 
     def instagram_status(self, container_id):
         return instagram.container_status(self.config, container_id)
+
+    def instagram_stats(self, media_id):
+        return instagram.media_stats(self.config, media_id)

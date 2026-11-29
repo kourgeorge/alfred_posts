@@ -722,3 +722,7 @@ idempotency, and ambiguous Facebook results. CI runs Python and gateway tests an
 For a different installation, change the gateway repository/origin constants,
 `web/public/config.json`, the CSP origin in `web/index.html`, the checkout source
 in `deployment/studio.yml`, and the repository condition in the Pages workflow.
+
+## Instagram stats
+
+Posts published to Instagram in the last 30 days get a snapshot of likes, comments, reach, views, saved and shares (`instagram.media_stats`), saved as `instagram.stats` with `fetched_at` on the draft. The scheduled check refreshes it at most every 3 hours; the "Refresh stats" button in Activity (`refresh_stats`) forces it. Insights need the `instagram_manage_insights` permission; without it the likes and comments are kept and the page shows a note. A stats error never stops publishing or the schedule check.

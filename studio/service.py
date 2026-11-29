@@ -6,7 +6,7 @@ before sending bytes to Facebook; an ambiguous result is never retried blindly.
 import copy
 import hashlib
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
@@ -128,6 +128,8 @@ def mark_posted(state, item):
         posted.append(item["source"]["key"])
 
 
+STATS_WINDOW = timedelta(days=30)
+STATS_EVERY = timedelta(hours=3)
 IG_UNCERTAIN = " Check Instagram before taking any further action. This post will not be retried automatically."
 
 
@@ -378,6 +380,47 @@ class Studio:
                         item["error"] = update["error"]
             self.store.change(save)
 
+    def refresh_instagram_stats(self, force=False, now=None):
+        """Save likes, comments and insights for Instagram posts of the last 30 days.
+        Never raises: a stats problem must not stop publishing or the schedule check."""
+        try:
+            now = now or datetime.now(timezone.utc)
+            state, _ = self.store.read()
+            for draft in state["drafts"]:
+                record = draft.get("instagram") or {}
+                if record.get("status") != "published" or not record.get("id"):
+                    continue
+                try:
+                    published = datetime.fromisoformat(draft.get("published_at") or "")
+                    if published.tzinfo is None:
+                        published = published.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if now - published > STATS_WINDOW:
+                    continue
+                old = record.get("stats") or {}
+                try:
+                    if not force and old.get("fetched_at") and now - datetime.fromisoformat(old["fetched_at"]) < STATS_EVERY:
+                        continue
+                except ValueError:
+                    pass
+                try:
+                    stats = {**self.media.instagram_stats(record["id"])}
+                except Exception as error:
+                    partial = getattr(error, "partial", None)
+                    if partial is None:
+                        print(f"Instagram stats for draft {draft['id']} failed ({type(error).__name__}).", flush=True)
+                        continue
+                    stats = {**partial, "missing_permission": True}
+                stats["fetched_at"] = now.isoformat()
+                def save(state, draft_id=draft["id"], stats=stats):
+                    item = find_draft(state, draft_id)
+                    if item and item.get("instagram"):
+                        item["instagram"]["stats"] = stats
+                self.store.change(save)
+        except Exception as error:
+            print(f"Instagram stats skipped ({type(error).__name__}).", flush=True)
+
     def refresh_videos(self):
         state, _ = self.store.read()
         for draft in [d for d in state["drafts"] if d["status"] == "processing" and d.get("facebook_id")]:
@@ -542,6 +585,9 @@ class Studio:
             self.refresh_videos()
             self.refresh_instagram()
             return None
+        if action == "refresh_stats":
+            self.refresh_instagram_stats(force=True)
+            return None
         raise ValueError("Unknown command.")
 
     def command(self, command):
@@ -577,6 +623,7 @@ class Studio:
         self.store.change(lambda s: capture_missed(s, now))
         self.refresh_videos()
         self.refresh_instagram()
+        self.refresh_instagram_stats(now=now)
         state, _ = self.store.read()
         for item in state["drafts"]:
             if item["status"] == "scheduled" and datetime.fromisoformat(item["scheduled_at"]) <= now:

@@ -846,3 +846,15 @@ test('a schedule can post to Instagram only and keeps that choice when reopened'
   await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Instagram',exact:true})).toBeChecked();
   await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Facebook',exact:true})).not.toBeChecked();
 });
+
+test('Activity shows Instagram stats for a published post and refreshes them, with a total on Overview', async ({page}) => {
+  await demo(page);
+  await expect(page.locator('#instagram-totals')).toContainText('Likes: 42');
+  await page.getByRole('link',{name:'Activity',exact:true}).click();
+  const card=page.locator('.activity-post[data-post-id="demo-published"]');
+  await expect(card.locator('.instagram-stats')).toContainText('Likes: 42');
+  await expect(card.locator('.instagram-stats')).toContainText('Comments: 7');
+  await expect(card.locator('.instagram-stats')).toContainText('Reach: 1,280');
+  await page.getByRole('button',{name:'Refresh stats'}).click();
+  await expect(page.getByText('Instagram stats refreshed')).toBeVisible();
+});

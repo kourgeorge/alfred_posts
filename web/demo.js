@@ -31,7 +31,8 @@ export function demoState() {
   const state = { version: 1, drafts: [photo, video, question, { ...photo, id: 'demo-published', status: 'published',
     published_at: ago(1), source: {...photo.source, name: 'Small habits. Safer roads.'},
     // Sample of a post sent to both networks, with its own Instagram result.
-    targets: ['facebook', 'instagram'], instagram: { status: 'published', id: 'demo-instagram' } }],
+    targets: ['facebook', 'instagram'], instagram: { status: 'published', id: 'demo-instagram',
+      stats: { like_count: 42, comments_count: 7, reach: 1280, views: 1530, saved: 9, shares: 5, fetched_at: ago(0) } } }],
     schedules: [
       { id: 'demo-s1', name: 'Morning driving tips', type: 'image', mode: 'draft', days: [0, 2, 4], time: '09:00', timezone: 'Asia/Jerusalem', enabled: true, starts_at: ago(0) },
       { id: 'demo-s2', name: 'The theory challenge', type: 'question', mode: 'publish', days: [1, 3, 6], time: '18:00', timezone: 'Asia/Jerusalem', enabled: true, starts_at: ago(0) },
@@ -51,6 +52,9 @@ export function demoCommand(state, command) {
   const draft = state.drafts.find(d => d.id === command.draft_id);
   let result;
   switch (command.action) {
+    case 'refresh_stats':
+      for (const d of state.drafts) if (d.instagram?.stats) Object.assign(d.instagram.stats, {fetched_at: new Date().toISOString()});
+      break;
     case 'refresh_models':
       state.model_catalog={ids:['gpt-4.1-mini','gpt-4.1','gpt-5-mini'],refreshed_at:new Date().toISOString()};
       break;

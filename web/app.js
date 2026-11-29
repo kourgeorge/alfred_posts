@@ -91,6 +91,18 @@ function networkBadges(draft) {
   return `<div class="network-badges">${rows.map(([network,status])=>`<span class="network-badge ${e(status)}" data-network="${network}">${networkIcon(network)} ${networkNames[network]} · ${e(labels[status]||status)}</span>`).join('')}</div>`;
 }
 
+// Likes, comments and reach of a published Instagram post, or a note when the permission is missing.
+const statNumber = value => value==null ? '–' : new Intl.NumberFormat(locale()).format(value);
+function instagramStats(draft) {
+  const stats = draft.instagram?.stats;
+  if (!stats || draft.instagram.status!=='published' || !instagramReady()) return '';
+  const note = stats.missing_permission ? `<span class="field-hint">${e(t("Stats need the instagram_manage_insights permission"))}</span>` : '';
+  const rows = [['like_count',t("Likes")],['comments_count',t("Comments")],...(stats.missing_permission?[]:[['reach',t("Reach")],['views',t("Views")],['saved',t("Saved")],['shares',t("Shares")]])];
+  return `<p class="instagram-note instagram-stats">${icon('info')} <span><strong>${e(t("Instagram stats"))}</strong> ${rows.map(([key,label])=>`<span data-stat="${key}">${e(label)}: ${statNumber(stats[key])}</span>`).join(' · ')} ${note}${stats.fetched_at?` <small>${e(t("Updated {date}",{date:formatDate(stats.fetched_at)}))}</small>`:''}</span></p>`;
+}
+const instagramTotals = () => state.drafts.reduce((sum,d)=>{const s=d.instagram?.status==='published'&&d.instagram.stats;
+  if(s){sum.posts++;sum.likes+=s.like_count||0;sum.comments+=s.comments_count||0;sum.reach+=s.reach||0;}return sum;},{posts:0,likes:0,comments:0,reach:0});
+
 // Instagram's own result: a link, a skipped note, or its error.
 function instagramResult(draft, withLink = false) {
   const ig = draft.instagram;
@@ -233,6 +245,12 @@ function heading(kicker,title,description,action='') {
   return `<div class="page-heading"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1><p>${description}</p></div>${action}</div>`;
 }
 
+function instagramTotalsCard() {
+  const totals = instagramTotals();
+  if (!instagramReady() || !totals.posts) return '';
+  return `<p class="instagram-note instagram-totals" id="instagram-totals">${icon('info')} <span><strong>${e(t("Instagram, last 30 days"))}</strong> ${e(t("Likes"))}: ${statNumber(totals.likes)} · ${e(t("Comments"))}: ${statNumber(totals.comments)} · ${e(t("Reach"))}: ${statNumber(totals.reach)}</span></p>`;
+}
+
 function overview() {
   const drafts = state.drafts.filter(d => ['draft','failed'].includes(d.status));
   const published = state.drafts.filter(d => d.status === 'published');
@@ -240,7 +258,7 @@ function overview() {
   const today = new Intl.DateTimeFormat(locale(),{weekday:'long',month:'long',day:'numeric',timeZone:'Asia/Jerusalem'}).format(new Date());
   return `${heading(e(today.toUpperCase()),t("Your content, on autopilot."),t("A clear head. A full content calendar. A little time back."),`<button class="btn primary" data-action="new">${icon('plus')} ${e(t("Create a post"))}</button>`)}
     <section class="stats-grid" aria-label="${e(t("Workspace totals"))}">${[[published.length,t("Posts published"),'send',t("Your ideas, out in the world")],[drafts.length,t("Drafts to review"),'edit',t("A fresh perspective is waiting")],[scheduled.length,t("Active schedules"),'calendar',t("A rhythm that works for you")]].map(([n,label,ico,note])=>`<div class="stat-card"><div><span class="stat-label">${label}</span><strong>${new Intl.NumberFormat(locale(),{minimumIntegerDigits:2}).format(n)}</strong><small>${note}</small></div><span class="stat-icon">${icon(ico)}</span></div>`).join('')}</section>
-    ${weeklyCalendar(true)}
+    ${instagramTotalsCard()}${weeklyCalendar(true)}
     <div class="overview-grid">
     <section class="panel next-panel"><div class="section-title"><h2>${e(t("Coming up next"))}</h2><a href="#schedule" class="text-link">${e(t("View all"))} ${icon('arrow')}</a></div>${upcomingRows()}<div class="cadence-note">${icon('clock')} ${e(t("Checks are requested every 30 minutes. Delayed posts can catch up within 24 hours."))}</div></section>
     ${recentPosts()}
@@ -396,7 +414,7 @@ function operationName(action) {
   const names = {generate:'Generate caption',generate_upload:'Generate caption',publish:'Publish now',
     save_draft:'Save draft',delete_draft:'Delete draft',schedule_draft:'Schedule post',cancel_draft:'Move back to drafts',
     save_schedule:'Save schedule',toggle_schedule:'Schedule',delete_schedule:'Delete schedule',
-    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',check_connection:'Test connection',test_openai:'Test OpenAI server',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
+    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',check_connection:'Test connection',test_openai:'Test OpenAI server',refresh:'Refresh status',refresh_stats:'Refresh stats',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
   return t(names[action] || action.replaceAll('_',' '));
 }
 
@@ -404,7 +422,7 @@ function activityPage() {
   const all = activityItems(state);
   const filtered = filterActivity(all,activityFilter);
   const failedOps = state.operations.filter(op=>op.status==='failed'&&op.action!=='missed_schedule');
-  return `${heading(t("THE BIGGER PICTURE"),t("Every post has a story."),t("See what’s published, what’s on its way, and what needs a little attention."),`<button class="btn secondary" data-action="refresh" ${blocked()}>${icon('refresh')} ${e(t("Refresh status"))}</button>`)}
+  return `${heading(t("THE BIGGER PICTURE"),t("Every post has a story."),t("See what’s published, what’s on its way, and what needs a little attention."),`<button class="btn secondary" data-action="refresh" ${blocked()}>${icon('refresh')} ${e(t("Refresh status"))}</button>${instagramReady()?`<button class="btn secondary" data-action="refresh-stats" ${blocked()}>${icon('refresh')} ${e(t("Refresh stats"))}</button>`:''}`)}
     <div class="filter-bar activity-filters" role="group" aria-label="${e(t("Filter activity"))}">${[['all',t("All activity")],['published',t("Published")],['scheduled',t("Scheduled")],['attention',t("Needs attention")]].map(([value,label])=>`<button data-action="filter" data-filter="${value}" aria-pressed="${activityFilter===value}" class="${activityFilter===value?'selected':''}">${label} <span>${filterActivity(all,value).length}</span></button>`).join('')}</div>
     ${activityFilter==='attention'?`<p class="activity-help">${e(t("Overdue tasks, missed runs, and posts needing review stay here until handled. Upcoming posts appear under Scheduled."))}</p>`:''}
     <section class="activity-feed">${filtered.length?filtered.map(activityCard).join(''):empty('activity',activityFilter==='published'?t("No published posts yet"):t("Nothing here right now"),activityFilter==='published'?t("Posts published through Alfred Studio appear here with their saved content."):t("Your posts and scheduled tasks will appear here."))}</section>
@@ -414,7 +432,7 @@ function activityPage() {
 function activityCard(item) {
   if(item.kind==='post') {
     const d=item.draft;
-    return `<article class="panel activity-post" data-post-id="${e(d.id)}"><header class="activity-post-header">${typeIcon(d.type)}<div class="activity-main"><strong dir="auto">${e(d.source.name)}</strong><span>${e(typeNames[d.type])} · ${e(formatDate(item.date))}</span></div>${badge(item.status,d)}</header>${d.error?`<p class="activity-error">${e(t(sourceMessage(d.error)))}</p>`:''}${networkBadges(d)}${instagramResult(d)}<div class="activity-post-content"><div class="activity-media">${mediaPreview(d)}</div><p class="activity-caption" dir="auto">${e(d.text)}</p></div><footer class="activity-post-actions"><button class="text-link" data-action="open-draft" data-id="${e(d.id)}">${icon(editable(d)?'edit':'chevron')} ${editable(d)?t("Review post"):t("Open full post")}</button>${sourceUrl(d.facebook_url)?`<a class="text-link" href="${e(sourceUrl(d.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${instagramLink(d)}</footer></article>`;
+    return `<article class="panel activity-post" data-post-id="${e(d.id)}"><header class="activity-post-header">${typeIcon(d.type)}<div class="activity-main"><strong dir="auto">${e(d.source.name)}</strong><span>${e(typeNames[d.type])} · ${e(formatDate(item.date))}</span></div>${badge(item.status,d)}</header>${d.error?`<p class="activity-error">${e(t(sourceMessage(d.error)))}</p>`:''}${networkBadges(d)}${instagramResult(d)}${instagramStats(d)}<div class="activity-post-content"><div class="activity-media">${mediaPreview(d)}</div><p class="activity-caption" dir="auto">${e(d.text)}</p></div><footer class="activity-post-actions"><button class="text-link" data-action="open-draft" data-id="${e(d.id)}">${icon(editable(d)?'edit':'chevron')} ${editable(d)?t("Review post"):t("Open full post")}</button>${sourceUrl(d.facebook_url)?`<a class="text-link" href="${e(sourceUrl(d.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${instagramLink(d)}</footer></article>`;
   }
   const exists=state.schedules.some(s=>s.id===item.scheduleId);
   const message={scheduled:item.mode==='draft'?t("Will prepare a draft for review."):t("Will publish when its time arrives."),waiting:t("Ready for the next worker check."),overdue:t("Waiting for the worker. You can run due tasks now."),missed:t("This run is saved for recovery. Prepare a draft, review it, and publish when ready."),failed:item.error||t("The draft could not be prepared. Try preparing it again after fixing the issue.")}[item.status];
@@ -1230,6 +1248,7 @@ document.addEventListener('click',async event=> {
   if(action==='close-modal') closeModal();
   if(action==='filter') {activityFilter=button.dataset.filter;render();}
   if(action==='refresh') {if(!demo){await sync();render();if(!signedIn)return;}await command({action:'refresh'},t("Checking publication status…"),t("Publication status refreshed"));}
+  if(action==='refresh-stats') {if(!demo){await sync();render();if(!signedIn)return;}await command({action:'refresh_stats'},t("Fetching Instagram stats…"),t("Instagram stats refreshed"));}
   if(action==='watch-video') {
     const draft=state.drafts.find(d=>d.id===button.dataset.id)||currentDraft();
     if(draft?.source.upload_id){await watchUpload(draft);return;}
