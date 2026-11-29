@@ -297,12 +297,10 @@ function sourcePanel() {
 function composer() {
   const draft = currentDraft();
   editorSnapshot = draft ? {id: draft.id, revision: editRevisions.get(draft.id) ?? draft.revision, text: draftText(draft)} : null;
-  const available = state.drafts.filter(d=>['draft','scheduled','failed'].includes(d.status));
   const canEdit = editable(draft);
   return `${heading(t("CREATE & PREVIEW"),t("Good ideas, ready to share."),t("Pick a format, make it yours, and see exactly what goes out."))}
     <div class="composer-layout"><section class="composer-controls">${sourcePanel()}
     <div class="panel caption-panel"><div class="step-title"><span>02</span><h2>${e(t("Make it yours"))}</h2>${draft?badge(draft.status,draft):''}</div>
-    ${available.length?`<label for="draft-select">${e(t("Open a saved draft"))}</label><select id="draft-select"><option value="">${e(t("Choose a draft…"))}</option>${available.map(d=>`<option value="${e(d.id)}" ${d.id===selectedDraft?'selected':''}>${e(typeNames[d.type])} · ${e(d.source.name)}</option>`).join('')}</select>`:''}
     ${draft?`<div class="source-label">${icon(draft.type)}<span>${e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer" aria-label="${e(t("Open original media"))}">${icon('external')}</a>`:''}</div>${canEdit&&draft.type!=='news'?replaceMediaControl():''}<label for="caption">${e(t("Post caption"))} <span>${e(t("Hebrew supported"))}</span></label><textarea id="caption" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(draftText(draft))}</textarea><div class="caption-meta"><span id="caption-count" class="${captionCount(draft,draftText(draft)).over?'over':''}">${e(captionCount(draft,draftText(draft)).text)}</span><span id="edit-state">${edits.has(draft.id)||targetEdits.has(draft.id)?t("Unsaved changes"):t("Saved draft")}</span></div>
     ${canEdit?`<p id="instagram-limit" class="form-error" role="status">${captionCount(draft,draftText(draft)).over?e(t(tooLongForInstagram)):''}</p>`:''}
     ${canEdit&&instagramReady()?networkChoices({targets:draftTargets(draft),name:'draft-targets',idPrefix:'target',disabled:Boolean(pending||uploading),news:draft.type==='news'}):''}
@@ -984,7 +982,6 @@ document.addEventListener('change',event=> {
   }
   if(['media-upload','camera-photo','camera-video'].includes(event.target.id))selectUpload(event.target.files[0]);
   if(event.target.id==='replace-media')replaceMedia(event.target.files[0]);
-  if(event.target.id==='draft-select') {selectedDraft=event.target.value;selectedType=currentDraft()?.type||selectedType;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;render();}
   if(event.target.name==='draft-targets'&&currentDraft()&&!pending&&!uploading) {
     const chosen=[...document.querySelectorAll('input[name="draft-targets"]:checked')].map(input=>input.value);
     if(!chosen.length) {event.target.checked=true;document.querySelector('#target-error').textContent=t("Choose Facebook, Instagram, or both.");return;}

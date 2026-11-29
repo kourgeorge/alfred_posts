@@ -123,7 +123,8 @@ test('saved uploaded video plays through authenticated storage after a fresh log
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
   await openStudio(page);
-  await page.locator('#draft-select').selectOption('uploaded-video');
+  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await page.locator('[data-action="open-draft"][data-id="uploaded-video"]').click();
   await page.getByRole('button',{name:'Watch selected video',exact:true}).click();
   const player=page.locator('video.uploaded-player');
   await expect(player).toBeVisible();

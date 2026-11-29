@@ -335,10 +335,6 @@ export const translations = {
     "יש לבחור קובץ JPG, PNG, WebP, MP4 או MOV.",
     "اختر ملفًا بصيغة JPG أو PNG أو WebP أو MP4 أو MOV."
   ],
-  "Choose a draft…": [
-    "בחירת טיוטה…",
-    "اختر مسودة…"
-  ],
   "Choose a time in Israel. Your post will publish at the next schedule check after that time.": [
     "יש לבחור מועד לפי שעון ישראל. הפוסט יפורסם בבדיקת התזמונים הבאה לאחר מועד זה.",
     "اختر موعدًا بتوقيت إسرائيل. سيُنشر منشورك في أول تحقق من الجدول بعد ذلك الموعد."
@@ -814,10 +810,6 @@ export const translations = {
   "Open GitHub Actions": [
     "פתיחת GitHub Actions",
     "فتح GitHub Actions"
-  ],
-  "Open a saved draft": [
-    "פתיחת טיוטה שמורה",
-    "فتح مسودة محفوظة"
   ],
   "Open drafts": [
     "פתיחת טיוטות",
