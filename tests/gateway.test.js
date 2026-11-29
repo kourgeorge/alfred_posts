@@ -360,11 +360,13 @@ test('state never carries inline draft images; each image is fetched on demand, 
     }
     assert.equal((await worker.fetch(request('/api/previews/none', { token }), env)).status, 404);
     assert.equal((await worker.fetch(request('/api/previews/x', { token: 'bad' }), env)).status, 401);
-    // Large state is compressed when the browser accepts it.
+    // Large state is still plain JSON, never hand-compressed.
     state.drafts = Array.from({ length: 400 }, (_, i) => ({ id: `d${i}`, text: 'caption '.repeat(10) }));
     const zipped = new Request('https://gateway.example/api/state', { headers: { Origin: 'https://kourgeorge.github.io',
       Authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip', 'CF-Connecting-IP': 'zip' } });
     const response = await worker.fetch(zipped, env);
-    assert.equal(response.headers.get('Content-Encoding'), 'gzip');
+    assert.equal(response.headers.get('Content-Encoding'), null);
+    assert.match(response.headers.get('Content-Type'), /json/);
+    assert.equal(JSON.parse(await response.text()).drafts.length, 400);
   } finally { upstream.mock.restore(); }
 });

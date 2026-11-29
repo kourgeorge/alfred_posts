@@ -335,11 +335,8 @@ export function createGateway(backend) {
         // Draft images are never sent inline: the page asks for each one on demand.
         const slim = slimState(await backend.readState(env));
         const text = typeof slim === 'string' ? slim : JSON.stringify(slim);
-        const gzip = text.length > 16384 && /\bgzip\b/.test(request.headers.get('Accept-Encoding') ?? '')
-          && typeof CompressionStream === 'function';
-        if (!gzip) return respond(text);
-        const packed = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-        return new Response(packed, { status: 200, headers: { ...headers, 'Content-Encoding': 'gzip' } });
+        // Plain JSON: Cloudflare compresses it at the edge.
+        return respond(text);
       }
       const preview = path.match(/^\/api\/previews\/([A-Za-z0-9_-]{1,100})$/);
       if (preview && request.method === 'GET' && backend.readPreview) {
