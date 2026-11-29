@@ -2026,6 +2026,7 @@ export const translations = {
   "Link posts can't go to Instagram.": ["אי אפשר לפרסם פוסט קישור באינסטגרם.", "لا يمكن نشر منشورات الروابط على إنستغرام."],
   "Facebook did not confirm the post, so Instagram was not tried.": ["פייסבוק לא אישר את הפוסט, ולכן לא נוסה פרסום באינסטגרם.", "لم يؤكد فيسبوك المنشور، لذلك لم تتم محاولة النشر على إنستغرام."],
   "Instagram is still processing the video.": ["אינסטגרם עדיין מעבד את הסרטון.", "لا يزال إنستغرام يعالج الفيديو."],
+  "Recent posts": ["פוסטים אחרונים", "المنشورات الأخيرة"],
   "Instagram: {error}": ["אינסטגרם: {error}", "إنستغرام: {error}"],
   "Instagram did not publish this post.": ["אינסטגרם לא פרסם את הפוסט הזה.", "لم ينشر إنستغرام هذا المنشور."],
   "Publish to Instagram": ["פרסום באינסטגרם", "النشر على إنستغرام"],

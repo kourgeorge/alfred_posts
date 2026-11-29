@@ -95,6 +95,8 @@ function instagramResult(draft, withLink = false) {
   if (ig.status==='processing' && !sourceUrl(ig.url)) return `<p class="instagram-note">${icon('clock')} <span>${e(t("Instagram is still processing the video."))}</span></p>`;
   return withLink ? instagramLink(draft) : '';
 }
+const targetIcons = targets => `<span class="target-icons" role="img" aria-label="${e(targets.map(n=>networkNames[n]).join(' + '))}">${targets.map(networkIcon).join('')}</span>`;
+const facebookLink = (draft, extra = 'text-link') => sourceUrl(draft.facebook_url) ? `<a class="${extra}" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>` : '';
 const instagramLink = (draft, extra = 'text-link') => sourceUrl(draft.instagram?.url) ? `<a class="${extra}" href="${e(sourceUrl(draft.instagram.url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Instagram"))} ${icon('external')}</a>` : '';
 
 // The Facebook/Instagram checkboxes, shared by the post editor and the schedule form.
@@ -236,7 +238,14 @@ function overview() {
     ${weeklyCalendar(true)}
     <div class="overview-grid">
     <section class="panel next-panel"><div class="section-title"><h2>${e(t("Coming up next"))}</h2><a href="#schedule" class="text-link">${e(t("View all"))} ${icon('arrow')}</a></div>${upcomingRows()}<div class="cadence-note">${icon('clock')} ${e(t("Checks are requested every 30 minutes. Delayed posts can catch up within 24 hours."))}</div></section>
+    ${recentPosts()}
     <section class="panel drafts-panel"><div class="section-title"><div><h2>${e(t("On your desk"))} <span class="count-chip">${drafts.length}</span></h2><p>${e(t("A few words away from ready."))}</p></div><a class="text-link" href="#create">${e(t("Open drafts"))} ${icon('arrow')}</a></div>${drafts.length?drafts.slice(0,3).map(d=>draftRow(d)).join(''):empty('edit',t("Room for your next idea"),t("Create a photo, video, or question post to get started."))}</section></div>`;
+}
+
+function recentPosts() {
+  const recent = state.drafts.filter(d=>['published','failed','uncertain','processing'].includes(d.status)).sort((a,b)=>new Date(b.published_at||b.created_at)-new Date(a.published_at||a.created_at)).slice(0,3);
+  if (!recent.length) return '';
+  return `<section class="panel recent-panel"><div class="section-title"><h2>${e(t("Recent posts"))}</h2><a href="#activity" class="text-link">${e(t("View all"))} ${icon('arrow')}</a></div>${recent.map(d=>`<div class="recent-post" data-post-id="${e(d.id)}">${typeIcon(d.type)}<div class="recent-post-main"><strong dir="auto">${e(d.source.name)}</strong><span>${e(typeNames[d.type])} <b>·</b> ${e(formatDate(d.published_at||d.created_at))}</span>${networkBadges(d)||badge(d.status,d)}${instagramResult(d)}<div class="recent-links">${facebookLink(d)}${instagramLink(d)}</div></div></div>`).join('')}</section>`;
 }
 
 function upcomingRows() {
@@ -244,15 +253,15 @@ function upcomingRows() {
     ...state.schedules.filter(s=>s.enabled).map(s=>{
       const run=scheduleRun(s,state.drafts);
       const pendingRun=run&&['waiting','overdue','missed'].includes(run.status);
-      return {name:s.name,type:s.type,label:typeLabel(s.type,s.post_type_id),date:pendingRun?run.date:nextOccurrence(s),mode:s.mode,status:pendingRun?run.status:null};
+      return {name:s.name,type:s.type,label:typeLabel(s.type,s.post_type_id),date:pendingRun?run.date:nextOccurrence(s),mode:s.mode,targets:postTargets(s),status:pendingRun?run.status:null};
     }),
-    ...state.drafts.filter(d=>d.status==='scheduled').map(d=>({name:d.source.name,type:d.type,label:typeLabel(d.type,d.post_type_id),date:new Date(d.scheduled_at),mode:'publish'})),
+    ...state.drafts.filter(d=>d.status==='scheduled').map(d=>({name:d.source.name,type:d.type,label:typeLabel(d.type,d.post_type_id),date:new Date(d.scheduled_at),mode:'publish',targets:postTargets(d)})),
   ].filter(x=>x.date).sort((a,b)=>a.date-b.date).slice(0,3);
-  return items.length ? items.map(item=>`<div class="upcoming-row">${typeIcon(item.type)}<div><strong dir="auto">${e(item.name)}</strong><span><span class="post-type-name" dir="auto">${e(item.label)}</span> <b>·</b> ${e(formatDate(item.date))} <b>·</b> ${item.status?e({waiting:t("Waiting for worker"),overdue:t("Overdue · waiting for worker"),missed:t("Missed · needs attention")}[item.status]):item.mode==='draft'?t("Prepare draft"):t("Auto-publish")}</span></div>${icon('chevron')}</div>`).join('') : empty('calendar',t("Find your rhythm"),t("Add a recurring schedule or choose a time for a finished draft."));
+  return items.length ? items.map(item=>`<div class="upcoming-row">${typeIcon(item.type)}<div><strong dir="auto">${e(item.name)}</strong><span><span class="post-type-name" dir="auto">${e(item.label)}</span> <b>·</b> ${e(formatDate(item.date))} <b>·</b> ${item.status?e({waiting:t("Waiting for worker"),overdue:t("Overdue · waiting for worker"),missed:t("Missed · needs attention")}[item.status]):item.mode==='draft'?t("Prepare draft"):t("Auto-publish")}</span></div>${targetIcons(instagramReady()?item.targets:['facebook'])}${icon('chevron')}</div>`).join('') : empty('calendar',t("Find your rhythm"),t("Add a recurring schedule or choose a time for a finished draft."));
 }
 
 function draftRow(draft) {
-  return `<button class="draft-row" data-action="open-draft" data-id="${e(draft.id)}">${typeIcon(draft.type)}<div class="draft-row-main"><strong dir="auto">${e(draft.source.name)}</strong><span>${e(typeNames[draft.type])} <b>·</b> ${e(formatDate(draft.created_at))}</span></div>${badge(draft.status,draft)}<span class="draft-open">${e(t("Review"))} ${icon('arrow')}</span></button>`;
+  return `<button class="draft-row" data-action="open-draft" data-id="${e(draft.id)}">${typeIcon(draft.type)}<div class="draft-row-main"><strong dir="auto">${e(draft.source.name)}</strong><span>${e(typeNames[draft.type])} <b>·</b> ${e(formatDate(draft.created_at))}</span></div>${targetIcons(instagramReady()?postTargets(draft):['facebook'])}${badge(draft.status,draft)}<span class="draft-open">${e(t("Review"))} ${icon('arrow')}</span></button>`;
 }
 
 function empty(ico,title,description) { return `<div class="empty-state">${icon(ico)}<strong>${title}</strong><p>${description}</p></div>`; }
@@ -351,7 +360,7 @@ function mediaPreview(draft) {
 }
 
 function weeklyCalendar(onOverview = false) {
-  return `<section class="panel week-panel"><div class="section-title"><div><h2>${onOverview?t("Publishing calendar"):t("Your weekly rhythm")}</h2><p>${e(t("Recurring schedules · each schedule’s local time"))}</p></div>${onOverview?`<a href="#schedule" class="text-link">${e(t("Manage schedules"))} ${icon('arrow')}</a>`:''}</div><div class="week-grid">${dayNames().map((day,i)=>`<div class="week-day"><div class="week-day-label">${day}<span>${state.schedules.filter(s=>s.enabled&&s.days.includes(i)).length||'—'}</span></div>${state.schedules.filter(s=>s.enabled&&s.days.includes(i)).map(s=>`<button class="week-event ${e(s.type)}" ${blocked()} data-action="edit-schedule" data-id="${e(s.id)}"><span>${icon(s.type)}${e(s.time)}</span><strong dir="auto">${e(s.name)}</strong><small><span class="post-type-name" dir="auto">${e(typeLabel(s.type,s.post_type_id))}</span> · ${s.mode==='draft'?t("Draft"):t("Publish")}</small></button>`).join('')}</div>`).join('')}</div></section>`;
+  return `<section class="panel week-panel"><div class="section-title"><div><h2>${onOverview?t("Publishing calendar"):t("Your weekly rhythm")}</h2><p>${e(t("Recurring schedules · each schedule’s local time"))}</p></div>${onOverview?`<a href="#schedule" class="text-link">${e(t("Manage schedules"))} ${icon('arrow')}</a>`:''}</div><div class="week-grid">${dayNames().map((day,i)=>`<div class="week-day"><div class="week-day-label">${day}<span>${state.schedules.filter(s=>s.enabled&&s.days.includes(i)).length||'—'}</span></div>${state.schedules.filter(s=>s.enabled&&s.days.includes(i)).map(s=>`<button class="week-event ${e(s.type)}" ${blocked()} data-action="edit-schedule" data-id="${e(s.id)}"><span>${icon(s.type)}${e(s.time)}</span><strong dir="auto">${e(s.name)}</strong><small><span class="post-type-name" dir="auto">${e(typeLabel(s.type,s.post_type_id))}</span> · ${s.mode==='draft'?t("Draft"):t("Publish")} ${targetIcons(postTargets(s))}</small></button>`).join('')}</div>`).join('')}</div></section>`;
 }
 
 function schedulePage() {
@@ -366,7 +375,7 @@ function schedulePage() {
 function scheduleCard(s) {
   const run=scheduleRun(s,state.drafts);
   const message=run?.error || ({waiting:t("Waiting for the next worker check."),overdue:t("The worker is delayed. This run can still catch up within 24 hours."),missed:t("This run needs review. Open Needs attention in Activity to prepare a missed draft.")}[run?.status] || t("Latest run"));
-  return `<article class="schedule-card ${s.enabled?'':'paused-card'}">${typeIcon(s.type)}<div class="schedule-card-main"><div><h3 dir="auto">${e(s.name)}</h3><span class="badge ${s.enabled?'active':'paused'}"><i></i>${s.enabled?t("Active"):t("Paused")}</span></div><p><span class="post-type-name" dir="auto">${e(typeLabel(s.type,s.post_type_id))}</span> <b>·</b> ${e(s.days.map(d=>dayNames()[d]).join(', '))} <b>·</b> ${e(s.time)} <b>·</b> ${e(s.timezone)} <b>·</b> ${s.mode==='draft'?t("Prepare a draft"):t("Publish automatically")}${postTargets(s).includes('instagram')?` <b>·</b> ${postTargets(s).map(n=>networkNames[n]).join(' + ')}`:''}${s.instructions?` <b>·</b> <span class="schedule-instructions-marker" title="${e(s.instructions)}">${e(t("Extra instructions"))}</span>`:''}</p>${run?`<div class="schedule-run">${badge(run.status)}<span>${e(formatDate(run.date))} · ${e(message)}</span></div>`:''}</div><div class="schedule-card-actions"><button class="icon-btn" data-action="edit-schedule" data-id="${e(s.id)}" aria-label="${e(t('Edit {name}',{name:s.name}))}" ${blocked()}>${icon('edit')}</button><button class="switch ${s.enabled?'on':''}" role="switch" aria-checked="${s.enabled}" aria-label="${e(t('Enable {name}',{name:s.name}))}" data-action="toggle-schedule" data-id="${e(s.id)}" ${blocked()}><span></span></button></div></article>`;
+  return `<article class="schedule-card ${s.enabled?'':'paused-card'}">${typeIcon(s.type)}<div class="schedule-card-main"><div><h3 dir="auto">${e(s.name)}</h3>${targetIcons(postTargets(s))}<span class="badge ${s.enabled?'active':'paused'}"><i></i>${s.enabled?t("Active"):t("Paused")}</span></div><p><span class="post-type-name" dir="auto">${e(typeLabel(s.type,s.post_type_id))}</span> <b>·</b> ${e(s.days.map(d=>dayNames()[d]).join(', '))} <b>·</b> ${e(s.time)} <b>·</b> ${e(s.timezone)} <b>·</b> ${s.mode==='draft'?t("Prepare a draft"):t("Publish automatically")}${postTargets(s).includes('instagram')?` <b>·</b> ${postTargets(s).map(n=>networkNames[n]).join(' + ')}`:''}${s.instructions?` <b>·</b> <span class="schedule-instructions-marker" title="${e(s.instructions)}">${e(t("Extra instructions"))}</span>`:''}</p>${run?`<div class="schedule-run">${badge(run.status)}<span>${e(formatDate(run.date))} · ${e(message)}</span></div>`:''}</div><div class="schedule-card-actions"><button class="icon-btn" data-action="edit-schedule" data-id="${e(s.id)}" aria-label="${e(t('Edit {name}',{name:s.name}))}" ${blocked()}>${icon('edit')}</button><button class="switch ${s.enabled?'on':''}" role="switch" aria-checked="${s.enabled}" aria-label="${e(t('Enable {name}',{name:s.name}))}" data-action="toggle-schedule" data-id="${e(s.id)}" ${blocked()}><span></span></button></div></article>`;
 }
 
 function operationName(action) {

@@ -754,6 +754,7 @@ test('news posts skip Instagram and recurring schedules save their networks', as
   await page.getByRole('dialog').getByRole('checkbox',{name:'Instagram',exact:true}).check();
   await page.getByRole('button',{name:'Save schedule'}).click();
   await expect(page.locator('.schedule-card').filter({hasText:'Both networks'})).toContainText('Facebook + Instagram');
+  await expect(page.locator('.schedule-card').filter({hasText:'Both networks'}).locator('.target-icons b')).toHaveCount(2);
 });
 
 test('Instagram results, skips and problems show in the editor and Activity', async ({page}) => {
@@ -791,6 +792,12 @@ test('Instagram results, skips and problems show in the editor and Activity', as
   await photo.getByRole('button',{name:'Open full post'}).click();
   await expect(page.locator('.preview-column').getByRole('link',{name:'View on Instagram'})).toHaveAttribute('href','https://www.instagram.com/p/abc123/');
   await page.getByRole('link',{name:'Overview',exact:true}).click();
+  const recentPhoto=page.locator('.recent-post[data-post-id="demo-photo"]');
+  await expect(recentPhoto.getByRole('link',{name:'View on Facebook'})).toBeVisible();
+  await expect(recentPhoto.getByRole('link',{name:'View on Instagram'})).toBeVisible();
+  await expect(page.locator('.recent-post[data-post-id="demo-video"] .network-badge[data-network="instagram"]')).toContainText('Failed');
+  await expect(page.locator('.recent-post[data-post-id="demo-video"]').getByRole('link',{name:'View on Instagram'})).toHaveCount(0);
+  await expect(page.locator('.week-event .target-icons').first()).toBeVisible();
   await page.locator('[data-action="open-draft"][data-id="old-draft"]').click();
   await expect(page.locator('.caption-panel .source-label')).toContainText('An older draft');
   await expect(page.getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();
