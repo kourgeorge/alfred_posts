@@ -20,6 +20,16 @@ export function captionPrompt(postType, prompt, style = 'default') {
   );
 }
 
+/** Add a schedule's own instructions on top of the saved ones, for that post only. */
+export function schedulePrompt(postType, prompt, instructions) {
+  const extra = typeof instructions === 'string' ? pyStrip(instructions) : '';
+  if (!extra) return prompt ?? null;
+  return (prompt || DEFAULT_PROMPTS[postType])
+    + `\n\nInstructions for this scheduled post:\n${extra}\n`
+    + 'Follow these together with the instructions above; where they conflict, these win. '
+    + 'The accuracy rules, quiz answers and links that are added automatically still apply.';
+}
+
 const pad = n => String(n).padStart(2, '0');
 export function today(config, now = new Date()) {
   const w = wallClock(now, config.timezone);

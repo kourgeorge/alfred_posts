@@ -6,7 +6,7 @@
 // On Cloudflare each external call or state change runs as one Workflow step, so a
 // restarted run replays finished steps instead of repeating them. Step results
 // must stay small (≤1 MiB), so steps return only what the next step needs.
-import { captionPrompt } from './content.js';
+import { captionPrompt, schedulePrompt } from './content.js';
 import { WorkflowError } from './drive.js';
 import { captureMissed, findMissed, remember, runId } from './missed.js';
 import { fetchModels, saveModel } from './models.js';
@@ -103,7 +103,10 @@ export class Studio {
         throw new UserError('You have 30 unfinished drafts. Publish or delete some before creating more.');
       const used = [...(state.posted[postType] ?? []), ...state.drafts
         .filter(d => d.type === postType && d.status !== 'deleted').map(d => d.source.key)];
-      const prompt = captionPrompt(postType, state.prompts?.[postType], captionStyle);
+      let prompt = captionPrompt(postType, state.prompts?.[postType], captionStyle);
+      // A schedule run adds that schedule's own instructions for this post only.
+      const schedule = scheduleId ? (state.schedules ?? []).find(s => s.id === scheduleId) : null;
+      if (schedule) prompt = schedulePrompt(postType, prompt, schedule.instructions);
       return { used, prompt, selection: state.prompts?.news_selection ?? null };
     });
     if (plan.existing) return plan.existing;
@@ -335,7 +338,9 @@ export class Studio {
           const existing = state.schedules.find(s => s.id === scheduleId);
           if (existing) {
             await captureMissed(state, now, { onlySchedule: existing, retiring: true });
-            Object.assign(existing, value, { starts_at: isoUtc(now) });
+            // Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
+            const keep = Object.hasOwn(command.schedule ?? {}, 'instructions') ? {} : { instructions: existing.instructions ?? '' };
+            Object.assign(existing, value, { starts_at: isoUtc(now) }, keep);
           } else {
             if (state.schedules.length >= 12) throw new UserError('A maximum of 12 recurring schedules is supported.');
             state.schedules.push({ id: scheduleId, created_at: isoUtc(now), starts_at: isoUtc(now), ...value });

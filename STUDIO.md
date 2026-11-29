@@ -349,6 +349,14 @@ Choose the format, weekdays, preferred time, timezone, and action:
 - **Prepare a draft:** creates a preview to review later.
 - **Publish automatically:** generates new content and posts without manual review.
 
+**Extra instructions (optional)** lets one schedule steer its own posts, for example
+the audience, the topic, or a signature (up to 2,000 characters; line breaks are
+kept). They are added to the saved writing instructions for that format, only for
+posts made by this schedule; where they conflict, the schedule's instructions win.
+The automatic accuracy rules, quiz answers and links still apply. Manual and
+Telegram posts are not affected, and editing a schedule from the Telegram bot keeps
+its extra instructions.
+
 Pause, edit, or remove schedules from the dashboard. Schedules only apply to future
 slots when created, edited, or resumed. The worker checks twice an hour at minutes
 7 and 37. Times are the earliest intended publication time, not a precise SLA;

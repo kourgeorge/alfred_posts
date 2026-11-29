@@ -8,7 +8,7 @@ import hashlib
 import re
 from datetime import datetime, timezone
 
-from content import caption_prompt
+from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
 from studio.scheduler import TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
@@ -142,6 +142,10 @@ class Studio:
         used = state["posted"].get(post_type, []) + [d["source"]["key"] for d in state["drafts"]
                if d["type"] == post_type and d["status"] != "deleted"]
         prompt = caption_prompt(post_type, state.get("prompts", {}).get(post_type), caption_style)
+        # A schedule run adds that schedule's own instructions for this post only.
+        schedule = next((s for s in state.get("schedules", []) if s.get("id") == schedule_id), None) if schedule_id else None
+        if schedule:
+            prompt = schedule_prompt(post_type, prompt, schedule.get("instructions"))
         if upload_id:
             validate_id(upload_id)
             description = validate_description(description)
@@ -441,7 +445,10 @@ class Studio:
                 existing = next((s for s in state["schedules"] if s["id"] == schedule_id), None)
                 if existing:
                     capture_missed(state, only_schedule=existing, retiring=True)
-                    existing.update(value, starts_at=now_iso())
+                    # Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
+                    keep = {} if "instructions" in (command.get("schedule") or {}) else \
+                        {"instructions": existing.get("instructions", "")}
+                    existing.update(value, starts_at=now_iso(), **keep)
                 else:
                     if len(state["schedules"]) >= 12:
                         raise ValueError("A maximum of 12 recurring schedules is supported.")

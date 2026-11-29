@@ -32,6 +32,18 @@ def caption_prompt(post_type: str, prompt: str | None, style: str = "default") -
     )
 
 
+def schedule_prompt(post_type: str, prompt: str | None, instructions) -> str | None:
+    """Add a schedule's own instructions on top of the saved ones, for that post only."""
+    extra = instructions.strip() if isinstance(instructions, str) else ""
+    if not extra:
+        return prompt
+    return (prompt or DEFAULT_PROMPTS[post_type]) + (
+        f"\n\nInstructions for this scheduled post:\n{extra}\n"
+        "Follow these together with the instructions above; where they conflict, these win. "
+        "The accuracy rules, quiz answers and links that are added automatically still apply."
+    )
+
+
 def _today(config: Config) -> str:
     return datetime.now(ZoneInfo(config.timezone)).strftime("%Y-%m-%d")
 

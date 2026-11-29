@@ -91,6 +91,26 @@ test('recurring schedule can be created, paused, edited and deleted', async ({pa
   await expect(edited).toHaveCount(0);
 });
 
+test('schedule extra instructions save and load back with line breaks', async ({page}) => {
+  await demo(page);
+  await page.getByRole('link',{name:'Schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Add a schedule'}).click();
+  await page.getByLabel('Schedule name').fill('Theory course');
+  const box=page.getByLabel('Extra instructions (optional)');
+  await expect(box).toHaveValue('');
+  await expect(box).toHaveAttribute('dir','auto');
+  const text='פנה למורי הנהיגה והזמן אותם להציע את קורס התיאוריה.\nחתימה: Easy Drive';
+  await box.fill(`  ${text}\n`);
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  const card=page.locator('.schedule-card').filter({hasText:'Theory course'});
+  await expect(card.locator('.schedule-instructions-marker')).toHaveText('Extra instructions');
+  await card.getByRole('button',{name:'Edit Theory course'}).click();
+  await expect(page.getByLabel('Extra instructions (optional)')).toHaveValue(text);
+  await page.getByLabel('Extra instructions (optional)').fill('');
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  await expect(card.locator('.schedule-instructions-marker')).toHaveCount(0);
+});
+
 test('Password login, dispatch payload and encrypted secrets use the gateway', async ({page}) => {
   await sodium.ready;
   const keyPair=sodium.crypto_box_keypair();

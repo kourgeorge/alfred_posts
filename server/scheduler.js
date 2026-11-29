@@ -3,6 +3,8 @@
 import { UserError, get, isInt, isoUtc, parseIso, pyLen, pyStr, pyStrip } from './util.js';
 
 export const TYPES = ['image', 'video', 'question'];
+export const INSTRUCTIONS_LIMIT = 2000;
+export const INSTRUCTIONS_ERROR = 'Extra instructions must be text of up to 2,000 characters.';
 export const LATE_LIMIT = 24 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const formatters = new Map();
@@ -65,8 +67,13 @@ export function validateSchedule(value) {
   const days = get(value, 'days', []);
   if (!Array.isArray(days) || !days.length || days.some(d => !isInt(d) || d < 0 || d > 6))
     throw new UserError('Choose at least one weekday.');
+  // Extra caption instructions for posts from this schedule only. Line breaks are kept.
+  const raw = get(value, 'instructions', null);
+  if (raw !== null && raw !== undefined && typeof raw !== 'string') throw new UserError(INSTRUCTIONS_ERROR);
+  const instructions = pyStrip(raw || '');
+  if (pyLen(instructions) > INSTRUCTIONS_LIMIT) throw new UserError(INSTRUCTIONS_ERROR);
   return { name, type: value.type, mode: value.mode, timezone: zone, time: value.time,
-    days: [...new Set(days)].sort((a, b) => a - b), enabled: Boolean(get(value, 'enabled', true)) };
+    days: [...new Set(days)].sort((a, b) => a - b), enabled: Boolean(get(value, 'enabled', true)), instructions };
 }
 
 /** Eligible local occurrences, newest first, as [slot, utcDate]. */

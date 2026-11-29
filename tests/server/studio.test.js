@@ -103,6 +103,40 @@ test('recurring generation uses latest saved prompt', async () => {
   assert.deepEqual(media.posts, []);
 });
 
+test('schedule extra instructions are validated, trimmed and default to empty', () => {
+  const base = { name: 'A', type: 'image', mode: 'draft', time: '16:00', days: [1] };
+  assert.equal(validateSchedule(base).instructions, '');
+  assert.equal(validateSchedule({ ...base, instructions: null }).instructions, '');
+  assert.equal(validateSchedule({ ...base, instructions: '  פנה למורי הנהיגה\nחתימה  ' }).instructions, 'פנה למורי הנהיגה\nחתימה');
+  assert.equal(validateSchedule({ ...base, instructions: 'x'.repeat(2000) }).instructions.length, 2000);
+  assert.throws(() => validateSchedule({ ...base, instructions: 'x'.repeat(2001) }), /2,000/);
+  assert.throws(() => validateSchedule({ ...base, instructions: 5 }), /must be text/);
+});
+
+test('editing a schedule without the instructions field keeps the saved ones', async () => {
+  const base = { name: 'A', type: 'image', mode: 'draft', time: '16:00', days: [1] };
+  await app.command({ id: 'sched-save-1', action: 'save_schedule', schedule: { ...base, instructions: 'Line 1\nLine 2' } });
+  await app.command({ id: 'sched-save-2', action: 'save_schedule', schedule_id: 'sched-save-1', schedule: { ...base, time: '17:00' } });
+  assert.equal(store.state.schedules[0].instructions, 'Line 1\nLine 2');
+  await app.command({ id: 'sched-save-3', action: 'save_schedule', schedule_id: 'sched-save-1', schedule: { ...base, instructions: '' } });
+  assert.equal(store.state.schedules[0].instructions, '');
+});
+
+test('a schedule run adds its own instructions to the prompt; empty adds nothing', async () => {
+  store.state.schedules = [
+    { id: 'theory', name: 'קורס תיאוריה', type: 'image', mode: 'draft', days: [4], time: '09:00', timezone: 'Asia/Jerusalem', enabled: true,
+      instructions: 'פנה למורי הנהיגה.\nחתימה: Easy Drive' }];
+  await app.command({ id: 'saved-image', action: 'save_prompt', type: 'image', prompt: 'Saved image prompt', revision: 0 });
+  await app.tick(utc(2026, 10, 2, 6, 37));
+  assert.match(media.last_prompt, /^Saved image prompt\n\nInstructions for this scheduled post:\nפנה למורי הנהיגה\.\nחתימה: Easy Drive\n/);
+  assert.match(media.last_prompt, /these win/);
+  await app.command({ id: 'manual-after', action: 'generate', type: 'image' });
+  assert.equal(media.last_prompt, 'Saved image prompt');
+  store.state.schedules[0].instructions = '';
+  await app.command({ id: 'empty-run', action: 'generate', type: 'image', schedule_id: 'theory' });
+  assert.equal(media.last_prompt, 'Saved image prompt');
+});
+
 test('publish uses edited caption and same source', async () => {
   const d = await generate();
   await publish(d, 'publish-001', { text: 'My edited Hebrew caption שלום' });

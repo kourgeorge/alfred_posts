@@ -1,6 +1,10 @@
 // English message keys map to Hebrew and Arabic, in that order.
 export const translations = {
   "AI model": ["מודל AI", "نموذج الذكاء الاصطناعي"],
+  "Extra instructions (optional)": ["הנחיות נוספות לתזמון הזה (לא חובה)", "تعليمات إضافية لهذا الجدول (اختياري)"],
+  "Added to the caption prompt for posts from this schedule only, e.g. audience, topic or a signature.": ["נוסף להנחיות כתיבת הפוסט רק לפוסטים מהתזמון הזה, למשל קהל יעד, נושא או חתימה.", "تُضاف إلى تعليمات كتابة المنشور لمنشورات هذا الجدول فقط، مثل الجمهور أو الموضوع أو التوقيع."],
+  "Extra instructions": ["הנחיות נוספות", "تعليمات إضافية"],
+  "Extra instructions must be text of up to 2,000 characters.": ["ההנחיות הנוספות צריכות להיות טקסט של עד 2,000 תווים.", "يجب أن تكون التعليمات الإضافية نصًا حتى 2,000 حرف."],
   "One model for every post": ["מודל אחד לכל הפוסטים", "نموذج واحد لكل المنشورات"],
   "Used for photos, videos, questions, uploaded media, news selection and news captions, including scheduled generation.": ["משמש לתמונות, סרטונים, שאלות, קבצים שהועלו, בחירת חדשות וכתיבת פוסטים חדשותיים, כולל יצירה מתוזמנת.", "يُستخدم للصور والفيديو والأسئلة والوسائط المرفوعة واختيار الأخبار وكتابة نصوصها، بما في ذلك الإنشاء المجدول."],
   "Models retrieved from OpenAI: {date}.": ["המודלים נטענו מ־OpenAI: {date}.", "تم جلب النماذج من OpenAI: {date}."],

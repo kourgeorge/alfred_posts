@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo
 
 TYPES = ("image", "video", "question")
 LATE_LIMIT = timedelta(hours=24)
+INSTRUCTIONS_LIMIT = 2000
+INSTRUCTIONS_ERROR = "Extra instructions must be text of up to 2,000 characters."
 
 
 def validate_schedule(value):
@@ -19,9 +21,17 @@ def validate_schedule(value):
     days = value.get("days", [])
     if not days or any(type(d) is not int or d not in range(7) for d in days):
         raise ValueError("Choose at least one weekday.")
+    # Extra caption instructions for posts from this schedule only. Line breaks are kept.
+    raw = value.get("instructions")
+    if raw is not None and not isinstance(raw, str):
+        raise ValueError(INSTRUCTIONS_ERROR)
+    instructions = (raw or "").strip()
+    if len(instructions) > INSTRUCTIONS_LIMIT:
+        raise ValueError(INSTRUCTIONS_ERROR)
     result = {"name": name, "type": value["type"], "mode": value["mode"],
               "timezone": value.get("timezone", "Asia/Jerusalem"), "time": value["time"],
-              "days": sorted(set(days)), "enabled": bool(value.get("enabled", True))}
+              "days": sorted(set(days)), "enabled": bool(value.get("enabled", True)),
+              "instructions": instructions}
     # Only schedules that choose networks get the field, so older ones stay identical.
     if "targets" in value:
         result["targets"] = validate_targets(value["targets"])

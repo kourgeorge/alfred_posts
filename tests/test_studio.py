@@ -106,6 +106,41 @@ class StudioTest(unittest.TestCase):
         self.assertEqual(self.store.state["drafts"][0]["caption_style"], "default")
         self.assertEqual(self.media.posts, [])
 
+    def test_schedule_extra_instructions_are_validated(self):
+        base = {"name": "A", "type": "image", "mode": "draft", "time": "16:00", "days": [1]}
+        self.assertEqual(validate_schedule(base)["instructions"], "")
+        self.assertEqual(validate_schedule({**base, "instructions": None})["instructions"], "")
+        self.assertEqual(validate_schedule({**base, "instructions": "  פנה למורי הנהיגה\nחתימה  "})["instructions"],
+                         "פנה למורי הנהיגה\nחתימה")
+        self.assertEqual(len(validate_schedule({**base, "instructions": "x" * 2000})["instructions"]), 2000)
+        with self.assertRaisesRegex(ValueError, "2,000"):
+            validate_schedule({**base, "instructions": "x" * 2001})
+        with self.assertRaisesRegex(ValueError, "must be text"):
+            validate_schedule({**base, "instructions": 5})
+
+    def test_schedule_edit_without_instructions_keeps_saved_ones(self):
+        base = {"name": "A", "type": "image", "mode": "draft", "time": "16:00", "days": [1]}
+        self.app.command({"id": "sched-save-1", "action": "save_schedule", "schedule": {**base, "instructions": "Line 1\nLine 2"}})
+        self.app.command({"id": "sched-save-2", "action": "save_schedule", "schedule_id": "sched-save-1", "schedule": {**base, "time": "17:00"}})
+        self.assertEqual(self.store.state["schedules"][0]["instructions"], "Line 1\nLine 2")
+        self.app.command({"id": "sched-save-3", "action": "save_schedule", "schedule_id": "sched-save-1", "schedule": {**base, "instructions": ""}})
+        self.assertEqual(self.store.state["schedules"][0]["instructions"], "")
+
+    def test_schedule_run_adds_its_instructions_to_prompt(self):
+        self.store.state["schedules"] = [{"id": "theory", "name": "קורס תיאוריה", "type": "image", "mode": "draft",
+            "days": [4], "time": "09:00", "timezone": "Asia/Jerusalem", "enabled": True,
+            "instructions": "פנה למורי הנהיגה.\nחתימה: Easy Drive"}]
+        self.app.command({"id": "saved-image", "action": "save_prompt", "type": "image", "prompt": "Saved image prompt", "revision": 0})
+        self.app.tick(datetime(2026, 10, 2, 6, 37, tzinfo=timezone.utc))
+        self.assertTrue(self.media.last_prompt.startswith(
+            "Saved image prompt\n\nInstructions for this scheduled post:\nפנה למורי הנהיגה.\nחתימה: Easy Drive\n"))
+        self.assertIn("these win", self.media.last_prompt)
+        self.app.command({"id": "manual-after", "action": "generate", "type": "image"})
+        self.assertEqual(self.media.last_prompt, "Saved image prompt")
+        self.store.state["schedules"][0]["instructions"] = ""
+        self.app.command({"id": "empty-run", "action": "generate", "type": "image", "schedule_id": "theory"})
+        self.assertEqual(self.media.last_prompt, "Saved image prompt")
+
     def test_publish_uses_edited_caption_and_same_source(self):
         d = self.generate()
         self.publish(d, text="My edited Hebrew caption שלום")
