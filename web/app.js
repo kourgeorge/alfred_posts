@@ -377,17 +377,40 @@ function instagramCard(draft) {
   return `<article class="instagram-card" aria-label="Instagram"><div class="instagram-header"><div class="avatar">AK</div><strong dir="auto">${e(instagramName)}</strong><span class="facebook-more">···</span></div><div class="instagram-media${reel ? ' reel' : ''}">${mediaPreview(draft)}</div><div class="instagram-actions"><span>♡</span><span>${icon('message')}</span><span>${icon('send')}</span></div><div id="instagram-caption" class="instagram-caption" dir="auto">${instagramCaption(instagramFinalText(draft))}</div><p class="instagram-limit-hint">${e(t("Instagram captions can have up to 2,200 characters."))}</p></article>`;
 }
 
+// Saved draft images live outside the state; fetch each one once, then fill in every <img> waiting for it.
+const previewUrls = new Map();
+function savedPreview(draft) {
+  if (demo || !draft.has_preview || typeof draft.id !== 'string') return '';
+  if (previewUrls.has(draft.id)) return previewUrls.get(draft.id);
+  if (!previewUrls.has(draft.id)) {
+    previewUrls.set(draft.id, '');
+    github.loadPreview(draft.id).then(url => {
+      if (!url) { previewUrls.delete(draft.id); return; }
+      previewUrls.set(draft.id, url);
+      document.querySelectorAll('img[data-preview-id]').forEach(img => { if (img.dataset.previewId === draft.id) img.src = url; });
+    });
+  }
+  return '';
+}
+function draftImage(draft, extra = '') {
+  const inline = draft.preview;
+  if (inline && (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(inline) || demo && inline === './road.svg'))
+    return `<img class="post-image" src="${e(inline)}" alt="${e(draft.source.name)}" />`;
+  if (demo || !draft.has_preview) return '';
+  const url = savedPreview(draft);
+  return `<img class="post-image" data-preview-id="${e(draft.id)}"${url ? ` src="${e(url)}"` : ''} alt="${e(draft.source.name)}" />`;
+}
+
 function mediaPreview(draft) {
   if (!draft) return `<div class="media-placeholder">${icon('image')}<span>${e(t("Your media will appear here"))}</span></div>`;
   if (draft.type==='news') {
-    const preview=draft.preview;
-    const image=preview&&(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(preview)||demo&&preview==='./road.svg');
-    return `<a class="news-link-preview" href="${e(newsUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer">${image?`<div class="news-preview-image"><img class="post-image" src="${e(preview)}" alt="${e(draft.source.name)}" />${draft.source.media_kind==='video'?`<span class="news-video-play">${icon('play')}</span>`:''}</div>`:''}<div class="news-link-copy"><span>${e(draft.source.publisher)}</span><strong dir="auto">${e(draft.source.name)}</strong><small>${e(t(draft.source.media_kind==='video'?'Watch original video':'Read original article'))} ${icon('external')}</small></div></a>`;
+    const image=draftImage(draft);
+    return `<a class="news-link-preview" href="${e(newsUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer">${image?`<div class="news-preview-image">${image}${draft.source.media_kind==='video'?`<span class="news-video-play">${icon('play')}</span>`:''}</div>`:''}<div class="news-link-copy"><span>${e(draft.source.publisher)}</span><strong dir="auto">${e(draft.source.name)}</strong><small>${e(t(draft.source.media_kind==='video'?'Watch original video':'Read original article'))} ${icon('external')}</small></div></a>`;
   }
   if (draft.type==='video') return `<div class="video-preview"><div class="video-pattern"></div><span class="video-play">${icon('play')}</span><strong dir="auto">${e(draft.source.name)}</strong><span>${draft.source.upload_id?t("Your uploaded video"):demo?t("Sample video preview"):t("Your selected Drive video")}</span>${draft.source.upload_id||sourceUrl(draft.source.url)?`<button class="btn" data-action="watch-video" data-id="${e(draft.id)}">${e(t("Watch selected video"))} ${icon('external')}</button>`:''}</div>`;
   if (demo && draft.source.upload_id && uploadedMedia.has(draft.source.upload_id)) return `<img class="post-image" src="${e(uploadedMedia.get(draft.source.upload_id))}" alt="${e(draft.source.name)}" />`;
-  const src = draft.preview;
-  if (src && (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src) || demo&&src==='./road.svg')) return `<img class="post-image" src="${e(src)}" alt="${e(draft.source.name)}" />`;
+  const image = draftImage(draft);
+  if (image) return image;
   return `<div class="media-placeholder">${icon(draft.type)}<span>${draft.status==='published'?t("No saved image preview"):e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a class="text-link" href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer">${e(t("Open original"))} ${icon('external')}</a>`:''}</div>`;
 }
 

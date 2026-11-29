@@ -23,6 +23,21 @@ const sourceId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.
 const optionalSourceId = value => value === undefined || value === null || value === '' || sourceId(value);
 const attempts = new Map();
 
+const PREVIEW_PREFIX = 'data:image/jpeg;base64,';
+const parseState = value => typeof value === 'string' ? JSON.parse(value) : value;
+
+/** State for the browser: inline draft images (older drafts) are left out and flagged has_preview. */
+export function slimState(value) {
+  if (typeof value === 'string' && !value.includes(PREVIEW_PREFIX)) return value;
+  const state = parseState(value);
+  for (const draft of state?.drafts ?? [])
+    if (typeof draft?.preview === 'string' && draft.preview.startsWith(PREVIEW_PREFIX)) {
+      draft.preview = null;
+      draft.has_preview = true;
+    }
+  return state;
+}
+
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -316,7 +331,29 @@ export function createGateway(backend) {
         return respond({ token: await session(env), backend: backend.name, ...backend.login(env) });
       }
       if (!await authenticated(request, env)) throw new HttpError(401, 'Your session has ended. Enter your password to open the studio.');
-      if (path === '/api/state' && request.method === 'GET') return respond(await backend.readState(env));
+      if (path === '/api/state' && request.method === 'GET') {
+        // Draft images are never sent inline: the page asks for each one on demand.
+        const slim = slimState(await backend.readState(env));
+        const text = typeof slim === 'string' ? slim : JSON.stringify(slim);
+        const gzip = text.length > 16384 && /\bgzip\b/.test(request.headers.get('Accept-Encoding') ?? '')
+          && typeof CompressionStream === 'function';
+        if (!gzip) return respond(text);
+        const packed = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
+        return new Response(packed, { status: 200, headers: { ...headers, 'Content-Encoding': 'gzip' } });
+      }
+      const preview = path.match(/^\/api\/previews\/([A-Za-z0-9_-]{1,100})$/);
+      if (preview && request.method === 'GET' && backend.readPreview) {
+        let bytes = await backend.readPreview(env, preview[1]);
+        if (!bytes) {
+          // Drafts saved before images moved out of state.json still hold theirs inline.
+          const state = parseState(await backend.readState(env));
+          const found = state?.drafts?.find(d => d.id === preview[1])?.preview;
+          if (typeof found === 'string' && found.startsWith(PREVIEW_PREFIX))
+            bytes = Uint8Array.from(atob(found.slice(PREVIEW_PREFIX.length)), c => c.charCodeAt(0));
+        }
+        if (!bytes) throw new HttpError(404, 'This image is unavailable.');
+        return new Response(bytes, { status: 200, headers: { ...headers, 'Content-Type': 'image/jpeg' } });
+      }
       if (path.startsWith('/api/telegram') && backend.readFile) {
         const bot = await import('./telegram-settings.js');
         if (path === '/api/telegram' && request.method === 'GET') return respond(await bot.telegramStatus(request, env, backend));

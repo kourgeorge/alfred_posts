@@ -57,3 +57,21 @@ test('Cloudflare studio uses its own Worker, plain-HTTPS credentials, and no Git
   studio.finish.add(studio.commands.at(-1).id);
   await expect(banner).toHaveCount(0, { timeout: 15000 });
 });
+
+test('saved draft images are fetched on demand, not carried in the state', async ({ page }) => {
+  const studio = await cloudflareStudio(page);
+  Object.assign(studio.remote.drafts[0], { status: 'published', preview: null, has_preview: true,
+    published_at: '2026-10-03T09:00:00Z', facebook_url: 'https://www.facebook.com/page_post' });
+  const jpeg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64');
+  const asked = [];
+  await page.route('http://127.0.0.1:5189/api/previews/*', route => {
+    asked.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 200, contentType: 'image/jpeg', body: jpeg });
+  });
+  await page.goto('/#activity');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Open studio' }).click();
+  const image = page.locator(`img[data-preview-id="${studio.remote.drafts[0].id}"]`).first();
+  await expect(image).toHaveAttribute('src', /^blob:/);
+  expect(asked).toEqual([`/api/previews/${studio.remote.drafts[0].id}`]);
+});

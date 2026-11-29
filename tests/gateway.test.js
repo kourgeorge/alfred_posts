@@ -336,3 +336,35 @@ test('post type commands are checked before dispatch', async () => {
     { id: 'pt-15', action: 'save_schedule', schedule: { type: 'image', post_type_id: 7 } },
   ]) assert.throws(() => validateCommand(command), error => error instanceof HttpError && error.status === 400, JSON.stringify(command));
 });
+
+test('state never carries inline draft images; each image is fetched on demand, old drafts included', async () => {
+  const token = await login();
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+  const big = 'data:image/jpeg;base64,' + jpeg.toString('base64');
+  const state = { drafts: [{ id: 'old1', preview: big, source: {} }, { id: 'new1', preview: null, has_preview: true }, { id: 'none', preview: null }] };
+  const upstream = mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/contents/state.json')) return new Response(JSON.stringify(state));
+    if (url.includes('/contents/previews/new1.jpg')) return new Response(jpeg);
+    return new Response(null, { status: 404 });
+  });
+  try {
+    const body = await (await worker.fetch(request('/api/state', { token }), env)).text();
+    assert.ok(!body.includes('data:image'));
+    const drafts = JSON.parse(body).drafts;
+    assert.deepEqual(drafts.map(d => !!d.has_preview), [true, true, false]);
+    for (const id of ['old1', 'new1']) {
+      const response = await worker.fetch(request(`/api/previews/${id}`, { token }), env);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('Content-Type'), 'image/jpeg');
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), jpeg);
+    }
+    assert.equal((await worker.fetch(request('/api/previews/none', { token }), env)).status, 404);
+    assert.equal((await worker.fetch(request('/api/previews/x', { token: 'bad' }), env)).status, 401);
+    // Large state is compressed when the browser accepts it.
+    state.drafts = Array.from({ length: 400 }, (_, i) => ({ id: `d${i}`, text: 'caption '.repeat(10) }));
+    const zipped = new Request('https://gateway.example/api/state', { headers: { Origin: 'https://kourgeorge.github.io',
+      Authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip', 'CF-Connecting-IP': 'zip' } });
+    const response = await worker.fetch(zipped, env);
+    assert.equal(response.headers.get('Content-Encoding'), 'gzip');
+  } finally { upstream.mock.restore(); }
+});

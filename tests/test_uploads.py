@@ -78,7 +78,7 @@ class UploadTest(TestCase):
         draft = self.store.state["drafts"][0]
         self.assertEqual(draft["status"], "draft")
         self.assertEqual(draft["caption_style"], "funny")
-        self.assertTrue(draft["preview"].startswith("data:image/jpeg;base64,"))
+        self.assertTrue(draft["has_preview"] and self.store.files[f"previews/{draft['id']}.jpg"].startswith(b"\xff\xd8"))
         self.assertEqual(draft["source"]["description"], self.description)
         self.app.command({"id":"upload-schedule-001", "action":"schedule_draft", "draft_id":draft["id"],
                           "revision":1, "text":"My reviewed caption", "scheduled_at":"2099-01-01T10:00:00Z"})
@@ -133,7 +133,7 @@ class UploadTest(TestCase):
         self.assertEqual((draft["status"], draft["revision"], draft["text"]), ("scheduled", 4, "My edited caption"))
         self.assertEqual(draft["scheduled_at"], "2099-01-01T10:00:00Z")
         self.assertEqual(draft["source"]["upload_id"], UPLOAD_ID)
-        self.assertTrue(draft["preview"].startswith("data:image/jpeg;base64,"))
+        self.assertTrue(draft["has_preview"] and self.store.files[f"previews/{draft['id']}.jpg"].startswith(b"\xff\xd8"))
         with self.assertRaises(RuntimeError):
             self.app.command({**replace, "id": "replace-news-001", "draft_id": "news-1", "revision": 1})
         with self.assertRaises(RuntimeError):

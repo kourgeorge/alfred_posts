@@ -24,7 +24,7 @@ class TelegramDraftTest(TestCase):
         self.assertEqual((draft["status"], draft["text"], draft["scheduled_at"]),
                          ("scheduled", "Caption approved in Telegram", "2099-01-01T10:00:00+00:00"))
         self.assertEqual((draft["source"]["origin"], draft["source"]["description"]), ("telegram", "Parking practice"))
-        self.assertTrue(draft["preview"].startswith("data:image/jpeg;base64,"))
+        self.assertTrue(draft["has_preview"] and self.store.files[f"previews/{draft['id']}.jpg"].startswith(b"\xff\xd8"))
         self.assertIn("2099", telegram.message(self.command(), self.store.state))
         with patch("studio.media.facebook.post_photo_to_page", return_value={"id": "receipt"}) as publish:
             self.app.tick(datetime(2099, 1, 1, 10, 30, tzinfo=timezone.utc))

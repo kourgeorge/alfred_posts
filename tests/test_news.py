@@ -90,7 +90,7 @@ class NewsTest(TestCase):
         self.assertEqual(draft["status"], "draft")
         self.assertTrue(draft["text"].endswith(self.story["url"]))
         self.assertIn(self.story["title"], draft["text"])
-        self.assertEqual(draft["preview"], self.preview["preview"])
+        self.assertEqual(store.files[f"previews/{draft['id']}.jpg"], b"\xff\xd8\xff\xd9")
         with patch("facebook.requests.post", return_value=Mock(ok=True, json=lambda: {"id": "page_post"})) as publish:
             app.command({"id": "news-publish-001", "action": "publish", "draft_id": draft["id"],
                          "revision": 1, "text": "My reviewed news caption"})

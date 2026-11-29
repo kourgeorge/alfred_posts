@@ -14,6 +14,31 @@ export function emptyState() {
     posted: { image: [], video: [], question: [], news: [] } };
 }
 
+const PREVIEW_PREFIX = 'data:image/jpeg;base64,';
+export const previewPath = id => `previews/${id}.jpg`;
+
+/**
+ * Move inline draft images out of state.json; returns {file path: JPEG bytes}.
+ * A moved draft gets preview=null and has_preview=true; the page fetches the image
+ * on demand. Runs on every state write, so old inline drafts are migrated.
+ */
+export function splitPreviews(state) {
+  const files = {};
+  for (const draft of state.drafts ?? []) {
+    const preview = draft.preview;
+    if (typeof preview === 'string' && preview.startsWith(PREVIEW_PREFIX)) {
+      let data = null;
+      try { data = Uint8Array.from(atob(preview.slice(PREVIEW_PREFIX.length)), c => c.charCodeAt(0)); } catch { /* unusable */ }
+      if (data?.length && /^[A-Za-z0-9_-]{1,100}$/.test(String(draft.id ?? ''))) {
+        files[previewPath(draft.id)] = data;
+        draft.preview = null;
+        draft.has_preview = true;
+      } else draft.preview = null;
+    } else if (draft.has_preview && !draft.preview && draft.status === 'deleted') draft.has_preview = false;
+  }
+  return files;
+}
+
 export class R2Store {
   constructor(bucket, { initialPosted } = {}) {
     this.bucket = bucket;
@@ -63,6 +88,8 @@ export class R2Store {
       const [state, etag] = await this.read();
       const result = await mutate(state);
       state.updated_at = nowIso();
+      for (const [path, bytes] of Object.entries(splitPreviews(state)))
+        await this.bucket.put(path, bytes, { httpMetadata: { contentType: 'image/jpeg' } });
       const options = { httpMetadata: { contentType: 'application/json' },
         onlyIf: etag ? { etagMatches: etag } : absent() };
       if (await this.bucket.put(FILE, JSON.stringify(state), options)) return result;
@@ -87,6 +114,7 @@ export class MemoryStore {
     const state = clone(this.state);
     const result = await mutate(state);
     state.updated_at = nowIso();
+    Object.assign(this.files, splitPreviews(state));
     this.state = state;
     return result;
   }

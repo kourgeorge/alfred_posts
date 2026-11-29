@@ -90,7 +90,7 @@ test('news draft is grounded, attributed, styled, and publishes only the reviewe
   assert.equal(draft.caption_style, 'funny');
   assert.equal(draft.status, 'draft');
   assert.ok(draft.text.endsWith(story.url) && draft.text.includes(story.title));
-  assert.equal(draft.preview, preview.preview);
+  assert.equal(draft.has_preview, true); assert.deepEqual([...store.files[`previews/${draft.id}.jpg`]], [0xff, 0xd8, 0xff, 0xd9]);
   mock.restoreAll();
   const posts = network([['https://graph.facebook.com/v23.0/page/feed', () => Response.json({ id: 'page_post' })]]);
   await app.command({ id: 'news-publish-001', action: 'publish', draft_id: draft.id, revision: 1, text: 'My reviewed news caption' });
@@ -194,7 +194,7 @@ test('only the description reaches the AI; scheduled post uses the original uplo
   assert.ok(!JSON.stringify(calls[0].body).includes(toBase64(PNG)));
   const draft = store.state.drafts[0];
   assert.equal(draft.status, 'draft');
-  assert.ok(draft.preview.startsWith('data:image/jpeg;base64,'));
+  assert.ok(draft.has_preview && store.files[`previews/${draft.id}.jpg`][0] === 0xff);
   assert.equal(draft.source.description, description);
   await app.command({ id: 'upload-schedule-001', action: 'schedule_draft', draft_id: draft.id, revision: 1,
     text: 'My reviewed caption', scheduled_at: '2099-01-01T10:00:00Z' });
@@ -263,7 +263,7 @@ test('replacing media keeps the schedule and publishes the new upload with the e
   assert.deepEqual([draft.status, draft.revision, draft.text], ['scheduled', 4, 'My edited caption']);
   assert.equal(draft.scheduled_at, '2099-01-01T10:00:00Z');
   assert.equal(draft.source.upload_id, UPLOAD_ID);
-  assert.ok(draft.preview.startsWith('data:image/jpeg;base64,'));
+  assert.ok(draft.has_preview && store.files[`previews/${draft.id}.jpg`][0] === 0xff);
   await assert.rejects(app.command({ ...replace, id: 'replace-news-001', draft_id: 'news-1', revision: 1 }), /cannot be replaced/);
   await assert.rejects(app.command({ ...replace, id: 'replace-wrong-001', revision: 4, type: 'video' }), CommandFailed);
   assert.deepEqual(store.state.drafts[1], news);

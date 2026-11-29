@@ -52,6 +52,10 @@ function readMedia(env, path, limit) {
     headers:{Accept:'application/vnd.github.raw+json'}});
 }
 
+// A draft's saved image (id already checked by core.js); null when there is none.
+const readPreview = (env, id) => github(env, `/contents/previews/${id}.jpg?ref=studio-state`, {allowMissing:true, raw:500000,
+  headers:{Accept:'application/vnd.github.raw+json'}});
+
 // Git's id for a file with these bytes (what GitHub reports as the file's sha).
 async function blobSha(bytes) {
   const prefix = encoder.encode(`blob ${bytes.length}\0`);
@@ -131,6 +135,7 @@ export const githubBackend = {
   writeUploadBase64: saveUploadBase64,
   readUpload: readUploadPart,
   readMedia,
+  readPreview,
   readFile,
   writeFile,
 };

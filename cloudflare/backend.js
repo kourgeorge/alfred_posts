@@ -28,6 +28,10 @@ export const cloudflareBackend = {
   configured: env => Boolean(env.STUDIO && env.STUDIO_WORKFLOW && env.CREDENTIALS_KEY),
   login: () => ({}),
   readState: env => store(env).readRaw(),
+  async readPreview(env, id) {
+    const object = await env.STUDIO.get(`previews/${id}.jpg`);
+    return object ? new Uint8Array(await object.arrayBuffer()) : null;
+  },
   async dispatch(env, command) {
     try { await env.STUDIO_WORKFLOW.create({ id: command.id, params: { command } }); }
     catch {

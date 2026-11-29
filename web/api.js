@@ -60,6 +60,22 @@ export async function connect(endpoint, password) {
 
 export async function readState() { return api('/state'); }
 
+// Draft images are not part of the state: each one is fetched once, when a draft is shown.
+const previews = new Map();
+export function loadPreview(id) {
+  if (!previews.has(id)) {
+    const current = generation;
+    previews.set(id, fetch(`${gateway}/api/previews/${encodeURIComponent(id)}`, {
+      cache: 'force-cache', credentials: 'omit', redirect: 'error',
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+    }).then(async result => {
+      if (!result.ok || current !== generation) throw new Error('unavailable');
+      return URL.createObjectURL(await result.blob());
+    }).catch(() => { previews.delete(id); return null; }));
+  }
+  return previews.get(id);
+}
+
 // Settings → Telegram bot (GitHub installation). Keys are sent over HTTPS, encrypted by the
 // gateway, and never returned; the status only says whether each one is set.
 export const telegramStatus = () => api('/telegram');

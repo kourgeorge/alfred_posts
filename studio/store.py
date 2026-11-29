@@ -99,6 +99,40 @@ class MediaLinks:
         return paths
 
 
+PREVIEW_PREFIX = "data:image/jpeg;base64,"
+PREVIEW_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
+
+
+def preview_path(draft_id):
+    return f"previews/{draft_id}.jpg"
+
+
+def split_previews(state):
+    """Move inline draft images out of state.json; returns {file path: JPEG bytes}.
+
+    A moved draft gets preview=None and has_preview=True; the page fetches the
+    image on demand from previews/<draft id>.jpg. Runs on every state write, so
+    old drafts that still hold an inline image are migrated on the next change.
+    """
+    files = {}
+    for draft in state.get("drafts", []):
+        preview = draft.get("preview")
+        if isinstance(preview, str) and preview.startswith(PREVIEW_PREFIX):
+            try:
+                data = base64.b64decode(preview[len(PREVIEW_PREFIX):], validate=True)
+            except ValueError:
+                data = b""
+            if data and PREVIEW_ID.fullmatch(str(draft.get("id", ""))):
+                files[preview_path(draft["id"])] = data
+                draft["preview"] = None
+                draft["has_preview"] = True
+            else:
+                draft["preview"] = None  # Unusable image: drop it rather than bloat state.json.
+        elif draft.get("has_preview") and not draft.get("preview") and draft.get("status") == "deleted":
+            draft["has_preview"] = False
+    return files
+
+
 def empty_state():
     return {"version": 1, "updated_at": now_iso(), "drafts": [], "schedules": [],
             "operations": [], "posted": {"image": [], "video": [], "question": [], "news": []}}
@@ -212,6 +246,9 @@ class GitHubStore(MediaLinks):
             state, sha = self.read()
             result = mutate(state)
             state["updated_at"] = now_iso()
+            previews = split_previews(state)
+            if previews:
+                self._save(previews, [], "Save draft previews")
             payload = base64.b64encode(json.dumps(state, ensure_ascii=False).encode()).decode()
             response = self.api("PUT", f"/contents/{FILE}", json={"branch": BRANCH,
                                 "sha": sha, "content": payload, "message": "Update studio state"})
@@ -253,5 +290,6 @@ class MemoryStore(MediaLinks):
         state = copy.deepcopy(self.state)
         result = mutate(state)
         state["updated_at"] = now_iso()
+        self._save(split_previews(state), [], "Save draft previews")
         self.state = state
         return result

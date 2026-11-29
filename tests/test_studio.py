@@ -1,4 +1,6 @@
+import base64
 import copy
+import json
 from datetime import datetime, timezone
 import unittest
 from unittest.mock import patch
@@ -51,6 +53,21 @@ class StudioTest(unittest.TestCase):
 
     def publish(self, draft, request_id="publish-001", **extra):
         return self.app.command({"id": request_id, "action": "publish", "draft_id": draft["id"], "revision": draft["revision"], **extra})
+
+    def test_inline_draft_images_move_out_of_state(self):
+        image = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xd9").decode()
+        self.media.prepare = lambda kind, used, prompt=None: {"text": "Caption", "source": {"key": "k", "name": "N", "sha256": digest(b"original")}, "preview": image}
+        old = self.generate(request_id="generate-old")
+        # Make the first draft look like one saved before images moved out of state.json.
+        old.update(preview=image, has_preview=False)
+        self.store.files.clear()
+        self.generate(request_id="generate-new")
+        self.assertNotIn("data:", json.dumps(self.store.state))
+        self.assertEqual(len(self.store.state["drafts"]), 2)
+        for draft in self.store.state["drafts"]:
+            self.assertIsNone(draft["preview"])
+            self.assertTrue(draft["has_preview"])
+            self.assertEqual(self.store.files[f"previews/{draft['id']}.jpg"], b"\xff\xd8\xff\xd9")
 
     def test_preview_creates_draft_without_publishing_or_marking_history(self):
         d = self.generate()

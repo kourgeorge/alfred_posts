@@ -505,3 +505,18 @@ test('every original quiz choice is preserved without model rewriting', async ()
   }
   assert.ok(!prompt.includes(question.answers[0]));
 });
+
+test('inline draft images move out of state.json, including old drafts', async () => {
+  const image = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64');
+  media.prepare = async () => ({ text: 'Caption', source: { key: 'k', name: 'N', sha256: await sha256Hex(ORIGINAL) }, preview: image });
+  const old = { id: 'old-draft', type: 'image', status: 'draft', revision: 1, preview: image, source: { name: 'Old' } };
+  store.state.drafts.push(old);
+  await generate('image', 'gen-preview-1');
+  assert.ok(!JSON.stringify(store.state).includes('data:'));
+  for (const draft of store.state.drafts) {
+    assert.equal(draft.preview, null);
+    assert.equal(draft.has_preview, true);
+    assert.deepEqual([...store.files[`previews/${draft.id}.jpg`]], [0xff, 0xd8, 0xff, 0xd9]);
+  }
+  assert.equal(store.state.drafts.length, 2);
+});
