@@ -119,3 +119,5 @@ html[lang="he"] .settings-form .credential-textarea,
 html[lang="he"] .caption-panel #caption,
 html[lang="he"] .prompt-panel #prompt-text { font-size: 16px; }
 html[lang="he"] #toast { font-size: 14px; }
+
+[dir="rtl"] .instagram-header .facebook-more{margin-inline-start:auto}

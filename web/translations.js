@@ -2,6 +2,8 @@
 export const translations = {
   "API base URL (optional)": ["כתובת בסיס ל־API (אופציונלי)", "عنوان API الأساسي (اختياري)"],
   "For LiteLLM or another OpenAI-compatible server. Leave empty to use OpenAI. To go back to OpenAI, enter https://api.openai.com/v1.": ["לשימוש ב־LiteLLM או בשרת אחר התואם ל־OpenAI. השאירו ריק כדי להשתמש ב־OpenAI. כדי לחזור ל־OpenAI, הזינו https://api.openai.com/v1.", "لاستخدام LiteLLM أو خادم آخر متوافق مع OpenAI. اتركه فارغًا لاستخدام OpenAI. للعودة إلى OpenAI أدخل https://api.openai.com/v1."],
+  "more": ["עוד", "المزيد"],
+  "Instagram captions can have up to 2,200 characters.": ["כיתוב באינסטגרם יכול להכיל עד 2,200 תווים.", "يمكن أن يصل طول وصف إنستغرام إلى 2,200 حرف."],
   "Test": ["בדיקה", "اختبار"],
   "Test OpenAI server": ["בדיקת שרת OpenAI", "اختبار خادم OpenAI"],
   "Testing the OpenAI server…": ["בודק את שרת ה־OpenAI…", "جارٍ اختبار خادم OpenAI…"],

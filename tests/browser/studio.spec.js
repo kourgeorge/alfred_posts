@@ -800,3 +800,25 @@ test('Instagram results, skips and problems show in the editor and Activity', as
   await page.getByRole('dialog').getByRole('button',{name:'Publish to Facebook and Instagram',exact:true}).click();
   await expect.poll(()=>sent.at(-1)).toMatchObject({action:'publish',draft_id:'old-draft',targets:['facebook','instagram']});
 });
+
+test('live preview shows an Instagram card only when Instagram is a target, fitting phone width', async ({page}) => {
+  await page.setViewportSize({width:360,height:800});
+  await demo(page);
+  await page.getByRole('button',{name:'Create a post',exact:true}).click();
+  await page.getByRole('button',{name:'Generate photo draft'}).click();
+  await expect(page.locator('.facebook-card')).toBeVisible();
+  await expect(page.locator('.instagram-card')).toHaveCount(0);
+  await page.getByRole('checkbox',{name:'Instagram',exact:true}).check();
+  const card=page.locator('.instagram-card');
+  await expect(card).toBeVisible();
+  await expect(page.locator('.facebook-card')).toBeVisible();
+  await expect(card.locator('.instagram-media img')).toBeVisible();
+  await page.locator('#caption').fill('x'.repeat(200));
+  await expect(card.locator('.instagram-caption')).toContainText('more');
+  await expect(card.locator('.instagram-caption')).toContainText('מורה נהיגה');
+  await expect(card).toContainText('2,200');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('checkbox',{name:'Facebook',exact:true}).uncheck();
+  await expect(page.locator('.facebook-card')).toHaveCount(0);
+  await expect(card).toBeVisible();
+});

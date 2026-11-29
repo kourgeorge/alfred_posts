@@ -310,7 +310,7 @@ function composer() {
     ${draft.error?`<div class="form-error">${e(t(sourceMessage(draft.error)))}</div>`:''}${draft.status==='scheduled'?`<div class="inline-note">${icon('calendar')} ${e(t('Scheduled for {date}',{date:formatDate(draft.scheduled_at)}))}</div>`:''}
     ${canEdit?`<div class="editor-actions"><button class="text-link" data-action="revert-edits" ${blocked()}>${e(t("Revert edits"))}</button><button class="btn secondary" data-action="save-draft" ${blocked()}>${icon('check')} ${e(t("Save draft"))}</button><button class="icon-btn danger" data-action="delete-draft" aria-label="${e(t("Delete draft"))}" ${blocked()}>${icon('trash')}</button></div>`:''}`:empty('edit',t("A fresh draft starts here"),t("Generate a post or open a saved draft to edit the caption."))}</div>
     ${draft&&canEdit?`<div class="publish-actions"><button class="btn secondary" data-action="schedule-draft" ${blocked()}>${icon('calendar')} ${draft.status==='scheduled'?t("Change time"):t("Schedule post")}</button><button class="btn primary" data-action="publish" ${blocked()}>${icon('send')} ${e(t("Publish now"))}</button></div>${draft.status==='scheduled'?`<button class="text-link cancel-schedule" data-action="cancel-draft" ${blocked()}>${e(t("Move back to drafts"))}</button>`:''}`:''}</section>
-    <section class="preview-column"><div class="preview-heading"><span class="eyebrow">${e(t("LIVE PREVIEW"))}</span><span>${(draft?draftTargets(draft):['facebook']).map(network=>`${networkIcon(network)} ${networkNames[network]}`).join(' ')}</span></div><article class="facebook-card"><div class="facebook-header"><div class="avatar">AK</div><div><strong>מורה נהיגה - אלפרד קור</strong><span>${demo?t("Demo preview"):t("Post preview")} · ${icon('globe')}</span></div><span class="facebook-more">···</span></div><div id="preview-caption" class="preview-caption" dir="auto">${draft?e(draftText(draft)):t("Your next post starts with an idea.\nGenerate a draft to see it here.")}</div>${mediaPreview(draft)}<div class="facebook-reactions"><span>♡</span><span>${e(t("Like"))}</span><span>${e(t("Comment"))}</span><span>${e(t("Share"))}</span></div></article><p class="preview-note">${icon('info')} ${e(t("A close preview of your post. Facebook may display media and line breaks differently."))}</p><div class="result-links">${draft?.facebook_url?`<a class="btn secondary" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${draft?instagramLink(draft,'btn secondary'):''}</div></section></div>`;
+    <section class="preview-column"><div class="preview-heading"><span class="eyebrow">${e(t("LIVE PREVIEW"))}</span><span>${(draft?draftTargets(draft):['facebook']).map(network=>`${networkIcon(network)} ${networkNames[network]}`).join(' ')}</span></div>${(draft?draftTargets(draft):['facebook']).includes('facebook')?`<article class="facebook-card"><div class="facebook-header"><div class="avatar">AK</div><div><strong>מורה נהיגה - אלפרד קור</strong><span>${demo?t("Demo preview"):t("Post preview")} · ${icon('globe')}</span></div><span class="facebook-more">···</span></div><div id="preview-caption" class="preview-caption" dir="auto">${draft?e(draftText(draft)):t("Your next post starts with an idea.\nGenerate a draft to see it here.")}</div>${mediaPreview(draft)}<div class="facebook-reactions"><span>♡</span><span>${e(t("Like"))}</span><span>${e(t("Comment"))}</span><span>${e(t("Share"))}</span></div></article>`:''}${draft&&draftTargets(draft).includes('instagram')?instagramCard(draft):''}<p class="preview-note">${icon('info')} ${e(t("A close preview of your post. Facebook may display media and line breaks differently."))}</p><div class="result-links">${draft?.facebook_url?`<a class="btn secondary" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${draft?instagramLink(draft,'btn secondary'):''}</div></section></div>`;
 }
 
 function replaceMediaControl() {
@@ -322,6 +322,18 @@ function replaceMediaControl() {
 
 function newsSource(draft) {
   return `<div class="news-source"><strong>${e(t("News source"))}</strong><a href="${e(newsUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer">${e(draft.source.publisher)} ${icon('external')}</a><span>${e(t(draft.source.region==='israel'?'Israel':'World'))} · ${e(t('Source date: {date}',{date:formatDate(draft.source.source_date)}))}</span><p>${e(t("Shares the original article or video as a link. Facebook controls its final preview."))}</p></div>`;
+}
+
+const instagramName = 'מורה נהיגה - אלפרד קור';
+function instagramCaption(text) {
+  const chars = [...String(text ?? '')];
+  const cut = chars.length > 125;
+  const shown = cut ? chars.slice(0, 125).join('').trimEnd() : chars.join('');
+  return `<strong>${e(instagramName)}</strong> ${e(shown)}${cut ? `… <span class="instagram-more">${e(t("more"))}</span>` : ''}`;
+}
+function instagramCard(draft) {
+  const reel = draft.type === 'video';
+  return `<article class="instagram-card" aria-label="Instagram"><div class="instagram-header"><div class="avatar">AK</div><strong dir="auto">${e(instagramName)}</strong><span class="facebook-more">···</span></div><div class="instagram-media${reel ? ' reel' : ''}">${mediaPreview(draft)}</div><div class="instagram-actions"><span>♡</span><span>${icon('message')}</span><span>${icon('send')}</span></div><div id="instagram-caption" class="instagram-caption" dir="auto">${instagramCaption(draftText(draft))}</div><p class="instagram-limit-hint">${e(t("Instagram captions can have up to 2,200 characters."))}</p></article>`;
 }
 
 function mediaPreview(draft) {
@@ -979,7 +991,7 @@ document.addEventListener('input',event=> {
   if(event.target.id==='caption'&&currentDraft()) {
     if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
     edits.set(selectedDraft,event.target.value);editorSnapshot.text=event.target.value;
-    document.querySelector('#preview-caption').textContent=event.target.value;
+    const previewCaption=document.querySelector('#preview-caption');if(previewCaption)previewCaption.textContent=event.target.value;const igCaption=document.querySelector('#instagram-caption');if(igCaption)igCaption.innerHTML=instagramCaption(event.target.value);
     const count=captionCount(currentDraft(),event.target.value);
     document.querySelector('#caption-count').textContent=count.text;
     document.querySelector('#caption-count').classList.toggle('over',count.over);
