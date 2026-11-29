@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {modelRequest, textModel} from '../scripts/openai-models.mjs';
+import {modelRequest, testConnection, textModel} from '../scripts/openai-models.mjs';
 
 test('discovery uses fresh account models and excludes specialized or shut-down models', async()=> {
   for(const id of ['gpt-4.1-mini','gpt-5-mini','gpt-6-future','o3','o4-mini'])assert.ok(textModel(id),id);
@@ -39,4 +39,35 @@ test('discovery errors are safe and an empty catalog cannot be saved', async()=>
   await assert.rejects(modelRequest('',undefined,()=>assert.fail()),/API key/);
   await assert.rejects(modelRequest('private-key',undefined,async()=>new Response('secret',{status:401})),/Could not load/);
   await assert.rejects(modelRequest('private-key',undefined,async()=>Response.json({data:[]})),/No text models/);
+});
+
+test('an empty base URL uses OpenAI; a set one is used for the model list and the model check', async()=> {
+  const urls=[];
+  const request=async url=> {
+    urls.push(url);
+    return Response.json(url.endsWith('/models')?{data:[{id:'gpt-5-mini'},{id:'my-litellm-alias'}]}:{choices:[{message:{content:'OK'}}]});
+  };
+  await modelRequest('private-key',undefined,request,'');
+  assert.deepEqual(urls,['https://api.openai.com/v1/models']);
+  urls.length=0;
+  const result=await modelRequest('private-key','my-litellm-alias',request,'https://litellm.example.com/v1/');
+  assert.deepEqual(urls,['https://litellm.example.com/v1/models','https://litellm.example.com/v1/chat/completions']);
+  assert.deepEqual(result.ids,['gpt-5-mini','my-litellm-alias']); // another server may name models freely
+  await assert.rejects(modelRequest('private-key',undefined,()=>assert.fail('no request'),'http://litellm.example.com'),/not valid/);
+});
+
+test('Test reports OK with the model count, a rejected key, and an unreachable server', async()=> {
+  const calls=[];
+  const ok=async(url,options)=> {calls.push({url,options});return Response.json({data:[{id:'a'},{id:'b'},{id:'c'}]});};
+  assert.deepEqual(await testConnection('private-key','https://litellm.example.com',ok),{ok:true,models:3});
+  assert.equal(calls[0].url,'https://litellm.example.com/models');
+  assert.equal(calls[0].options.headers.Authorization,'Bearer private-key');
+  assert.deepEqual(await testConnection('private-key','',ok),{ok:true,models:3});
+  assert.equal(calls[1].url,'https://api.openai.com/v1/models');
+  const bad=await testConnection('private-key','',async()=>new Response('private-key echoed',{status:401}));
+  assert.deepEqual(bad,{ok:false,reason:'unauthorized',status:401});
+  assert.deepEqual(await testConnection('private-key','https://nowhere.example.com',async()=>{throw new TypeError('fetch failed');}),{ok:false,reason:'unreachable'});
+  assert.deepEqual(await testConnection('private-key','ftp://x',()=>assert.fail('no request')),{ok:false,reason:'bad_url'});
+  assert.deepEqual(await testConnection('','',()=>assert.fail('no request')),{ok:false,reason:'no_key'});
+  assert.deepEqual(await testConnection('private-key','',async()=>Response.json({nope:1})),{ok:false,reason:'invalid'});
 });

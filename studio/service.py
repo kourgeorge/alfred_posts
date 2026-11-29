@@ -17,7 +17,7 @@ from studio.sources import delete_source, folder_for, resolve_source, save_sourc
 from studio.scheduler import POST_TYPE_ERROR, SOURCE_ERROR, TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
 from studio.store import now_iso
-from studio.models import fetch_models, save_model
+from studio.models import fetch_models, save_model, run_openai_test
 from studio.uploads import validate_description, validate_id
 
 POST_TYPES = (*TYPES, "news")
@@ -384,6 +384,9 @@ class Studio:
         if action == "refresh_models":
             catalog = fetch_models()
             return self.store.change(lambda state: state.update(model_catalog=catalog))
+        if action == "test_openai":
+            result = run_openai_test()
+            return self.store.change(lambda state: state.update(openai_test=result))
         if action == "save_model":
             return save_model(self.store, command)
         if action == "run_due":

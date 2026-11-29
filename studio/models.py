@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from studio.store import now_iso
+
 
 def fetch_models(model=None):
     args = ["node", str(Path(__file__).resolve().parents[1] / "scripts/openai-models.mjs")]
@@ -15,6 +17,18 @@ def fetch_models(model=None):
         return json.loads(result.stdout)
     except (OSError, subprocess.SubprocessError, ValueError):
         raise ValueError("OpenAI model request failed. Check your API key, model access and billing, then try again.") from None
+
+
+def run_openai_test():
+    """The Settings "Test" button: asks the saved server for its model list. Never returns the key."""
+    args = ["node", str(Path(__file__).resolve().parents[1] / "scripts/openai-models.mjs"), "--test"]
+    try:
+        result = subprocess.run(args, capture_output=True, text=True, timeout=100, check=True)
+        value = json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {"ok": False, "reason": "unreachable"}
+    value["checked_at"] = now_iso()
+    return value
 
 
 def save_model(store, command):

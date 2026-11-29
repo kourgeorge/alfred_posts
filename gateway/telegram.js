@@ -9,6 +9,7 @@
 // the Telegram accounts in TELEGRAM_ALLOWED_USER_IDS, in private chats.
 import { UPLOAD_CHUNK, base64, body, encoder, uploadManifest, validateCommand } from './core.js';
 import { ACCURACY } from '../server/content.js';
+import { openaiBaseUrl } from '../server/openai_base.js';
 import { postTypePrompt } from '../server/post_types.js';
 import { TYPES, wallClock, zonedTime } from '../server/scheduler.js';
 import CAPTION_STYLES from '../caption_styles.json' with { type: 'json' };
@@ -568,7 +569,7 @@ async function openai(env, model, messages) {
   for (let attempt = 0; attempt < 2; attempt++) {
     let response;
     try {
-      response = await fetch('https://api.openai.com/v1/chat/completions', { method: 'POST', signal: AbortSignal.timeout(90000),
+      response = await fetch(`${openaiBaseUrl(env.OPENAI_BASE_URL)}/chat/completions`, { method: 'POST', signal: AbortSignal.timeout(90000),
         headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, messages, tools: TOOLS, ...(reasoningOff.has(model) ? { reasoning_effort: 'none' } : {}) }) });
     } catch (error) { console.error('OpenAI connection failed', error?.name ?? 'Error'); throw new Notice('ai'); }
@@ -751,7 +752,7 @@ export async function handleTelegram(request, env, backend) {
     // Settings saved in the dashboard take priority over gateway variables.
     const settings = await botSettings(env, backend);
     if (!settings.token) return new Response(null, { status: 200 });
-    const merged = { ...env, TELEGRAM_BOT_TOKEN: settings.token, OPENAI_API_KEY: settings.openaiKey,
+    const merged = { ...env, TELEGRAM_BOT_TOKEN: settings.token, OPENAI_API_KEY: settings.openaiKey, OPENAI_BASE_URL: settings.openaiBase,
       TELEGRAM_OPENAI_MODEL: settings.model, TELEGRAM_USERS: settings.users, TELEGRAM_ENABLED: settings.enabled };
     await route(merged, backend, await body(request, 262144));
   }

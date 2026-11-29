@@ -66,6 +66,9 @@ export function demoCommand(state, command) {
         { network: 'instagram', id: 'ig_linked', ok: true, ig_user_id: '17841400000000000' }] };
       break;
     }
+    case 'test_openai':
+      state.openai_test = { ok: true, models: 3, checked_at: new Date().toISOString() };
+      break;
     case 'save_model':
       if(command.revision!==(state.ai_settings?.revision??0))throw new Error('The model changed in another session. Discard your change and choose again.');
       state.ai_settings={model:command.model,revision:command.revision+1};

@@ -123,3 +123,56 @@ test('Instagram account ID is shown, checked and saved with a hint about the pag
   await expect(page.locator('#toast')).toContainText('Credentials simulated');
   await expect(page.getByLabel('Instagram account ID',{exact:true})).toHaveValue('17841499999999999');
 });
+
+test('the OpenAI API base URL is checked, saved, loads back, and Test shows the result',async({page})=> {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Explore the demo'}).click();
+  await page.getByRole('link',{name:'Settings',exact:true}).click();
+  const field=page.getByLabel('API base URL (optional)',{exact:true});
+  await expect(field).toHaveValue('');
+  await field.fill('http://litellm.example.com');
+  await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+  await expect(page.locator('#settings-error')).toContainText('The API base URL is not valid');
+  await field.fill('https://litellm.example.com/v1/');
+  await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+  await expect(page.locator('#toast')).toContainText('Credentials simulated');
+  await expect(page.getByLabel('API base URL (optional)',{exact:true})).toHaveValue('https://litellm.example.com/v1');
+  await page.locator('[data-network="openai"]').getByRole('button',{name:'Test',exact:true}).click();
+  await expect(page.locator('[data-openai-test="ok"]')).toContainText('OK. 3 models available.');
+  await expect(page.locator('body')).not.toContainText('sk-');
+});
+
+test('the saved base URL goes to the gateway and loads back from the saved settings',async({page})=> {
+  await sodium.ready;
+  const pair=sodium.crypto_box_keypair();
+  const remote=demoState();const saved={};
+  await page.route('https://alfred-studio-gateway.kourgeorge.workers.dev/**',async route=> {
+    const request=route.request();const path=new URL(request.url()).pathname;
+    let body={};
+    if(path==='/api/telegram')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({revision:1,users:[],enabled:true})});
+    if(path==='/api/login')body={token:'test-session',repository:'kourgeorge/alfred_posts_automation'};
+    if(path==='/api/state')body=remote;
+    if(path==='/api/secrets')body={secrets:[]};
+    if(path==='/api/secrets/public-key')body={key_id:'test-key',key:sodium.to_base64(pair.publicKey,sodium.base64_variants.ORIGINAL)};
+    if(request.method()==='PUT') {
+      saved[path.split('/').at(-1)]=sodium.crypto_box_seal_open(sodium.from_base64(request.postDataJSON().encrypted_value,sodium.base64_variants.ORIGINAL),pair.publicKey,pair.privateKey,'text');
+      return route.fulfill({status:204,body:''});
+    }
+    if(path==='/api/commands') {
+      const command=request.postDataJSON();
+      if(command.action==='refresh')remote.connection_settings.values.OPENAI_BASE_URL=saved.OPENAI_BASE_URL;
+      if(command.action==='test_openai')remote.openai_test={ok:false,reason:'unauthorized',status:401,checked_at:new Date().toISOString()};
+      remote.operations.unshift({id:command.id,action:command.action,status:'complete'});
+      return route.fulfill({status:204,body:''});
+    }
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+  });
+  await openSettings(page);
+  await page.getByLabel('API base URL (optional)',{exact:true}).fill('https://litellm.example.com/v1/');
+  await page.getByRole('button',{name:'Save credentials',exact:true}).click();
+  await expect(page.locator('#toast')).toContainText('Saved connection settings refreshed');
+  expect(saved).toEqual({OPENAI_BASE_URL:'https://litellm.example.com/v1'});
+  await expect(page.getByLabel('API base URL (optional)',{exact:true})).toHaveValue('https://litellm.example.com/v1');
+  await page.locator('[data-network="openai"]').getByRole('button',{name:'Test',exact:true}).click();
+  await expect(page.locator('[data-openai-test="unauthorized"]')).toContainText('The server rejected the key (401)');
+});

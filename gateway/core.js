@@ -10,13 +10,13 @@ export const UPLOAD_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const uploadFormats = {'image/jpeg':['image',['jpg','jpeg']], 'image/png':['image',['png']],
   'image/webp':['image',['webp']], 'video/mp4':['video',['mp4']], 'video/quicktime':['video',['mov']]};
 export const encoder = new TextEncoder();
-export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_ID', 'OPENAI_API_KEY',
+export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_ID', 'OPENAI_API_KEY', 'OPENAI_BASE_URL',
   'TAVILY_API_KEY',
   'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION',
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS']);
 const actions = new Set(['generate', 'generate_upload', 'create_upload_draft', 'replace_media', 'publish', 'save_draft', 'schedule_draft', 'cancel_draft',
   'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule', 'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
-  'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection']);
+  'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection', 'test_openai']);
 const SOURCE_KINDS = ['image', 'video', 'question'];
 const sourceId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 // A missing, null or empty source_id means "the first source of this post type".

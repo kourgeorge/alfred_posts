@@ -9,6 +9,7 @@ import { safeError } from '../../server/service.js';
 import { captionPrompt } from '../../server/content.js';
 import { parseDriveFolder, seedSources } from '../../server/sources.js';
 import { seedPostTypes, validatePostType } from '../../server/post_types.js';
+import { openaiBaseUrl } from '../../server/openai_base.js';
 import { isoUtc, parseIso } from '../../server/util.js';
 
 const CASES = JSON.parse(readFileSync(new URL('../parity/cases.json', import.meta.url), 'utf8'));
@@ -54,4 +55,11 @@ test('post type validation and the post types made from today\'s setup match Pyt
 test('caption styles and safe error messages match Python', () => {
   for (const c of CASES.caption_prompt) assert.equal(captionPrompt(c.type, c.prompt, c.style), c.result);
   for (const c of CASES.safe_error) assert.equal(safeError(new Error(c.message)), c.result);
+});
+
+test('OpenAI base URL cleaning and refusal match Python', () => {
+  for (const c of CASES.openai_base_url) {
+    if ('error' in c) assert.throws(() => openaiBaseUrl(c.input), error => error.message === c.error, JSON.stringify(c));
+    else assert.equal(openaiBaseUrl(c.input), c.value, JSON.stringify(c));
+  }
 });

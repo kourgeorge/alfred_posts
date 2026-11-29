@@ -591,3 +591,17 @@ test('a new bot token and OpenAI key are checked, encrypted at rest, used by the
   assert.deepEqual(authorization, ['Bearer sk-new-dashboard-key-1234567890']);
   assert.ok(fake.sent.some(m => m.viaNewToken && m.method === 'sendMessage' && m.text === 'Using the saved key'));
 });
+
+test('the bot asks the OpenAI-compatible server set in OPENAI_BASE_URL', async () => {
+  const fake = world({ ai: [{ role: 'assistant', content: 'Hi from LiteLLM' }] });
+  const telegramFetch = globalThis.fetch; const urls = [];
+  mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (!String(url).endsWith('/chat/completions')) return telegramFetch(url, options);
+    urls.push(String(url));
+    return Response.json({ choices: [{ message: { role: 'assistant', content: 'Hi from LiteLLM' } }] });
+  });
+  env.OPENAI_BASE_URL = 'https://litellm.example.com/v1/';
+  try { await webhook(message({ text: 'hi' })); } finally { delete env.OPENAI_BASE_URL; }
+  assert.deepEqual(urls, ['https://litellm.example.com/v1/chat/completions']);
+  assert.ok(fake.sent.some(m => m.method === 'sendMessage' && m.text === 'Hi from LiteLLM'));
+});

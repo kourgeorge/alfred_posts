@@ -10,7 +10,7 @@ import { captionPrompt, schedulePrompt } from './content.js';
 import { checkConnection } from './connection.js';
 import { WorkflowError } from './drive.js';
 import { captureMissed, findMissed, remember, runId } from './missed.js';
-import { fetchModels, saveModel } from './models.js';
+import { fetchModels, saveModel, testOpenai } from './models.js';
 import { POST_TYPE_ERROR, SOURCE_ERROR, TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
 import { deleteSource, folderFor, resolveSource, saveSource, sourceList } from './sources.js';
 import { deletePostType, postTypeList, postTypePrompt, resolvePostType, savePostType, syncFormatPrompt } from './post_types.js';
@@ -85,9 +85,10 @@ export class Studio {
    * store: R2Store or MemoryStore. mediaFactory: async () => MediaService (built
    * lazily, so commands without provider calls work without credentials).
    * openaiKey: async () => the OpenAI key, for model discovery.
+   * openaiBase: async () => the OpenAI-compatible base URL ('' means OpenAI).
    */
-  constructor(store, mediaFactory, { steps = new Steps(), openaiKey = async () => '', clock = () => new Date() } = {}) {
-    Object.assign(this, { store, mediaFactory, steps, openaiKey, clock });
+  constructor(store, mediaFactory, { steps = new Steps(), openaiKey = async () => '', openaiBase = async () => '', clock = () => new Date() } = {}) {
+    Object.assign(this, { store, mediaFactory, steps, openaiKey, openaiBase, clock });
     this.mediaPromise = null;
   }
 
@@ -270,11 +271,16 @@ export class Studio {
   async execute(command) {
     const action = command.action;
     if (action === 'refresh_models') {
-      const catalog = await this.step('load models', async () => fetchModels(await this.openaiKey()));
+      const catalog = await this.step('load models', async () => fetchModels(await this.openaiKey(), undefined, await this.openaiBase()));
       return this.step('save models', () => this.store.change(state => { state.model_catalog = catalog; }));
     }
+    if (action === 'test_openai') {
+      const result = await this.step('test openai', async () => testOpenai(await this.openaiKey(), await this.openaiBase(), this.clock()));
+      return this.step('save openai test', () => this.store.change(state => { state.openai_test = result; }));
+    }
     if (action === 'save_model')
-      return saveModel(this.store, command, await this.step('read key', () => this.openaiKey()), (label, fn) => this.step(label, fn));
+      return saveModel(this.store, command, await this.step('read key', () => this.openaiKey()), (label, fn) => this.step(label, fn),
+        await this.openaiBase());
     if (action === 'run_due') {
       // Use the same eligibility checks and reservations as the scheduled check.
       await this.tick();

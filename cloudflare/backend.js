@@ -5,6 +5,7 @@ import { HttpError, base64 } from '../gateway/core.js';
 import { CloudflareImages } from '../server/images.js';
 import { MediaService } from '../server/media.js';
 import { applyModel } from '../server/models.js';
+import { openaiBaseUrl } from '../server/openai_base.js';
 import { CommandFailed, Steps, Studio } from '../server/service.js';
 import { SecretStore, captureSettings, providerConfig } from '../server/settings.js';
 import { R2Store } from '../server/store.js';
@@ -40,6 +41,7 @@ export const cloudflareBackend = {
     // Sent over HTTPS and encrypted before it is stored; never returned to a browser.
     if (typeof value?.value !== 'string' || !value.value || value.value.length > 32768)
       throw new HttpError(400, 'Invalid credential.');
+    if (name === 'OPENAI_BASE_URL') try { openaiBaseUrl(value.value); } catch (error) { throw new HttpError(400, error.message); }
     await credentials(env).set(name, value.value);
   },
   async writeUpload(env, path, bytes) {
@@ -82,7 +84,8 @@ export async function runStudio(env, payload, stepImpl, { images = new Cloudflar
     return new MediaService(applyModel(providerConfig(values), current), { store: state, images,
       step: (label, fn) => steps.run(label, fn) });
   };
-  const app = new Studio(state, media, { steps, openaiKey: async () => (await secrets.values()).OPENAI_API_KEY ?? '' });
+  const app = new Studio(state, media, { steps, openaiKey: async () => (await secrets.values()).OPENAI_API_KEY ?? '',
+    openaiBase: async () => (await secrets.values()).OPENAI_BASE_URL ?? '' });
   try {
     if (payload.command) await app.command(payload.command);
     else await app.tick();

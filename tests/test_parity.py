@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 import unittest
 
+from config import WorkflowError, openai_base_url
 from content import caption_prompt
 from studio.news import article_key, public_url
 from studio.scheduler import due_slot, recent_slots, validate_schedule
@@ -68,6 +69,16 @@ class ParityTest(unittest.TestCase):
                     self.assertEqual(validate_post_type(case["input"]), case["value"])
         for case in CASES["seed_post_types"]:
             self.assertEqual(seed_post_types(case["state"]), case["post_types"])
+
+    def test_openai_base_url(self):
+        for case in CASES["openai_base_url"]:
+            with self.subTest(case=case):
+                if "error" in case:
+                    with self.assertRaises(WorkflowError) as error:
+                        openai_base_url(case["input"])
+                    self.assertEqual(str(error.exception), case["error"])
+                else:
+                    self.assertEqual(openai_base_url(case["input"]), case["value"])
 
     def test_caption_prompt_and_safe_error(self):
         for case in CASES["caption_prompt"]:

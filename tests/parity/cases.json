@@ -1405,5 +1405,71 @@
     }
    ]
   }
+ ],
+ "openai_base_url": [
+  {
+   "input": "",
+   "value": "https://api.openai.com/v1"
+  },
+  {
+   "input": "   ",
+   "value": "https://api.openai.com/v1"
+  },
+  {
+   "input": "https://litellm.example.com",
+   "value": "https://litellm.example.com"
+  },
+  {
+   "input": "https://litellm.example.com/",
+   "value": "https://litellm.example.com"
+  },
+  {
+   "input": "  https://litellm.example.com/v1//  ",
+   "value": "https://litellm.example.com/v1"
+  },
+  {
+   "input": "http://localhost:4000/v1",
+   "value": "http://localhost:4000/v1"
+  },
+  {
+   "input": "http://127.0.0.1:4000/",
+   "value": "http://127.0.0.1:4000"
+  },
+  {
+   "input": "http://litellm.example.com",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "ftp://x.com",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "litellm.example.com",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "https://",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "https://u:p@x.com/v1",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "https://x.com/v1?key=1",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "https://x.com/#a",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "javascript:alert(1)",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  },
+  {
+   "input": "https://x .com",
+   "error": "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+  }
  ]
 }

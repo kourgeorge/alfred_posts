@@ -4,6 +4,7 @@
 // never returned to a browser. Saved values take priority over gateway variables
 // of the same name, so an installation without saved settings keeps working.
 import { HttpError, encoder } from './core.js';
+import { openaiBaseUrl } from '../server/openai_base.js';
 
 const FILE = 'telegram/settings.json';
 const SECRET_FIELDS = ['TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY'];
@@ -51,6 +52,7 @@ export async function botSettings(env, backend) {
     model: saved.model ?? env.TELEGRAM_OPENAI_MODEL ?? '',
     token: secrets.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN || '',
     openaiKey: secrets.OPENAI_API_KEY || env.OPENAI_API_KEY || '',
+    openaiBase: saved.openai_base ?? env.OPENAI_BASE_URL ?? '',
     revision: saved.revision ?? 0,
   };
 }
@@ -89,7 +91,7 @@ export async function telegramStatus(request, env, backend) {
 
 function validate(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new HttpError(400, 'Invalid Telegram settings.');
-  const allowed = new Set(['enabled', 'users', 'model', 'revision', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY']);
+  const allowed = new Set(['enabled', 'users', 'model', 'revision', 'TELEGRAM_BOT_TOKEN', 'OPENAI_API_KEY', 'OPENAI_BASE_URL']);
   if (Object.keys(value).some(name => !allowed.has(name))) throw new HttpError(400, 'Invalid Telegram settings.');
   if (!Number.isInteger(value.revision) || value.revision < 0) throw new HttpError(400, 'Invalid Telegram settings.');
   if (value.enabled !== undefined && typeof value.enabled !== 'boolean') throw new HttpError(400, 'Invalid Telegram settings.');
@@ -102,6 +104,10 @@ function validate(value) {
     throw new HttpError(400, 'This does not look like a bot token from @BotFather.');
   if (value.OPENAI_API_KEY !== undefined && (typeof value.OPENAI_API_KEY !== 'string' || !/^\S{20,512}$/.test(value.OPENAI_API_KEY)))
     throw new HttpError(400, 'Enter a valid OpenAI API key.');
+  if (value.OPENAI_BASE_URL !== undefined) {
+    if (typeof value.OPENAI_BASE_URL !== 'string') throw new HttpError(400, 'Invalid Telegram settings.');
+    try { openaiBaseUrl(value.OPENAI_BASE_URL); } catch (error) { throw new HttpError(400, error.message); }
+  }
   return value;
 }
 
@@ -118,6 +124,7 @@ export async function saveTelegram(request, env, backend, value) {
     const next = { ...saved, revision: value.revision + 1, updated_at: new Date().toISOString(),
       secrets: { ...saved.secrets, ...sealed } };
     for (const name of ['enabled', 'users', 'model']) if (value[name] !== undefined) next[name] = value[name];
+    if (value.OPENAI_BASE_URL !== undefined) next.openai_base = value.OPENAI_BASE_URL.trim();
     if (await backend.writeFile(env, FILE, JSON.stringify(next), sha)) {
       if (value.TELEGRAM_BOT_TOKEN) await connectTelegram(request, env, backend);
       return telegramStatus(request, env, backend);

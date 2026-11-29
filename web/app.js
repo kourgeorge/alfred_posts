@@ -361,7 +361,7 @@ function operationName(action) {
   const names = {generate:'Generate caption',generate_upload:'Generate caption',publish:'Publish now',
     save_draft:'Save draft',delete_draft:'Delete draft',schedule_draft:'Schedule post',cancel_draft:'Move back to drafts',
     save_schedule:'Save schedule',toggle_schedule:'Schedule',delete_schedule:'Delete schedule',
-    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',check_connection:'Test connection',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
+    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',check_connection:'Test connection',test_openai:'Test OpenAI server',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
   return t(names[action] || action.replaceAll('_',' '));
 }
 
@@ -521,7 +521,7 @@ function connectionsPage() {
   return `<div class="settings-values-info"><div><strong>${e(t("Saved connection settings"))}</strong><p id="settings-values-status">${connectionSettingsStatus()}</p><p>${e(t("Show reveals only a replacement key or token you type."))}</p></div><button type="button" class="btn secondary" data-action="refresh-settings" ${blocked()}>${icon('refresh')} ${e(t("Refresh saved values"))}</button></div>
     <div class="settings-layout"><form id="settings-form" class="settings-form"><section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>${e(t("The page you’re sharing with."))}</p></div></div>${configured('FB_PAGE_ACCESS_TOKEN')}</div>${secret('fb-token','FB_PAGE_ACCESS_TOKEN',t("Page access token"),t("Paste a new page access token"))}<p class="field-hint">${e(t("Needs pages_manage_posts and pages_read_engagement permission."))}</p>${field('fb-page','FB_PAGE_ID',t("Facebook page ID"))}${connectionTest('facebook')}</section>
     ${instagramReady()?`<section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>${e(t("Your Instagram business or creator account."))}</p></div></div></div>${field('ig-user','IG_USER_ID',t("Instagram account ID"))}<p class="field-hint">${e(t("Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions."))}</p>${connectionTest('instagram')}</section>`:''}
-    <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol openai-symbol">${icon('spark')}</span><div><h2>OpenAI</h2><p>${e(t("A little help finding the right words."))}</p></div></div>${configured('OPENAI_API_KEY')}</div>${secret('openai-key','OPENAI_API_KEY',t("API key"),t("Paste a new OpenAI API key"))}<p class="field-hint">${e(t("Used to generate Hebrew captions. API usage is billed to your OpenAI account."))}</p><button type="button" class="text-link" data-action="settings-view" data-view="model" ${blocked()}>${e(t("Choose the model for all posts"))} ${icon('chevron')}</button></section>
+    <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol openai-symbol">${icon('spark')}</span><div><h2>OpenAI</h2><p>${e(t("A little help finding the right words."))}</p></div></div>${configured('OPENAI_API_KEY')}</div>${secret('openai-key','OPENAI_API_KEY',t("API key"),t("Paste a new OpenAI API key"))}${field('openai-base','OPENAI_BASE_URL',t("API base URL (optional)"))}<p class="field-hint">${e(t("For LiteLLM or another OpenAI-compatible server. Leave empty to use OpenAI. To go back to OpenAI, enter https://api.openai.com/v1."))}</p>${openaiTest()}<p class="field-hint">${e(t("Used to generate Hebrew captions. API usage is billed to your OpenAI account."))}</p><button type="button" class="text-link" data-action="settings-view" data-view="model" ${blocked()}>${e(t("Choose the model for all posts"))} ${icon('chevron')}</button></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol news-symbol">${icon('news')}</span><div><h2>Tavily</h2><p>${e(t("Recent stories, ready to share."))}</p></div></div>${configured('TAVILY_API_KEY')}</div>${secret('tavily-key','TAVILY_API_KEY',t("Tavily API key"),t("Paste a new Tavily API key"))}<p class="field-hint">${e(t("Used to search news and find article images. Search usage is billed to your Tavily account."))}</p></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol google-symbol">${icon('image')}</span><div><h2>Google Drive & Forms</h2><p>${e(t("Your library of photos, videos, and questions."))}</p></div></div>${configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>${sourcesPanel()}<details><summary>${e(t("Replace service account"))} ${icon('chevron')}</summary><label for="google-key">${e(t("Service account JSON"))}</label><textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" class="credential-textarea" placeholder="${e(t("Paste the new service account JSON"))}" spellcheck="false" autocomplete="off" ${blocked()}></textarea><p class="field-hint">${e(t("Share each media folder and question form with the service account email."))}</p></details></section>
     <div id="settings-error" class="form-error" role="alert">${e(t(sourceMessage(secretsError)))}</div><div class="settings-save"><span>${icon('lock')} ${e(t("Blank fields keep existing values."))}</span><button type="submit" class="btn primary" ${blocked()}>${icon('check')} ${e(t("Save credentials"))}</button></div></form>
@@ -562,6 +562,15 @@ function connectionTest(network) {
     return `<li class="check-${kind}" data-check="${e(c.id)}"><span class="check-mark" role="img" aria-label="${e(t(mark[1]))}">${mark[0]}</span><span><strong>${e(text)}</strong>${fix?`<small>${e(fix)}</small>`:''}</span></li>`;
   }).join('')}</ul>` : '';
   return `<div class="connection-test" data-network="${network}"><button type="button" class="btn secondary" data-action="check-connection" ${blocked()}>${icon('check')} ${e(t("Test connection"))}</button>${list}</div>`;
+}
+
+function openaiTest() {
+  const r = state.openai_test;
+  const reasons = {no_key:t("Save an API key first, then test."), bad_url:t("The API base URL is not valid. Use an https:// address (http:// only for localhost)."),
+    unauthorized:t("The server rejected the key ({status}). Check the API key."), unreachable:t("Could not reach the server. Check the API base URL."),
+    http:t("The server answered with an error ({status})."), invalid:t("The server did not return a model list. Check that the address ends where /models is served.")};
+  const text = !r ? '' : r.ok ? t('OK. {count} models available.',{count:r.models}) : (reasons[r.reason] ?? reasons.invalid).replace('{status}', r.status ?? '');
+  return `<div class="connection-test" data-network="openai"><button type="button" class="btn secondary" data-action="test-openai" ${blocked()}>${icon('check')} ${e(t("Test"))}</button>${r?`<p class="connection-check-summary ${r.ok?'pass':'fail'}" data-openai-test="${r.ok?'ok':e(r.reason)}">${e(text)} <span>${e(t('Last test: {date}',{date:formatDate(r.checked_at)}))}</span></p>`:''}<p class="field-hint">${e(t("Save the key and address first; the test uses the saved values."))}</p></div>`;
 }
 
 function connectionSettingsStatus() {
@@ -927,12 +936,16 @@ document.addEventListener('submit', async event=> {
       const values=Object.fromEntries([...data.entries()].map(([k,v])=>[k,v.trim()]).filter(([k,v])=>v&&(!form.elements[k].hasAttribute('data-setting')||v!==form.elements[k].defaultValue)));
       if(!Object.keys(values).length) throw new Error(t("Change a setting or enter a replacement credential to save."));
       if(values.GOOGLE_SERVICE_ACCOUNT_JSON) {const parsed=JSON.parse(values.GOOGLE_SERVICE_ACCOUNT_JSON);if(!parsed.private_key||!parsed.client_email||parsed.type!=='service_account')throw new Error(t("Enter a valid Google service account JSON file."));}
+      if(values.OPENAI_BASE_URL) {
+        try {const u=new URL(values.OPENAI_BASE_URL);if(!(u.protocol==='https:'||(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname)))||u.username||u.password||u.search||u.hash)throw 0;values.OPENAI_BASE_URL=`${u.protocol}//${u.host}${u.pathname.replace(/\/+$/,'')}`;}
+        catch {throw new Error(t("The API base URL is not valid. Use an https:// address (http:// only for localhost)."));}
+      }
       if(values.FB_PAGE_ID&&!/^\d+$/.test(values.FB_PAGE_ID)) throw new Error(t("The Facebook page ID should contain only numbers."));
       if(values.IG_USER_ID&&!/^\d+$/.test(values.IG_USER_ID)) throw new Error(t("The Instagram account ID should contain only numbers."));
       submit.disabled=true;submit.textContent=t("Saving securely…");document.querySelector('[data-language]').disabled=true;
       if(!demo) await github.saveSecrets(values);
       // The bot keeps its own copy of the OpenAI key (the gateway cannot read GitHub Secrets).
-      if(!demo&&!cloud()&&values.OPENAI_API_KEY) await github.saveTelegram({revision:(bot??await github.telegramStatus()).revision,OPENAI_API_KEY:values.OPENAI_API_KEY}).then(next=>{bot=next;}).catch(()=>toast(t("The OpenAI key was saved, but the Telegram bot still has the old key. Update it in Settings → Telegram bot."),true));
+      if(!demo&&!cloud()&&(values.OPENAI_API_KEY||values.OPENAI_BASE_URL)) await github.saveTelegram({revision:(bot??await github.telegramStatus()).revision,...(values.OPENAI_API_KEY?{OPENAI_API_KEY:values.OPENAI_API_KEY}:{}),...(values.OPENAI_BASE_URL?{OPENAI_BASE_URL:values.OPENAI_BASE_URL}:{})}).then(next=>{bot=next;}).catch(()=>toast(t("The OpenAI key was saved, but the Telegram bot still has the old key. Update it in Settings → Telegram bot."),true));
       Object.keys(values).forEach(k=>secretNames.add(k));secretsLoaded=true;secretsError='';form.reset();
       const changedSettings=Object.fromEntries(Object.entries(values).filter(([name])=>form.elements[name].hasAttribute('data-setting')));
       if(demo&&Object.keys(changedSettings).length) state.connection_settings={values:{...state.connection_settings?.values,...changedSettings},updated_at:new Date().toISOString()};
@@ -1045,6 +1058,7 @@ document.addEventListener('click',async event=> {
     botBusy=false;render();
   }
   if(action==='check-connection') await command({action:'check_connection'},t("Testing the Facebook and Instagram connection…"),t("Connection test finished"));
+  if(action==='test-openai') await command({action:'test_openai'},t("Testing the OpenAI server…"),t("OpenAI test finished"));
   if(action==='refresh-models') await command({action:'refresh_models'},t("Loading models from OpenAI…"),t("OpenAI model list refreshed"));
   if(action==='discard-model') {modelEdit=null;render();}
   if(action==='save-model') {

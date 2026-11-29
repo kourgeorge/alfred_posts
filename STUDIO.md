@@ -483,6 +483,42 @@ the existing per-format models remain active. Existing drafts keep their text;
 a worker that already initialized generation keeps its model. Stale concurrent
 model edits are rejected. The standalone CLI keeps its environment configuration.
 
+## Using LiteLLM
+
+Studio can talk to LiteLLM, or any other OpenAI-compatible server, instead of
+OpenAI. In **Settings → OpenAI**:
+
+1. Type the server address in **API base URL (optional)**, for example
+   `https://litellm.example.com/v1`.
+2. Paste the key for that server in **API key**. The same key field is used,
+   whichever server is set.
+3. Select **Save credentials**, then **Test**.
+
+**Test** asks the saved server for `GET {base}/models` with the saved key. It
+shows *OK* and the number of models, or says in plain words what is wrong: the
+key was rejected (401), the address could not be reached, or the server did not
+return a model list. The key is never shown. Save first; the test uses the
+saved values. The model list under **Choose the model for all posts** loads
+from the same server; another server may name models freely, so it shows every
+model that is not clearly image, audio, embedding or search.
+
+Rules for the address: it must start with `https://`; `http://` is allowed only
+for `localhost`, `127.0.0.1` and `[::1]`. A trailing `/` is removed. Empty means
+`https://api.openai.com/v1`, which is what Studio used before. Blank fields keep
+the saved value, so to go back to OpenAI enter `https://api.openai.com/v1`.
+The same address is used for captions, news ranking and the Telegram bot. The
+command-line scripts read `OPENAI_BASE_URL` from `.env` (see `.env.example`).
+
+Studio only uses the **Chat Completions** endpoint (`POST {base}/chat/completions`)
+and **Models** (`GET {base}/models`). It does not use the Responses API, so the
+server must expose these two. In LiteLLM both are available by default.
+
+On the GitHub installation the worker reads the address from its environment, so
+add this line next to `OPENAI_API_KEY` under `env:` in the studio workflow:
+`OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}`. The Cloudflare installation
+needs no change. Code: `server/openai_base.js` and `config.py` (`openai_base_url`)
+check the address the same way; both are covered by `tests/parity/cases.json`.
+
 ## Credentials
 
 Settings can replace the Facebook Page token, Page ID, Instagram account ID

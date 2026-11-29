@@ -3,11 +3,11 @@
 // with the key in the Worker secret CREDENTIALS_KEY. Values are never returned to browsers.
 import { decoder, encoder, fromBase64, isoUtc, toBase64 } from './util.js';
 
-export const SECRET_NAMES = ['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'OPENAI_API_KEY', 'TAVILY_API_KEY',
+export const SECRET_NAMES = ['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'TAVILY_API_KEY',
   'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION',
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS'];
 export const VISIBLE_SETTINGS = ['FB_PAGE_ID', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS',
-  'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION'];
+  'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION', 'OPENAI_BASE_URL'];
 // Settings that can only be set as Worker variables, like the GitHub-only secrets.
 const ENV_ONLY = ['GOOGLE_API_KEY', 'FB_GRAPH_VERSION', 'TIMEZONE', 'INITIAL_POSTED_HISTORY'];
 const FILE = 'secrets.json';
@@ -73,6 +73,7 @@ export function captureSettings(state, values, now = new Date()) {
 export function providerConfig(values) {
   return {
     openai_api_key: values.OPENAI_API_KEY ?? '',
+    openai_base_url: values.OPENAI_BASE_URL ?? '',
     openai_model_image: values.OPENAI_MODEL || 'gpt-4.1-mini',
     openai_model_video: values.OPENAI_MODEL_VIDEO || 'gpt-4.1-mini',
     openai_model_question: values.OPENAI_MODEL_QUESTION || 'gpt-4.1-mini',

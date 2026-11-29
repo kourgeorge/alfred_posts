@@ -1,13 +1,36 @@
 """Environment-driven configuration shared by every post type."""
 
 import os
+import re
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
 
 class WorkflowError(Exception):
     """Raised for expected failures (bad config, API errors) — reported cleanly, no traceback."""
+
+
+OPENAI_DEFAULT_BASE = "https://api.openai.com/v1"
+BAD_BASE_URL = "The API base URL is not valid. Use an https:// address (http:// only for localhost)."
+
+
+def openai_base_url(value) -> str:
+    """The cleaned OpenAI-compatible base URL (no trailing slash); OpenAI's when empty. Mirrors server/openai_base.js."""
+    text = str(value or "").strip()
+    if not text:
+        return OPENAI_DEFAULT_BASE
+    try:
+        url = urlsplit(text)
+        host = url.hostname
+        url.port  # Raises on an invalid port.
+    except ValueError:
+        raise WorkflowError(BAD_BASE_URL) from None
+    secure = url.scheme == "https" or (url.scheme == "http" and host in ("localhost", "127.0.0.1", "::1"))
+    if not secure or not host or url.username or url.password or url.query or url.fragment or re.search(r"\s", text):
+        raise WorkflowError(BAD_BASE_URL)
+    return f"{url.scheme}://{url.netloc}{url.path.rstrip('/')}"
 
 
 @dataclass
@@ -28,6 +51,7 @@ class Config:
     fb_graph_version: str
     timezone: str
     tavily_api_key: str | None = None
+    openai_base_url: str = ""  # Optional: LiteLLM or another OpenAI-compatible server; empty means OpenAI.
     ig_user_id: str = ""  # Optional: the linked Instagram account; empty means Facebook only.
 
     @classmethod
@@ -50,6 +74,7 @@ class Config:
 
         return cls(
             openai_api_key=require("OPENAI_API_KEY"),
+            openai_base_url=os.environ.get("OPENAI_BASE_URL", "").strip(),
             openai_model_image=os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"),
             openai_model_video=os.environ.get("OPENAI_MODEL_VIDEO", "gpt-4.1-mini"),
             openai_model_question=os.environ.get("OPENAI_MODEL_QUESTION", "gpt-4.1-mini"),
