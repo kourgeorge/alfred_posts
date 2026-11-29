@@ -723,7 +723,7 @@ export const translations = {
     "בדיוק כמו בבית",
     "اجعلها مساحتك"
   ],
-  "Made for Alfred Kor": [
+  "Made for Alfred Kour": [
     "נוצר עבור אלפרד קור",
     "صُمم لألفرد كور"
   ],
@@ -1471,7 +1471,7 @@ export const translations = {
     "ההנחיות משפיעות על ההקדמה. השאלה המקורית, כל אפשרויות התשובה וקישורי הקורס מתווספים אוטומטית.",
     "تتحكم هذه التعليمات في المقدمة. يُضاف السؤال الأصلي وكل خيارات الإجابة وروابط الدورة تلقائيًا."
   ],
-  "This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page.": [
+  "This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page.": [
     "פעולה זו מפרסמת את המדיה הנבחרת ואת הטקסט שבתצוגה המקדימה בעמוד הפייסבוק של אלפרד קור.",
     "سينشر ذلك الوسائط المختارة والنص الظاهر في المعاينة على صفحة ألفرد كور في فيسبوك."
   ],
@@ -2044,8 +2044,8 @@ export const translations = {
   "Instagram did not publish this post.": ["אינסטגרם לא פרסם את הפוסט הזה.", "لم ينشر إنستغرام هذا المنشور."],
   "Publish to Instagram": ["פרסום באינסטגרם", "النشر على إنستغرام"],
   "Publish to Facebook and Instagram": ["פרסום בפייסבוק ובאינסטגרם", "النشر على فيسبوك وإنستغرام"],
-  "This publishes the selected media and the caption shown in your preview to Alfred Kor’s Instagram account.": ["פעולה זו מפרסמת את המדיה שנבחרה ואת הטקסט שבתצוגה המקדימה בחשבון האינסטגרם של אלפרד קור.", "سيؤدي ذلك إلى نشر الوسائط المختارة والنص الظاهر في المعاينة على حساب ألفريد كور في إنستغرام."],
-  "This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page and Instagram account.": ["פעולה זו מפרסמת את המדיה שנבחרה ואת הטקסט שבתצוגה המקדימה בעמוד הפייסבוק ובחשבון האינסטגרם של אלפרד קור.", "سيؤدي ذلك إلى نشر الوسائط المختارة والنص الظاهر في المعاينة على صفحة ألفريد كور في فيسبوك وحسابه في إنستغرام."],
+  "This publishes the selected media and the caption shown in your preview to Alfred Kour’s Instagram account.": ["פעולה זו מפרסמת את המדיה שנבחרה ואת הטקסט שבתצוגה המקדימה בחשבון האינסטגרם של אלפרד קור.", "سيؤدي ذلك إلى نشر الوسائط المختارة والنص الظاهر في المعاينة على حساب ألفريد كور في إنستغرام."],
+  "This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page and Instagram account.": ["פעולה זו מפרסמת את המדיה שנבחרה ואת הטקסט שבתצוגה המקדימה בעמוד הפייסבוק ובחשבון האינסטגרם של אלפרד קור.", "سيؤدي ذلك إلى نشر الوسائط المختارة والنص الظاهر في المعاينة على صفحة ألفريد كور في فيسبوك وحسابه في إنستغرام."],
   "This is a demo. Nothing will be sent to Facebook or Instagram.": ["זוהי הדגמה. שום דבר לא יישלח לפייסבוק או לאינסטגרם.", "هذا عرض تجريبي. لن يُرسل أي شيء إلى فيسبوك أو إنستغرام."],
   "Instagram accepted your post": ["אינסטגרם קיבל את הפוסט", "قبل إنستغرام منشورك"],
   "Facebook and Instagram accepted your post": ["פייסבוק ואינסטגרם קיבלו את הפוסט", "قبل فيسبوك وإنستغرام منشورك"],
