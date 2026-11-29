@@ -42,6 +42,7 @@ const edits = new Map();
 const editRevisions = new Map();
 // Unsaved Facebook/Instagram choices per draft, like `edits` for captions.
 const targetEdits = new Map();
+const igEdits = new Map();
 let editorSnapshot = null;
 let settingsView = 'connections';
 // The post type open in Settings → AI prompts (null: the first), and for news which stage.
@@ -65,6 +66,10 @@ let mediaRequest = null;
 const route = () => ['overview','create','schedule','activity','settings'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 const currentDraft = () => state.drafts.find(d => d.id === selectedDraft);
 const draftText = draft => edits.get(draft.id) ?? draft.text;
+// A separate Instagram caption (empty means the shared caption is used) and the text Instagram gets.
+const instagramText = draft => (igEdits.has(draft.id) ? igEdits.get(draft.id) : draft.instagram_text) || null;
+const instagramFinalText = draft => instagramText(draft) ?? draftText(draft);
+const separateCaptionOn = draft => instagramReady() && draft.type!=='news' && draftTargets(draft).length===2 && instagramText(draft)!==null;
 const blocked = () => pending || uploading ? 'disabled' : '';
 // Instagram publishing exists only in the GitHub (Python) install so far.
 const instagramReady = () => !cloud();
@@ -108,7 +113,7 @@ function networkChoices({targets, name, idPrefix, disabled = false, news = false
 }
 
 function captionCount(draft, text) {
-  const instagram = draftTargets(draft).includes('instagram');
+  const instagram = draftTargets(draft).includes('instagram') && !separateCaptionOn(draft);
   const over = instagram && text.length > INSTAGRAM_CAPTION_LIMIT;
   return {over, text: instagram ? t('{count} / {limit} characters',{count:number(text.length),limit:number(INSTAGRAM_CAPTION_LIMIT)}) : t('{count} characters',{count:number(text.length)})};
 }
@@ -310,8 +315,9 @@ function composer() {
   return `${heading(t("CREATE & PREVIEW"),t("Good ideas, ready to share."),t("Pick a format, make it yours, and see exactly what goes out."))}
     <div class="composer-layout"><section class="composer-controls">${sourcePanel()}
     <div class="panel caption-panel"><div class="step-title"><span>02</span><h2>${e(t("Make it yours"))}</h2>${draft?badge(draft.status,draft):''}</div>
-    ${draft?`<div class="source-label">${icon(draft.type)}<span>${e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer" aria-label="${e(t("Open original media"))}">${icon('external')}</a>`:''}</div>${canEdit&&draft.type!=='news'?replaceMediaControl():''}<label for="caption">${e(t("Post caption"))} <span>${e(t("Hebrew supported"))}</span></label><textarea id="caption" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(draftText(draft))}</textarea><div class="caption-meta"><span id="caption-count" class="${captionCount(draft,draftText(draft)).over?'over':''}">${e(captionCount(draft,draftText(draft)).text)}</span><span id="edit-state">${edits.has(draft.id)||targetEdits.has(draft.id)?t("Unsaved changes"):t("Saved draft")}</span></div>
+    ${draft?`<div class="source-label">${icon(draft.type)}<span>${e(draft.source.name)}</span>${sourceUrl(draft.source.url)?`<a href="${e(sourceUrl(draft.source.url))}" target="_blank" rel="noopener noreferrer" aria-label="${e(t("Open original media"))}">${icon('external')}</a>`:''}</div>${canEdit&&draft.type!=='news'?replaceMediaControl():''}<label for="caption">${e(t("Post caption"))} <span>${e(t("Hebrew supported"))}</span></label><textarea id="caption" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(draftText(draft))}</textarea><div class="caption-meta"><span id="caption-count" class="${captionCount(draft,draftText(draft)).over?'over':''}">${e(captionCount(draft,draftText(draft)).text)}</span><span id="edit-state">${edits.has(draft.id)||targetEdits.has(draft.id)||igEdits.has(draft.id)?t("Unsaved changes"):t("Saved draft")}</span></div>
     ${canEdit?`<p id="instagram-limit" class="form-error" role="status">${captionCount(draft,draftText(draft)).over?e(t(tooLongForInstagram)):''}</p>`:''}
+    ${instagramCaptionEditor(draft,canEdit)}
     ${canEdit&&instagramReady()?networkChoices({targets:draftTargets(draft),name:'draft-targets',idPrefix:'target',disabled:Boolean(pending||uploading),news:draft.type==='news'}):''}
     ${networkBadges(draft)}${instagramResult(draft)}
     ${draft.caption_style&&draft.caption_style!=='default'&&Object.hasOwn(captionStyles,draft.caption_style)?`<p class="field-hint draft-style">${e(t('Generated style: {style}',{style:t(captionStyles[draft.caption_style].label)}))}</p>`:''}
@@ -320,6 +326,14 @@ function composer() {
     ${canEdit?`<div class="editor-actions"><button class="text-link" data-action="revert-edits" ${blocked()}>${e(t("Revert edits"))}</button><button class="btn secondary" data-action="save-draft" ${blocked()}>${icon('check')} ${e(t("Save draft"))}</button><button class="icon-btn danger" data-action="delete-draft" aria-label="${e(t("Delete draft"))}" ${blocked()}>${icon('trash')}</button></div>`:''}`:empty('edit',t("A fresh draft starts here"),t("Generate a post or open a saved draft to edit the caption."))}</div>
     ${draft&&canEdit?`<div class="publish-actions"><button class="btn secondary" data-action="schedule-draft" ${blocked()}>${icon('calendar')} ${draft.status==='scheduled'?t("Change time"):t("Schedule post")}</button><button class="btn primary" data-action="publish" ${blocked()}>${icon('send')} ${e(t("Publish now"))}</button></div>${draft.status==='scheduled'?`<button class="text-link cancel-schedule" data-action="cancel-draft" ${blocked()}>${e(t("Move back to drafts"))}</button>`:''}`:''}</section>
     <section class="preview-column"><div class="preview-heading"><span class="eyebrow">${e(t("LIVE PREVIEW"))}</span><span>${(draft?draftTargets(draft):['facebook']).map(network=>`${networkIcon(network)} ${networkNames[network]}`).join(' ')}</span></div>${(draft?draftTargets(draft):['facebook']).includes('facebook')?`<article class="facebook-card"><div class="facebook-header"><div class="avatar">AK</div><div><strong>מורה נהיגה - אלפרד קור</strong><span>${demo?t("Demo preview"):t("Post preview")} · ${icon('globe')}</span></div><span class="facebook-more">···</span></div><div id="preview-caption" class="preview-caption" dir="auto">${draft?e(draftText(draft)):t("Your next post starts with an idea.\nGenerate a draft to see it here.")}</div>${mediaPreview(draft)}<div class="facebook-reactions"><span>♡</span><span>${e(t("Like"))}</span><span>${e(t("Comment"))}</span><span>${e(t("Share"))}</span></div></article>`:''}${draft&&draftTargets(draft).includes('instagram')?instagramCard(draft):''}<p class="preview-note">${icon('info')} ${e(t("A close preview of your post. Facebook may display media and line breaks differently."))}</p><div class="result-links">${draft?.facebook_url?`<a class="btn secondary" href="${e(sourceUrl(draft.facebook_url))}" target="_blank" rel="noopener noreferrer">${e(t("View on Facebook"))} ${icon('external')}</a>`:''}${draft?instagramLink(draft,'btn secondary'):''}</div></section></div>`;
+}
+
+function instagramCaptionEditor(draft, canEdit) {
+  if(!instagramReady()||draft.type==='news'||draftTargets(draft).length!==2) return '';
+  const text=instagramText(draft);
+  if(text===null) return canEdit?`<button type="button" class="text-link" data-action="ig-separate" ${blocked()}>${networkIcon('instagram')} ${e(t("Write a separate Instagram caption"))}</button>`:'';
+  const over=text.length>INSTAGRAM_CAPTION_LIMIT;
+  return `<label for="instagram-text">${e(t("Instagram caption"))}</label><textarea id="instagram-text" dir="auto" maxlength="12000" ${canEdit&&!pending&&!uploading?'':'readonly'}>${e(text)}</textarea><div class="caption-meta"><span id="instagram-text-count" class="${over?'over':''}">${e(t('{count} / {limit} characters',{count:number(text.length),limit:number(INSTAGRAM_CAPTION_LIMIT)}))}</span>${canEdit?`<button type="button" class="text-link" data-action="ig-shared" ${blocked()}>${e(t("Use the shared caption"))}</button>`:''}</div><p id="instagram-limit-separate" class="form-error" role="status">${over?e(t(tooLongForInstagram)):''}</p>`;
 }
 
 function replaceMediaControl() {
@@ -342,7 +356,7 @@ function instagramCaption(text) {
 }
 function instagramCard(draft) {
   const reel = draft.type === 'video';
-  return `<article class="instagram-card" aria-label="Instagram"><div class="instagram-header"><div class="avatar">AK</div><strong dir="auto">${e(instagramName)}</strong><span class="facebook-more">···</span></div><div class="instagram-media${reel ? ' reel' : ''}">${mediaPreview(draft)}</div><div class="instagram-actions"><span>♡</span><span>${icon('message')}</span><span>${icon('send')}</span></div><div id="instagram-caption" class="instagram-caption" dir="auto">${instagramCaption(draftText(draft))}</div><p class="instagram-limit-hint">${e(t("Instagram captions can have up to 2,200 characters."))}</p></article>`;
+  return `<article class="instagram-card" aria-label="Instagram"><div class="instagram-header"><div class="avatar">AK</div><strong dir="auto">${e(instagramName)}</strong><span class="facebook-more">···</span></div><div class="instagram-media${reel ? ' reel' : ''}">${mediaPreview(draft)}</div><div class="instagram-actions"><span>♡</span><span>${icon('message')}</span><span>${icon('send')}</span></div><div id="instagram-caption" class="instagram-caption" dir="auto">${instagramCaption(instagramFinalText(draft))}</div><p class="instagram-limit-hint">${e(t("Instagram captions can have up to 2,200 characters."))}</p></article>`;
 }
 
 function mediaPreview(draft) {
@@ -443,7 +457,9 @@ function promptsPage() {
   const fallback=selection?defaultPrompts.news_selection:defaultPrompts[format];
   const text=!type?'':edit?.text??(selection?state.prompts?.news_selection??fallback:type.prompt||fallback);
   const sourceId=edit?.source_id??resolveSource(sourceList(state).filter(s=>s.kind===format),format,type?.source_id??null)?.id??null;
+  const igCaption=edit?.instagram_caption??type?.instagram_caption??null;
   promptSnapshot=type?{key,postType:type,text,name:edit?.name??type.name,source_id:sourceId,
+    targets:edit?.targets??type.targets??null,instagram_caption:igCaption,
     revision:edit?.revision??(selection?state.prompt_revisions?.news_selection??0:type.revision??0)}:null;
   const edited=item=>promptEdits.has(item.id)||(item.format==='news'&&promptEdits.has('news_selection'));
   const picker=`<div class="post-types-head"><h3>${e(t("Post types"))}</h3><button type="button" class="btn secondary" data-action="new-post-type" ${blocked()}>${icon('plus')} ${e(t("Add a post type"))}</button></div>
@@ -451,6 +467,7 @@ function promptsPage() {
   if(!type) return `<div class="settings-layout"><section class="panel prompt-panel"><div class="section-title"><div><h2>${e(t("Caption instructions"))}</h2><p>${e(t("Each post type has its own prompt and source."))}</p></div>${icon('spark')}</div>${picker}<p class="field-hint">${e(t("No post types yet. Add one to write its caption instructions."))}</p></section></div>`;
   const label=selection?t('News selection prompt'):builtIn({...type,name:promptSnapshot.name})?t(formatPromptLabels[format]):t('Prompt for {name}',{name:promptSnapshot.name});
   const fields=selection?'':`<div class="form-grid post-type-fields"><div><label for="post-type-name">${e(t("Post type name"))}</label><input id="post-type-name" name="post_type_name" dir="auto" maxlength="100" required value="${e(promptSnapshot.name)}" ${pending?'readonly':''} /></div>${format==='news'?'':`<div><label for="post-type-source">${e(t("Source"))}</label><select id="post-type-source" name="post_type_source" ${blocked()}>${sourceOptions(format,sourceId)}</select></div>`}</div>
+    ${instagramReady()?instagramTypeFields(promptSnapshot,format):''}
     <p class="field-hint">${e(t('Format: {format}.',{format:typeNames[format]}))} ${format==='news'?e(t("News posts search the web, so they have no Drive source.")):e(t("New posts of this type are picked from this Google Drive folder. Add folders in Settings → Connections."))}</p>`;
   return `<div class="settings-layout"><form id="prompt-form" class="panel prompt-panel">
     <div class="section-title"><div><h2>${e(t("Caption instructions"))}</h2><p>${e(t("Each post type has its own prompt and source."))}</p></div>${icon('spark')}</div>
@@ -464,6 +481,22 @@ function promptsPage() {
     <div class="settings-save prompt-save"><span>${icon('lock')} ${e(t("Saved privately for future posts."))}</span><button type="submit" class="btn primary" ${pending||!edit||!text.trim()||!promptSnapshot.name.trim()?'disabled':''}>${icon('check')} ${e(t("Save prompt"))}</button></div>
   </form><aside class="settings-aside"><div class="panel security-note"><span class="lock-tile">${icon('spark')}</span><h3>${e(t("Make it sound like you."))}</h3><p>${e(t("Describe your preferred language, tone, caption length, contact details, and call to action."))}</p><p>${e(t("Save each post type separately. Restoring a default takes effect after you save it."))}</p></div><div class="panel security-note"><h3>${e(t("Save. Generate. Preview."))}</h3><p>${e(t("New drafts and recurring posts use the latest saved prompt. Existing drafts keep the captions you already reviewed."))}</p><button id="prompt-preview" type="button" class="btn secondary" data-action="new" data-type="${format}" ${pending||edit||(format==='news'&&(promptEdits.has(type.id)||promptEdits.has('news_selection')))?'disabled':''}>${icon('edit')} ${e(t("Preview a new post"))}</button><p>${demo?t("Demo saves are temporary. Generated demo captions remain sample text."):t("A generation already in progress keeps the prompt it started with.")}</p></div></aside></div>`;
 }
+function rememberPromptEdit() {
+  const {key,text,name,source_id,revision,targets,instagram_caption}=promptSnapshot;
+  promptEdits.set(key,key==='news_selection'?{text,revision}:{text,name,source_id,revision,targets,instagram_caption});
+  document.querySelector('#prompt-state').textContent=t("Unsaved changes");
+  document.querySelector('#prompt-form [type=submit]').disabled=!text.trim()||!name.trim();
+  document.querySelector('[data-action="discard-prompt"]').disabled=false;
+  document.querySelector('#prompt-preview').disabled=true;
+}
+
+function instagramTypeFields(snapshot, format) {
+  const caption=snapshot.instagram_caption??{separate:false,lines:''};
+  const networks=networkChoices({targets:snapshot.targets??['facebook'],name:'post-type-targets',idPrefix:'post-type-target',disabled:pending,news:format==='news'});
+  if(format==='news') return networks;
+  return `${networks}<label for="post-type-ig-lines">${e(t("Instagram caption lines (optional)"))}</label><textarea id="post-type-ig-lines" dir="auto" rows="3" maxlength="2000" ${pending?'readonly':''} aria-describedby="post-type-ig-hint">${e(caption.lines)}</textarea><p class="field-hint" id="post-type-ig-hint">${e(t("Extra instructions for the Instagram caption, for example hashtags. Instagram captions can have up to 2,200 characters."))}</p><label class="target-option" for="post-type-ig-separate"><input id="post-type-ig-separate" type="checkbox" ${caption.separate?'checked':''} ${pending?'disabled':''} /><span>${e(t("Write a separate Instagram caption when posting to both"))}</span></label>`;
+}
+
 function postTypeModal() {
   modal(e(t("Add a post type")),e(t("A kind of post with its own prompt and source, for example Arabic videos or Simulator posts.")),`<form id="post-type-form"><label for="new-post-type-name">${e(t("Post type name"))}</label><input id="new-post-type-name" name="name" dir="auto" maxlength="100" required placeholder="${e(t("e.g. Simulator posts"))}" />
     <label for="new-post-type-format">${e(t("Format"))}</label><select id="new-post-type-format" name="format">${FORMATS.map(format=>`<option value="${format}">${e(typeNames[format])}</option>`).join('')}</select>
@@ -665,7 +698,7 @@ function lockStudio() {
   for(const url of uploadedMedia.values()) URL.revokeObjectURL(url);
   uploadedMedia.clear();clearUpload();uploadDescription='';uploadError='';sourceMode='library';
   closeModal();github.disconnect();demo=false;signedIn=false;pending=null;
-  state={drafts:[],schedules:[],operations:[]};edits.clear();targetEdits.clear();editRevisions.clear();
+  state={drafts:[],schedules:[],operations:[]};edits.clear();targetEdits.clear();igEdits.clear();editRevisions.clear();
   editorSnapshot=null;secretNames.clear();secretsLoaded=false;secretsError='';selectedDraft=null;bot=null;botError='';botBusy=false;
   selectedCaptionStyle='default';
   modelEdit=null;promptEdits.clear();promptSnapshot=null;promptType=null;newsStage='caption';settingsView='connections';render();window.scrollTo(0,0);
@@ -717,7 +750,7 @@ async function sync() {
           if(old.action==='save_post_type'&&!old.promptKey&&op.result){promptType=op.result;newsStage='caption';}
           if(old.action==='save_model')modelEdit=null;
           if(op.result && state.drafts.some(d=>d.id===op.result)) {
-            selectedDraft=op.result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(op.result);targetEdits.delete(op.result);editRevisions.delete(op.result);
+            selectedDraft=op.result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(op.result);targetEdits.delete(op.result);igEdits.delete(op.result);editRevisions.delete(op.result);
             if(old.openResult) location.hash='create';
           }
           const outcome=old.action==='publish'?publishOutcome(state.drafts.find(d=>d.id===(op.result||old.draftId))):null;
@@ -743,7 +776,7 @@ async function command(payload,label,success) {
       await new Promise(resolve=>setTimeout(resolve,450));
       if(!signedIn||!demo||pending?.id!==id)return;
       const result=demoCommand(state,{...payload,id});
-      if(result && state.drafts.some(d=>d.id===result)) {selectedDraft=result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(result);targetEdits.delete(result);editRevisions.delete(result);}
+      if(result && state.drafts.some(d=>d.id===result)) {selectedDraft=result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(result);targetEdits.delete(result);igEdits.delete(result);editRevisions.delete(result);}
       if(payload.action==='recover_missed' && result) location.hash='create';
       if(payload.action==='save_prompt')promptEdits.delete(payload.type);
       if(payload.action==='save_post_type') {if(payload.post_type_id)promptEdits.delete(payload.post_type_id);else if(result){promptType=result;newsStage='caption';}}
@@ -846,8 +879,10 @@ async function watchUpload(draft) {
 function draftCommand(action,extra={}) {
   const d=currentDraft();
   const snapshot=editorSnapshot?.id===d.id?editorSnapshot:{revision:d.revision,text:draftText(d)};
-  const targets=instagramReady()&&['save_draft','schedule_draft','publish'].includes(action)?{targets:draftTargets(d)}:{};
-  return {action,draft_id:d.id,revision:snapshot.revision,text:snapshot.text,...targets,...extra};
+  const send=instagramReady()&&['save_draft','schedule_draft','publish'].includes(action);
+  const targets=send?{targets:draftTargets(d)}:{};
+  const separate=send&&(d.instagram_text||igEdits.has(d.id))?{instagram_text:separateCaptionOn(d)?instagramText(d):''}:{};
+  return {action,draft_id:d.id,revision:snapshot.revision,text:snapshot.text,...targets,...separate,...extra};
 }
 
 function modal(title,description,body) {
@@ -906,7 +941,8 @@ document.addEventListener('submit', async event=> {
     if(!name||name.length>100)return toast(t(POST_TYPE_NAME_ERROR),true);
     if(nameTaken(name,type.id))return toast(t(DUPLICATE_ERROR),true);
     await command({action:'save_post_type',post_type_id:type.id,revision:promptSnapshot.revision,
-      post_type:{name,format:type.format,prompt:value,source_id:type.format==='news'?null:promptSnapshot.source_id||null}},
+      post_type:{name,format:type.format,prompt:value,source_id:type.format==='news'?null:promptSnapshot.source_id||null,
+        ...(instagramReady()?{...(promptSnapshot.targets?{targets:promptSnapshot.targets}:{}),instagram_caption:type.format==='news'?null:promptSnapshot.instagram_caption}:{})}},
       t("Saving your prompt…"),t("Prompt saved. New posts will use these instructions."));
   }
   if(form.id==='post-type-form') {
@@ -989,18 +1025,28 @@ document.addEventListener('input',event=> {
   if(['prompt-text','post-type-name','post-type-source'].includes(event.target.id)&&promptSnapshot&&!pending) {
     const field={'prompt-text':'text','post-type-name':'name','post-type-source':'source_id'}[event.target.id];
     promptSnapshot[field]=event.target.value;
-    const {key,text,name,source_id,revision}=promptSnapshot;
-    promptEdits.set(key,key==='news_selection'?{text,revision}:{text,name,source_id,revision});
+    rememberPromptEdit();
+    const {text,name}=promptSnapshot;
     document.querySelector('#prompt-count').textContent=t('{count} / {limit} characters',{count:number(promptSnapshot.text.length),limit:number(8000)});
     document.querySelector('#prompt-state').textContent=t("Unsaved changes");
     document.querySelector('#prompt-form [type=submit]').disabled=!text.trim()||!name.trim();
     document.querySelector('[data-action="discard-prompt"]').disabled=false;
     document.querySelector('#prompt-preview').disabled=true;
   }
+  if(event.target.id==='instagram-text'&&currentDraft()) {
+    if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
+    igEdits.set(selectedDraft,event.target.value);
+    const igCaption=document.querySelector('#instagram-caption');if(igCaption)igCaption.innerHTML=instagramCaption(instagramFinalText(currentDraft()));
+    const over=event.target.value.length>INSTAGRAM_CAPTION_LIMIT;
+    document.querySelector('#instagram-text-count').textContent=t('{count} / {limit} characters',{count:number(event.target.value.length),limit:number(INSTAGRAM_CAPTION_LIMIT)});
+    document.querySelector('#instagram-text-count').classList.toggle('over',over);
+    document.querySelector('#instagram-limit-separate').textContent=over?t(tooLongForInstagram):'';
+    document.querySelector('#edit-state').textContent=t("Unsaved changes");
+  }
   if(event.target.id==='caption'&&currentDraft()) {
     if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
     edits.set(selectedDraft,event.target.value);editorSnapshot.text=event.target.value;
-    const previewCaption=document.querySelector('#preview-caption');if(previewCaption)previewCaption.textContent=event.target.value;const igCaption=document.querySelector('#instagram-caption');if(igCaption)igCaption.innerHTML=instagramCaption(event.target.value);
+    const previewCaption=document.querySelector('#preview-caption');if(previewCaption)previewCaption.textContent=event.target.value;const igCaption=document.querySelector('#instagram-caption');if(igCaption)igCaption.innerHTML=instagramCaption(instagramFinalText(currentDraft()));
     const count=captionCount(currentDraft(),event.target.value);
     document.querySelector('#caption-count').textContent=count.text;
     document.querySelector('#caption-count').classList.toggle('over',count.over);
@@ -1010,6 +1056,15 @@ document.addEventListener('input',event=> {
 });
 document.addEventListener('change',event=> {
   if(event.target.id==='ai-model'&&!pending) {modelEdit={model:event.target.value,revision:modelSnapshotRevision};render();document.querySelector('#ai-model')?.focus();}
+  if(['post-type-ig-lines','post-type-ig-separate'].includes(event.target.id)&&promptSnapshot&&!pending) {
+    promptSnapshot.instagram_caption={separate:document.querySelector('#post-type-ig-separate').checked,lines:document.querySelector('#post-type-ig-lines').value};
+    rememberPromptEdit();
+  }
+  if(event.target.name==='post-type-targets'&&promptSnapshot&&!pending) {
+    const chosen=[...document.querySelectorAll('input[name="post-type-targets"]:checked')].map(input=>input.value);
+    if(!chosen.length) {event.target.checked=true;document.querySelector('#post-type-target-error').textContent=t("Choose Facebook, Instagram, or both.");return;}
+    promptSnapshot.targets=chosen;rememberPromptEdit();
+  }
   if(event.target.id==='caption-style'&&!pending&&!uploading&&Object.hasOwn(captionStyles,event.target.value)) {
     selectedCaptionStyle=event.target.value;
     document.querySelector('#caption-style-hint').textContent=t(captionStyles[selectedCaptionStyle].description);
@@ -1122,11 +1177,16 @@ document.addEventListener('click',async event=> {
     await command({action:'generate',type:sourceMode==='news'?'news':selectedType,caption_style:selectedCaptionStyle,...(type?{post_type_id:type.id}:{}),
     ...(sourceMode==='library'?{source_id:resolveSource(sourceList(state),selectedType,composerSource(type))?.id}:{})},t(sourceMode==='news'?"Searching news and preparing your post…":"Creating your draft…"),t("Your draft is ready to review"));
   }
-  if(action==='revert-edits') {edits.delete(selectedDraft);targetEdits.delete(selectedDraft);editRevisions.delete(selectedDraft);render();}
+  if(action==='ig-separate'||action==='ig-shared') {
+    const draft=currentDraft();
+    if(!editRevisions.has(selectedDraft))editRevisions.set(selectedDraft,editorSnapshot.revision);
+    igEdits.set(selectedDraft,action==='ig-separate'?draftText(draft):'');render();
+  }
+  if(action==='revert-edits') {igEdits.delete(selectedDraft);edits.delete(selectedDraft);targetEdits.delete(selectedDraft);editRevisions.delete(selectedDraft);render();}
   if(action==='save-draft') await command(draftCommand('save_draft'),t("Saving your draft…"),t("Draft saved"));
   if(action==='publish') {
     const draft=currentDraft(),targets=draftTargets(draft),both=targets.length===2,ig=targets.includes('instagram');
-    const tooLong=ig&&draftText(draft).length>INSTAGRAM_CAPTION_LIMIT;
+    const tooLong=ig&&instagramFinalText(draft).length>INSTAGRAM_CAPTION_LIMIT;
     const description=demo?(ig?t("This is a demo. Nothing will be sent to Facebook or Instagram."):t("This is a demo. No post will be sent to Facebook."))
       :both?t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Facebook page and Instagram account.")
       :ig?t("This publishes the selected media and the caption shown in your preview to Alfred Kor’s Instagram account.")

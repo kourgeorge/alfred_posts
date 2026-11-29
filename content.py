@@ -106,3 +106,32 @@ def generate_question_post_text(config: Config, question: dict, *, system_prompt
         "📚 לומדים לתיאוריה בקצב שלכם: https://test4u.teachable.com/\n"
         "🌐 www.test4u.co.il"
     )
+
+
+INSTAGRAM_CAPTION_LIMIT = 2200
+
+
+def instagram_lines_prompt(prompt: str | None, post_type: str, lines: str | None) -> str | None:
+    """Add the post type's Instagram caption lines to a prompt (Instagram-only posts)."""
+    extra = lines.strip() if isinstance(lines, str) else ""
+    if not extra:
+        return prompt
+    return (prompt or DEFAULT_PROMPTS[post_type]) + (
+        f"\n\nThis post goes to Instagram. Instagram caption instructions:\n{extra}\n"
+        f"Keep the whole caption under {INSTAGRAM_CAPTION_LIMIT} characters.")
+
+
+def generate_instagram_caption(config: Config, post_type: str, text: str, lines: str | None) -> str:
+    """Rewrite a finished Facebook caption as an Instagram caption, following the
+    post type's Instagram lines. Facts, links and quiz details are kept as they are."""
+    model = config.openai_model_video if post_type == "video" else config.openai_model_image
+    system = (
+        "You adapt a finished social media caption for Instagram. Keep the same language, facts, "
+        "names, quiz questions and answer options. Never reveal or hint at a quiz answer. Do not invent "
+        "facts. Return only the caption text, under "
+        f"{INSTAGRAM_CAPTION_LIMIT} characters."
+    )
+    extra = lines.strip() if isinstance(lines, str) else ""
+    if extra:
+        system += f"\n\nInstagram caption instructions:\n{extra}"
+    return _complete(config, model, system, f"Facebook caption:\n{text}")[:INSTAGRAM_CAPTION_LIMIT]

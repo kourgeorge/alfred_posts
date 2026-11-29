@@ -29,9 +29,13 @@ const rejects = (promise, pattern) => assert.rejects(promise, error => error ins
 
 test('post types are validated: name, format, prompt, source and targets', () => {
   assert.deepEqual(validatePostType({ name: '  Arabic video ', format: 'video', prompt: '  اكتب بالعربية  ' }),
-    { name: 'Arabic video', format: 'video', prompt: 'اكتب بالعربية', source_id: null, targets: null });
+    { name: 'Arabic video', format: 'video', prompt: 'اكتب بالعربية', source_id: null, targets: null, instagram_caption: null });
   assert.deepEqual(validatePostType({ name: 'News', format: 'news', source_id: 'drive-image', targets: ['instagram', 'facebook'] }),
-    { name: 'News', format: 'news', prompt: null, source_id: null, targets: ['facebook', 'instagram'] });
+    { name: 'News', format: 'news', prompt: null, source_id: null, targets: ['facebook', 'instagram'], instagram_caption: null });
+  assert.deepEqual(validatePostType({ name: 'IG', format: 'image', targets: ['instagram'], instagram_caption: { separate: true, lines: '  Add 5 hashtags ' } }).instagram_caption,
+    { separate: true, lines: 'Add 5 hashtags' });
+  assert.throws(() => validatePostType({ name: 'N', format: 'news', targets: ['instagram'] }), /cannot post/);
+  assert.throws(() => validatePostType({ name: 'X', format: 'image', instagram_caption: { separate: 'yes' } }), /Instagram caption lines/);
   for (const [value, pattern] of [
     [{ name: '', format: 'image' }, /name of 1–100/], [{ name: 'x'.repeat(101), format: 'image' }, /name of 1–100/],
     [{ name: 'X', format: 'story' }, /Choose a format/], [{ name: 'X' }, /Choose a format/],
@@ -68,7 +72,7 @@ test('a new post type starts with a copy of its format prompt and the first sour
     ['type-news', 'News', 'news'], ['pt-add-1', 'Simulator posts', 'image']]);
   assert.equal(store.state.post_types[0].prompt, 'My photo voice');
   assert.deepEqual(store.state.post_types[4], { id: 'pt-add-1', name: 'Simulator posts', format: 'image',
-    prompt: DEFAULT_PROMPTS.image, source_id: 'drive-image', targets: null, revision: 0 });
+    prompt: DEFAULT_PROMPTS.image, source_id: 'drive-image', targets: null, instagram_caption: null, revision: 0 });
   // Unique names, matching source kinds, a fixed format and fresh revisions.
   await rejects(app.command({ id: 'pt-dup-1', action: 'save_post_type', post_type: { name: ' simulator POSTS ', format: 'video' } }), /already has this name/);
   await rejects(app.command({ id: 'pt-src-1', action: 'save_post_type', post_type: { name: 'X', format: 'video', source_id: 'drive-image' } }), /same format/);
@@ -79,7 +83,7 @@ test('a new post type starts with a copy of its format prompt and the first sour
   await rejects(app.command({ id: 'pt-edit-2', action: 'save_post_type', post_type_id: 'pt-add-1', revision: 0,
     post_type: { name: 'Stale', format: 'image', prompt: 'Stale' } }), /another session/);
   assert.deepEqual(store.state.post_types[4], { id: 'pt-add-1', name: 'Simulator', format: 'image',
-    prompt: 'Simulator voice', source_id: 'drive-image', targets: null, revision: 1 });
+    prompt: 'Simulator voice', source_id: 'drive-image', targets: null, instagram_caption: null, revision: 1 });
 });
 
 test('caption prompts come from the post type, with the automatic rules still added', async () => {

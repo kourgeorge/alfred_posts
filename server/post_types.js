@@ -20,6 +20,9 @@ export const FORMAT_ERROR = 'Choose a format: photo, video, question or news.';
 export const PROMPT_ERROR = 'The prompt must contain 1–8,000 characters.';
 export const SOURCE_ERROR = 'Choose a source of the same format as this post type.';
 export const TARGETS_ERROR = 'Choose Facebook, Instagram, or both.';
+export const NEWS_INSTAGRAM_ERROR = 'News posts share a link, which Instagram cannot post. Add Facebook to publish this post.';
+export const INSTAGRAM_CAPTION_ERROR = 'The Instagram caption lines must be text of up to 2,000 characters.';
+export const INSTAGRAM_LINES_LIMIT = 2000;
 export const LIMIT_ERROR = 'A maximum of 30 post types is supported.';
 export const MISSING_ERROR = 'This post type no longer exists.';
 export const FORMAT_CHANGE_ERROR = 'A post type keeps its format. Add a new post type for another format.';
@@ -48,8 +51,24 @@ export function validatePostType(value) {
     if (!Array.isArray(targets) || !targets.length || !targets.every(t => TARGETS.includes(t))
       || new Set(targets).size !== targets.length) throw new UserError(TARGETS_ERROR);
     targets = TARGETS.filter(t => targets.includes(t));
+    if (format === 'news' && targets.includes('instagram') && !targets.includes('facebook'))
+      throw new UserError(NEWS_INSTAGRAM_ERROR);
   } else targets = null;
-  return { name, format, prompt, source_id: sourceId, targets };
+  return { name, format, prompt, source_id: sourceId, targets,
+    instagram_caption: validateInstagramCaption(get(value, 'instagram_caption', null)) };
+}
+
+/** null (not given or off), or {separate, lines}: extra prompt lines for the Instagram caption. */
+export function validateInstagramCaption(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'object' || Array.isArray(value)) throw new UserError(INSTAGRAM_CAPTION_ERROR);
+  const rawLines = get(value, 'lines', '');
+  if (typeof rawLines !== 'string' || pyLen(pyStrip(rawLines)) > INSTAGRAM_LINES_LIMIT)
+    throw new UserError(INSTAGRAM_CAPTION_ERROR);
+  const separate = get(value, 'separate', false);
+  if (typeof separate !== 'boolean') throw new UserError(INSTAGRAM_CAPTION_ERROR);
+  const lines = pyStrip(rawLines);
+  return separate || lines ? { separate, lines } : null;
 }
 
 /** The id of the first Drive source holding this format, or null (news has none). */
@@ -125,12 +144,14 @@ export function savePostType(state, command) {
     Object.assign(existing, { name: value.name, prompt: value.prompt ?? existing.prompt, source_id: sourceId,
       revision: (existing.revision ?? 0) + 1 });
     if (Object.hasOwn(given, 'targets')) existing.targets = value.targets;
+    if (Object.hasOwn(given, 'instagram_caption')) existing.instagram_caption = value.instagram_caption;
   } else {
     if (command.post_type_id) throw new UserError(MISSING_ERROR);
     if (types.length >= POST_TYPE_LIMIT) throw new UserError(LIMIT_ERROR);
     // A new post type starts with a copy of its format's built-in prompt, so it is never empty.
     types.push({ id: postTypeId, name: value.name, format: value.format,
-      prompt: value.prompt ?? DEFAULT_PROMPTS[value.format], source_id: sourceId, targets: value.targets, revision: 0 });
+      prompt: value.prompt ?? DEFAULT_PROMPTS[value.format], source_id: sourceId, targets: value.targets,
+      instagram_caption: value.instagram_caption, revision: 0 });
   }
   return postTypeId;
 }

@@ -2091,4 +2091,12 @@ export const translations = {
   "The Instagram account {id} is linked to the page.": ["חשבון האינסטגרם {id} מקושר לדף.", "حساب إنستغرام {id} مرتبط بالصفحة."],
   "Instagram is not supported in this installation.": ["אינסטגרם לא נתמך בהתקנה הזאת.", "إنستغرام غير مدعوم في هذا التثبيت."],
   "Save the Facebook page access token, the Facebook page ID and the OpenAI API key, then test the connection again.": ["שמרו את אסימון הגישה לדף הפייסבוק, את מזהה הדף ואת מפתח ה־API של OpenAI, ואז בדקו שוב את החיבור.", "احفظ رمز وصول صفحة فيسبوك ومعرّف الصفحة ومفتاح OpenAI API، ثم اختبر الاتصال مرة أخرى."],
+  "Write a separate Instagram caption": ["כתבו כיתוב נפרד לאינסטגרם", "اكتب وصفاً منفصلاً لإنستغرام"],
+  "Instagram caption": ["כיתוב לאינסטגרם", "وصف إنستغرام"],
+  "Use the shared caption": ["השתמשו בכיתוב המשותף", "استخدم الوصف المشترك"],
+  "Instagram caption lines (optional)": ["שורות לכיתוב באינסטגרם (אופציונלי)", "أسطر وصف إنستغرام (اختياري)"],
+  "Extra instructions for the Instagram caption, for example hashtags. Instagram captions can have up to 2,200 characters.": ["הוראות נוספות לכיתוב באינסטגרם, למשל האשטגים. כיתוב באינסטגרם יכול להכיל עד 2,200 תווים.", "تعليمات إضافية لوصف إنستغرام، مثل الوسوم. يمكن أن يصل طول وصف إنستغرام إلى 2,200 حرف."],
+  "Write a separate Instagram caption when posting to both": ["כתבו כיתוב נפרד לאינסטגרם כשמפרסמים בשתי הרשתות", "اكتب وصفاً منفصلاً لإنستغرام عند النشر على الشبكتين"],
+  "The Instagram caption lines must be text of up to 2,000 characters.": ["שורות הכיתוב לאינסטגרם חייבות להיות טקסט של עד 2,000 תווים.", "يجب أن تكون أسطر وصف إنستغرام نصاً من 2,000 حرف كحد أقصى."],
+  "The Instagram caption must contain at most 12,000 characters.": ["כיתוב האינסטגרם יכול להכיל עד 12,000 תווים.", "يمكن أن يحتوي وصف إنستغرام على 12,000 حرف كحد أقصى."],
 };

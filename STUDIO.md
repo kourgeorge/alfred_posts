@@ -294,6 +294,13 @@ Each post can go to Facebook, Instagram, or both. This works in the GitHub
 installation only. The Cloudflare installation does not support Instagram yet, and
 its website does not show the Instagram choices.
 
+A post type can set default networks (Facebook, Instagram or both) for the posts made from it;
+a schedule or draft can still choose its own, including Instagram only. A post type can also
+have "Instagram caption lines" (for example hashtags). With them, Instagram-only posts follow
+those lines, and if "write a separate Instagram caption" is on, a post to both gets a second
+caption written from the first and the lines, which you can edit in the composer. Otherwise
+one shared caption is used, as before.
+
 ### Set up Instagram
 
 1. Make the Instagram account a **Business** or **Creator** account (in the Instagram

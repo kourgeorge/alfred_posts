@@ -279,3 +279,107 @@ class InstagramPublishTest(TestCase):
         self.app.command({"id": "save-draft-1", "action": "save_draft", "draft_id": draft["id"], "revision": 1,
                           "targets": ["instagram"]})
         self.assertEqual(self.saved(draft)["targets"], ["instagram"])
+
+
+class InstagramOnlyScheduleTest(InstagramPublishTest):
+    """Instagram-only schedules and the separate Instagram caption (T-21)."""
+
+    def setUp(self):
+        super().setUp()
+        self.prompts = []
+
+        def prepare(kind, used, prompt=None, **_):
+            self.prompts.append(prompt)
+            draft = self.add_draft(kind)
+            self.store.state["drafts"].remove(draft)
+            return {"text": "Shared caption", "source": draft["source"], "preview": None}
+        patcher = patch.object(self.media, "prepare", prepare)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.captions = []
+
+        def write(post_type, text, lines):
+            self.captions.append((post_type, text, lines))
+            return "IG caption #tips"
+        patcher = patch.object(self.media, "instagram_caption", write)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_schedule(self, targets=None, post_type=None):
+        value = {"name": "Daily", "type": "image", "mode": "publish", "days": [0, 1, 2, 3, 4, 5, 6],
+                 "time": "09:00", "timezone": "UTC", "enabled": True}
+        if targets:
+            value["targets"] = targets
+        schedule = {"id": "sched-1", **validate_schedule(value)}
+        if post_type:
+            schedule["post_type_id"] = post_type
+        self.store.state["schedules"] = [schedule]
+        self.app.tick(datetime(2030, 1, 7, 9, 5, tzinfo=timezone.utc))
+        return self.store.state["drafts"][0]
+
+    def test_instagram_only_schedule_validates_and_publishes_only_to_instagram(self):
+        self.assertEqual(validate_schedule({"name": "A", "type": "image", "mode": "publish", "days": [1],
+                                            "time": "09:00", "targets": ["instagram"]})["targets"], ["instagram"])
+        item = self.run_schedule(["instagram"])
+        self.assertEqual(self.fb_calls, [])
+        self.assertEqual([call[0] for call in self.ig.calls if call[0] == "photo"], ["photo"])
+        self.assertEqual((item["status"], item["targets"]), ("published", ["instagram"]))
+        self.assertEqual(item["instagram"]["status"], "published")
+        self.assertNotIn("facebook_id", item)
+
+    def test_facebook_only_and_both_schedules_are_unchanged(self):
+        item = self.run_schedule()
+        self.assertEqual(len(self.fb_calls), 1)
+        self.assertEqual(self.ig.calls, [])
+        self.assertNotIn("targets", item)
+        self.assertNotIn("instagram_text", item)
+
+    def test_post_type_default_targets_apply_when_the_schedule_has_none(self):
+        self.store.state["post_types"] = [{"id": "ig-type", "name": "IG", "format": "image", "prompt": "Write.",
+                                            "source_id": None, "targets": ["instagram"], "revision": 0}]
+        item = self.run_schedule(post_type="ig-type")
+        self.assertEqual(self.fb_calls, [])
+        self.assertEqual((item["status"], item["targets"]), ("published", ["instagram"]))
+
+    def test_separate_instagram_caption_is_generated_and_used(self):
+        self.store.state["post_types"] = [{"id": "both", "name": "Both", "format": "image", "prompt": "Write.",
+                                            "source_id": None, "targets": ["facebook", "instagram"], "revision": 0,
+                                            "instagram_caption": {"separate": True, "lines": "Add hashtags"}}]
+        item = self.run_schedule(post_type="both")
+        self.assertEqual(self.captions, [("image", "Shared caption", "Add hashtags")])
+        self.assertEqual(item["instagram_text"], "IG caption #tips")
+        self.assertEqual(self.fb_calls, [("post_photo_to_page", "Shared caption")])
+        self.assertEqual(self.ig.calls[0][2], "IG caption #tips")
+
+    def test_shared_caption_stays_the_default(self):
+        self.store.state["post_types"] = [{"id": "both", "name": "Both", "format": "image", "prompt": "Write.",
+                                            "source_id": None, "targets": ["facebook", "instagram"], "revision": 0}]
+        item = self.run_schedule(post_type="both")
+        self.assertEqual(self.captions, [])
+        self.assertNotIn("instagram_text", item)
+        self.assertEqual(self.ig.calls[0][2], "Shared caption")
+
+    def test_instagram_only_adds_the_instagram_lines_to_the_prompt(self):
+        self.store.state["post_types"] = [{"id": "ig", "name": "IG", "format": "image", "prompt": "Write.",
+                                            "source_id": None, "targets": ["instagram"], "revision": 0,
+                                            "instagram_caption": {"separate": False, "lines": "Add hashtags"}}]
+        self.run_schedule(post_type="ig")
+        self.assertIn("Add hashtags", self.prompts[0])
+        self.assertEqual(self.captions, [])
+
+    def test_composer_can_edit_the_instagram_caption_and_its_length_is_checked(self):
+        draft = self.add_draft(targets=["facebook", "instagram"])
+        self.app.command({"id": "save-draft-1", "action": "save_draft", "draft_id": draft["id"], "revision": 1,
+                          "text": "Facebook text", "instagram_text": "Instagram text"})
+        self.assertEqual(self.saved(draft)["instagram_text"], "Instagram text")
+        with self.assertRaisesRegex(RuntimeError, "too long for Instagram"):
+            self.app.command({"id": "save-draft-2", "action": "save_draft", "draft_id": draft["id"], "revision": 2,
+                              "text": "Facebook text", "instagram_text": "x" * 2201})
+        self.publish(self.saved(draft))
+        self.assertEqual(self.fb_calls, [("post_photo_to_page", "Facebook text")])
+        self.assertEqual(self.ig.calls[0][2], "Instagram text")
+
+    def test_news_post_type_cannot_default_to_instagram_only(self):
+        from studio.post_types import validate_post_type
+        with self.assertRaisesRegex(ValueError, "cannot post"):
+            validate_post_type({"name": "N", "format": "news", "targets": ["instagram"]})

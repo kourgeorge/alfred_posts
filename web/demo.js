@@ -141,7 +141,8 @@ export function demoCommand(state, command) {
       Object.assign(draft, { text: command.text ?? draft.text, revision: draft.revision + 1,
         status: command.action === 'save_draft' ? draft.status : command.action === 'schedule_draft' ? 'scheduled' : 'draft',
         scheduled_at: command.action === 'save_draft' ? draft.scheduled_at : command.scheduled_at || null,
-        ...(command.targets ? {targets: command.targets} : {}) });
+        ...(command.targets ? {targets: command.targets} : {}),
+        ...('instagram_text' in command ? {instagram_text: command.instagram_text || undefined} : {}) });
       result = draft.id; break;
     case 'replace_media': {
       const upload=command.demo_upload;

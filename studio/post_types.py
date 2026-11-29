@@ -20,6 +20,9 @@ FORMAT_ERROR = "Choose a format: photo, video, question or news."
 PROMPT_ERROR = "The prompt must contain 1–8,000 characters."
 SOURCE_ERROR = "Choose a source of the same format as this post type."
 TARGETS_ERROR = "Choose Facebook, Instagram, or both."
+NEWS_INSTAGRAM_ERROR = "News posts share a link, which Instagram cannot post. Add Facebook to publish this post."
+INSTAGRAM_CAPTION_ERROR = "The Instagram caption lines must be text of up to 2,000 characters."
+INSTAGRAM_LINES_LIMIT = 2000
 LIMIT_ERROR = "A maximum of 30 post types is supported."
 MISSING_ERROR = "This post type no longer exists."
 FORMAT_CHANGE_ERROR = "A post type keeps its format. Add a new post type for another format."
@@ -58,7 +61,25 @@ def validate_post_type(value):
                 or len(set(targets)) != len(targets)):
             raise ValueError(TARGETS_ERROR)
         targets = [t for t in TARGETS if t in targets]
-    return {"name": name, "format": fmt, "prompt": prompt, "source_id": source_id, "targets": targets}
+        if fmt == "news" and "instagram" in targets and "facebook" not in targets:
+            raise ValueError(NEWS_INSTAGRAM_ERROR)
+    return {"name": name, "format": fmt, "prompt": prompt, "source_id": source_id, "targets": targets,
+            "instagram_caption": validate_instagram_caption(value.get("instagram_caption"))}
+
+
+def validate_instagram_caption(value):
+    """None (not given or off), or {"separate": bool, "lines": text}: extra prompt lines for
+    the Instagram caption (e.g. hashtags) and whether a post to both gets its own caption."""
+    if value is None:
+        return None
+    lines = value.get("lines", "") if isinstance(value, dict) else None
+    if not isinstance(lines, str) or len(lines.strip()) > INSTAGRAM_LINES_LIMIT:
+        raise ValueError(INSTAGRAM_CAPTION_ERROR)
+    separate = value.get("separate", False)
+    if not isinstance(separate, bool):
+        raise ValueError(INSTAGRAM_CAPTION_ERROR)
+    lines = lines.strip()
+    return {"separate": separate, "lines": lines} if (separate or lines) else None
 
 
 def first_source_id(state, fmt):
@@ -146,6 +167,8 @@ def save_post_type(state, command):
                         revision=existing.get("revision", 0) + 1)
         if "targets" in given:
             existing["targets"] = value["targets"]
+        if "instagram_caption" in given:
+            existing["instagram_caption"] = value["instagram_caption"]
     else:
         if command.get("post_type_id"):
             raise ValueError(MISSING_ERROR)
@@ -154,7 +177,7 @@ def save_post_type(state, command):
         # A new post type starts with a copy of its format's built-in prompt, so it is never empty.
         types.append({"id": post_type_id, "name": value["name"], "format": value["format"],
                       "prompt": value["prompt"] or DEFAULT_PROMPTS[value["format"]], "source_id": source_id,
-                      "targets": value["targets"], "revision": 0})
+                      "targets": value["targets"], "instagram_caption": value["instagram_caption"], "revision": 0})
     return post_type_id
 
 

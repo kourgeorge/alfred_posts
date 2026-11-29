@@ -829,3 +829,20 @@ test('live preview shows an Instagram card only when Instagram is a target, fitt
   await expect(page.locator('.facebook-card')).toHaveCount(0);
   await expect(card).toBeVisible();
 });
+
+test('a schedule can post to Instagram only and keeps that choice when reopened', async ({page}) => {
+  await demo(page);
+  await page.getByRole('link',{name:'Schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Add a schedule'}).click();
+  await page.getByLabel('Schedule name').fill('Instagram only');
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('checkbox',{name:'Instagram',exact:true}).check();
+  await dialog.getByRole('checkbox',{name:'Facebook',exact:true}).uncheck();
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  const card=page.locator('.schedule-card').filter({hasText:'Instagram only'});
+  await expect(card).toContainText('Instagram');
+  await expect(card.locator('.target-icons b')).toHaveCount(1);
+  await card.getByRole('button',{name:/Edit/}).click();
+  await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Instagram',exact:true})).toBeChecked();
+  await expect(page.getByRole('dialog').getByRole('checkbox',{name:'Facebook',exact:true})).not.toBeChecked();
+});

@@ -41,10 +41,10 @@ class PostTypesTest(unittest.TestCase):
 
     def test_validation(self):
         self.assertEqual(validate_post_type({"name": "  Arabic video ", "format": "video", "prompt": "  اكتب بالعربية  "}),
-                         {"name": "Arabic video", "format": "video", "prompt": "اكتب بالعربية", "source_id": None, "targets": None})
+                         {"name": "Arabic video", "format": "video", "prompt": "اكتب بالعربية", "source_id": None, "targets": None, "instagram_caption": None})
         self.assertEqual(validate_post_type({"name": "News", "format": "news", "source_id": "drive-image",
                                              "targets": ["instagram", "facebook"]}),
-                         {"name": "News", "format": "news", "prompt": None, "source_id": None, "targets": ["facebook", "instagram"]})
+                         {"name": "News", "format": "news", "prompt": None, "source_id": None, "targets": ["facebook", "instagram"], "instagram_caption": None})
         for value, pattern in (
                 ({"name": "", "format": "image"}, "name of 1–100"), ({"name": "x" * 101, "format": "image"}, "name of 1–100"),
                 ({"name": "X", "format": "story"}, "Choose a format"), ({"name": "X"}, "Choose a format"),
@@ -89,7 +89,7 @@ class PostTypesTest(unittest.TestCase):
             ("type-news", "News", "news"), ("pt-add-1", "Simulator posts", "image")])
         self.assertEqual(types[0]["prompt"], "My photo voice")
         self.assertEqual(types[4], {"id": "pt-add-1", "name": "Simulator posts", "format": "image",
-                                    "prompt": DEFAULT_PROMPTS["image"], "source_id": "drive-image", "targets": None, "revision": 0})
+                                    "prompt": DEFAULT_PROMPTS["image"], "source_id": "drive-image", "targets": None, "instagram_caption": None, "revision": 0})
         self.refused({"id": "pt-dup-1", "action": "save_post_type", "post_type": {"name": " simulator POSTS ", "format": "video"}},
                      "already has this name")
         self.refused({"id": "pt-src-1", "action": "save_post_type",
@@ -105,7 +105,7 @@ class PostTypesTest(unittest.TestCase):
                       "post_type": {"name": "Stale", "format": "image", "prompt": "Stale"}}, "another session")
         self.assertEqual(self.store.state["post_types"][4], {"id": "pt-add-1", "name": "Simulator", "format": "image",
                                                              "prompt": "Simulator voice", "source_id": "drive-image",
-                                                             "targets": None, "revision": 1})
+                                                             "targets": None, "instagram_caption": None, "revision": 1})
 
     def test_caption_prompt_lookup_by_post_type(self):
         self.store.state["prompts"] = {"image": "Old photo voice"}

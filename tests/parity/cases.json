@@ -1101,7 +1101,8 @@
     "format": "video",
     "prompt": "اكتب بالعربية",
     "source_id": null,
-    "targets": null
+    "targets": null,
+    "instagram_caption": null
    }
   },
   {
@@ -1122,7 +1123,8 @@
     "targets": [
      "facebook",
      "instagram"
-    ]
+    ],
+    "instagram_caption": null
    }
   },
   {
@@ -1137,7 +1139,8 @@
     "format": "news",
     "prompt": null,
     "source_id": null,
-    "targets": null
+    "targets": null,
+    "instagram_caption": null
    }
   },
   {
@@ -1152,7 +1155,8 @@
     "format": "question",
     "prompt": null,
     "source_id": null,
-    "targets": null
+    "targets": null,
+    "instagram_caption": null
    }
   },
   {
@@ -1242,6 +1246,70 @@
     "targets": "facebook"
    },
    "error": "Choose Facebook, Instagram, or both."
+  },
+  {
+   "input": {
+    "name": "IG",
+    "format": "image",
+    "targets": [
+     "instagram"
+    ],
+    "instagram_caption": {
+     "separate": true,
+     "lines": "  Add 5 hashtags  "
+    }
+   },
+   "value": {
+    "name": "IG",
+    "format": "image",
+    "prompt": null,
+    "source_id": null,
+    "targets": [
+     "instagram"
+    ],
+    "instagram_caption": {
+     "separate": true,
+     "lines": "Add 5 hashtags"
+    }
+   }
+  },
+  {
+   "input": {
+    "name": "IG",
+    "format": "image",
+    "instagram_caption": {
+     "separate": false,
+     "lines": "  "
+    }
+   },
+   "value": {
+    "name": "IG",
+    "format": "image",
+    "prompt": null,
+    "source_id": null,
+    "targets": null,
+    "instagram_caption": null
+   }
+  },
+  {
+   "input": {
+    "name": "IG",
+    "format": "image",
+    "instagram_caption": {
+     "separate": "yes"
+    }
+   },
+   "error": "The Instagram caption lines must be text of up to 2,000 characters."
+  },
+  {
+   "input": {
+    "name": "N",
+    "format": "news",
+    "targets": [
+     "instagram"
+    ]
+   },
+   "error": "News posts share a link, which Instagram cannot post. Add Facebook to publish this post."
   }
  ],
  "seed_post_types": [

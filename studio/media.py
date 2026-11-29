@@ -112,6 +112,10 @@ class MediaService:
         source["sha256"] = digest(data)
         return {"source": source, "text": text, "preview": None if post_type == "video" else thumbnail(data)}
 
+    def instagram_caption(self, post_type, text, lines):
+        """A separate Instagram caption made from the shared one and the post type's Instagram lines."""
+        return content.generate_instagram_caption(self.config, post_type, text, lines)
+
     def download(self, draft):
         source = draft["source"]
         if draft["type"] == "news":
@@ -169,7 +173,7 @@ class MediaService:
         """Returns {status: published|processing, container_id, id, url, media_token}.
         An error before the publish request means nothing was posted; an error
         during it is raised as InstagramUncertain."""
-        c, caption = self.config, draft["text"]
+        c, caption = self.config, draft.get("instagram_text") or draft["text"]
         if draft["type"] == "video":
             token = None
             try:

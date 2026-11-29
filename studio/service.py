@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
+from content import instagram_lines_prompt
 from studio.connection import check_connection
 from studio.post_types import (delete_post_type, post_type_list, post_type_prompt, resolve_post_type, save_post_type,
                                 sync_format_prompt)
@@ -86,7 +87,7 @@ def check_targets(draft):
     if draft["type"] == "news":
         if "facebook" not in targets:
             raise ValueError("News posts share a link, which Instagram cannot post. Add Facebook to publish this post.")
-    elif len(draft["text"]) > CAPTION_LIMIT:
+    elif len(draft.get("instagram_text") or draft["text"]) > CAPTION_LIMIT:
         raise ValueError("The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.")
 
 
@@ -100,6 +101,16 @@ def edit_draft(state, command, check=True):
     if not text or len(text) > 12000:
         raise ValueError("The caption must contain 1–12,000 characters.")
     draft.update(text=text, revision=draft["revision"] + 1, error=None)
+    if "instagram_text" in command:
+        # A separate Instagram caption; empty or missing means the shared caption is used.
+        ig_text = command["instagram_text"]
+        ig_text = ig_text.strip() if isinstance(ig_text, str) else ""
+        if len(ig_text) > 12000:
+            raise ValueError("The Instagram caption must contain at most 12,000 characters.")
+        if ig_text:
+            draft["instagram_text"] = ig_text
+        else:
+            draft.pop("instagram_text", None)
     if command.get("targets") is not None:
         draft["targets"] = validate_targets(command["targets"])
     if check:
@@ -151,12 +162,20 @@ class Studio:
         schedule = next((s for s in state.get("schedules", []) if s.get("id") == schedule_id), None) if schedule_id else None
         chosen = schedule.get("post_type_id") if schedule else post_type_id
         kind = resolve_post_type(post_type_list(state), post_type, chosen)
+        # Where it goes: the request's choice, else the post type's default (none means Facebook).
+        if targets is None and (kind or {}).get("targets"):
+            targets = validate_targets(kind["targets"])
+            check_targets({"type": post_type, "targets": targets, "text": ""})
+        ig_caption = (kind or {}).get("instagram_caption") or {}
         # Prompt layers, in order: the post type's prompt, the schedule's own
         # instructions, then this post's caption style.
         prompt = post_type_prompt(state, post_type, chosen)
         if schedule:
             prompt = schedule_prompt(post_type, prompt, schedule.get("instructions"))
         prompt = caption_prompt(post_type, prompt, caption_style)
+        if targets == ["instagram"]:
+            # Instagram only: the one caption follows the Instagram lines.
+            prompt = instagram_lines_prompt(prompt, post_type, ig_caption.get("lines"))
         if upload_id:
             validate_id(upload_id)
             description = validate_description(description)
@@ -177,6 +196,8 @@ class Studio:
                  "caption_style": caption_style, **prepared}
         if targets is not None:
             draft["targets"] = targets
+        if targets == ["facebook", "instagram"] and post_type != "news" and ig_caption.get("separate"):
+            draft["instagram_text"] = self.media.instagram_caption(post_type, draft["text"], ig_caption.get("lines"))
 
         def save(state):
             if not any(d["id"] == draft_id for d in state["drafts"]):
