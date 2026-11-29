@@ -27,8 +27,10 @@ test('generate, edit preview, save and publish only chosen caption', async ({pag
   await page.getByRole('button',{name:'Generate photo draft'}).click();
   await expect(page.locator('#caption')).toBeVisible();
   // Real library filenames can be much longer than the sample English labels.
-  await page.locator('#draft-select').evaluate(select=>{
-    select.selectedOptions[0].textContent='שם קובץ בעברית ארוכה מאוד '.repeat(12);
+  // The saved-draft picker is gone from the composer.
+  await expect(page.locator('#draft-select')).toHaveCount(0);
+  await page.locator('.caption-panel .source-label span').evaluate(label=>{
+    label.textContent='שם קובץ בעברית ארוכה מאוד '.repeat(12);
   });
   const controls=await page.locator('.composer-controls').boundingBox();
   const panel=await page.locator('.composer-controls>.panel').first().boundingBox();
@@ -283,7 +285,9 @@ for (const width of [1440,390]) test(`GitHub waiting and running feedback stays 
   await page.goto('/#create');
   await page.getByLabel('Password',{exact:true}).fill('test-password');
   await page.getByRole('button',{name:'Open studio'}).click();
-  await page.locator('#draft-select').selectOption('demo-photo');
+  if(width<650)await page.getByRole('button',{name:'Toggle navigation'}).click();
+  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await page.locator('[data-action="open-draft"][data-id="demo-photo"]').click();
   const caption='Keep my reviewed caption while GitHub is busy. שלום';
   await page.locator('#caption').fill(caption);
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
@@ -512,8 +516,11 @@ test('prompt editing, format switching, demo saves and restore default preserve 
   await expect(page.locator('#prompt-state')).toHaveText('Unsaved changes');
   await page.getByRole('button',{name:'Save prompt',exact:true}).click();
   await expect(page.locator('#prompt-state')).toHaveText('Default prompt');
-  await page.getByRole('link',{name:'Create a post',exact:true}).click();
-  await page.locator('#draft-select').selectOption('demo-photo');
+  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await page.locator('[data-action="open-draft"][data-id="demo-photo"]').click();
+  await expect(page).toHaveURL(/#create$/);
+  await expect(page.locator('#draft-select')).toHaveCount(0);
+  await expect(page.locator('.caption-panel .source-label')).toContainText(demoState().drafts[0].source.name);
   await expect(page.locator('#caption')).toHaveValue(demoState().drafts[0].text);
 });
 
@@ -783,7 +790,9 @@ test('Instagram results, skips and problems show in the editor and Activity', as
   await page.getByRole('button',{name:/^All activity/}).click();
   await photo.getByRole('button',{name:'Open full post'}).click();
   await expect(page.locator('.preview-column').getByRole('link',{name:'View on Instagram'})).toHaveAttribute('href','https://www.instagram.com/p/abc123/');
-  await page.locator('#draft-select').selectOption('old-draft');
+  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await page.locator('[data-action="open-draft"][data-id="old-draft"]').click();
+  await expect(page.locator('.caption-panel .source-label')).toContainText('An older draft');
   await expect(page.getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();
   await expect(page.getByRole('checkbox',{name:'Instagram',exact:true})).not.toBeChecked();
   await page.getByRole('checkbox',{name:'Instagram',exact:true}).check();

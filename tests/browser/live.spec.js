@@ -14,9 +14,9 @@ test('live login, private drafts and credential status',async({page})=> {
   await page.getByRole('button',{name:'Open studio'}).click();
   await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
   await expect(page.locator('.connection-status')).toContainText('Studio connected');
-  await page.getByRole('link',{name:'Create a post',exact:true}).click();
   for(const type of ['image','video','question']) {
-    await page.locator('#draft-select').selectOption(`first-preview-${type}-20261002`);
+    await page.getByRole('link',{name:'Overview',exact:true}).click();
+    await page.locator(`[data-action="open-draft"][data-id="first-preview-${type}-20261002"]`).click();
     await expect(page.locator('#caption')).not.toHaveValue('');
     await expect(page.locator('#preview-caption')).not.toBeEmpty();
     const controls=await page.locator('.composer-controls').boundingBox();
