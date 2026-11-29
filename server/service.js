@@ -7,6 +7,7 @@
 // restarted run replays finished steps instead of repeating them. Step results
 // must stay small (≤1 MiB), so steps return only what the next step needs.
 import { captionPrompt, schedulePrompt } from './content.js';
+import { checkConnection } from './connection.js';
 import { WorkflowError } from './drive.js';
 import { captureMissed, findMissed, remember, runId } from './missed.js';
 import { fetchModels, saveModel } from './models.js';
@@ -19,6 +20,8 @@ import { UserError, clone, isInt, isoUtc, parseIso, pyLen, pyStr, pyStrip } from
 
 export const POST_TYPES = [...TYPES, 'news'];
 export const PROMPT_TYPES = [...POST_TYPES, 'news_selection'];
+export const CONNECTION_SETTINGS_ERROR = 'Save the Facebook page access token, the Facebook page ID and the OpenAI API key, '
+  + 'then test the connection again.';
 
 /** A command that ran and failed; its safe message is already recorded (Python's RuntimeError). */
 export class CommandFailed extends Error {}
@@ -387,6 +390,15 @@ export class Studio {
           }
         });
       });
+    }
+    if (action === 'check_connection') {
+      const result = await this.step('check connection', async () => {
+        let config;
+        try { config = (await this.media()).config; } catch { throw new UserError(CONNECTION_SETTINGS_ERROR); }
+        return checkConnection(config, { now: this.clock() });
+      });
+      await this.step('save connection check', () => this.store.change(state => { state.connection_check = result; }));
+      return null;
     }
     if (action === 'refresh') {
       await this.step('find missed runs', () => { const now = this.clock(); return this.store.change(state => captureMissed(state, now)); });

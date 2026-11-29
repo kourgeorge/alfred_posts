@@ -54,6 +54,18 @@ export function demoCommand(state, command) {
     case 'refresh_models':
       state.model_catalog={ids:['gpt-4.1-mini','gpt-4.1','gpt-5-mini'],refreshed_at:new Date().toISOString()};
       break;
+    case 'check_connection': {
+      // A sample result in the same shape as studio/connection.py.
+      const permission = (network, name, optional = false) => ({ network, id: 'permission', ok: true, permission: name, optional });
+      state.connection_check = { checked_at: new Date().toISOString(), ok: true, checks: [
+        { network: 'facebook', id: 'token_valid', ok: true, expires_at: null },
+        { network: 'facebook', id: 'page_access', ok: true, page_id: '1234567890', page_name: 'מורה נהיגה - אלפרד קור', token_type: 'page' },
+        ...['pages_manage_posts', 'pages_read_engagement', 'pages_show_list'].map(name => permission('facebook', name)),
+        ...['instagram_basic', 'instagram_content_publish'].map(name => permission('instagram', name)),
+        permission('instagram', 'instagram_manage_insights', true),
+        { network: 'instagram', id: 'ig_linked', ok: true, ig_user_id: '17841400000000000' }] };
+      break;
+    }
     case 'save_model':
       if(command.revision!==(state.ai_settings?.revision??0))throw new Error('The model changed in another session. Discard your change and choose again.');
       state.ai_settings={model:command.model,revision:command.revision+1};

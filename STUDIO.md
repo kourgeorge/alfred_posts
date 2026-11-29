@@ -490,6 +490,26 @@ Settings can replace the Facebook Page token, Page ID, Instagram account ID
 service account JSON. Blank fields leave existing values in
 place. Existing secret values cannot be retrieved through the website.
 
+### Test the Facebook and Instagram connection
+
+Select **Test connection** in the Facebook or Instagram section of Settings.
+The worker asks Facebook about the saved token and shows a list of checks,
+each marked ✓ or ✗ with what to do if it failed:
+
+- the token is valid and not expired (with its expiry date, if it has one);
+- the token belongs to the Page `FB_PAGE_ID` (a Page token, or a user token
+  that can manage that Page);
+- the permissions `pages_manage_posts`, `pages_read_engagement` and
+  `pages_show_list`, and for Instagram `instagram_basic` and
+  `instagram_content_publish` (`instagram_manage_insights` is optional and only
+  needed later for post stats);
+- `IG_USER_ID` is set and is the Instagram business account linked to the Page.
+
+The token itself is never shown, saved in the result or logged. Save new
+settings before testing; the test uses the saved values. The Cloudflare
+installation checks Facebook only and says Instagram is not supported there.
+The code is `studio/connection.py` and `server/connection.js`.
+
 ### Google Drive sources
 
 **Settings → Google Drive & Forms → Sources** lists the shared Drive folders posts

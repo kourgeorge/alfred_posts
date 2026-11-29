@@ -16,7 +16,7 @@ export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_I
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS']);
 const actions = new Set(['generate', 'generate_upload', 'create_upload_draft', 'replace_media', 'publish', 'save_draft', 'schedule_draft', 'cancel_draft',
   'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule', 'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
-  'save_source', 'delete_source', 'save_post_type', 'delete_post_type']);
+  'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection']);
 const SOURCE_KINDS = ['image', 'video', 'question'];
 const sourceId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 // A missing, null or empty source_id means "the first source of this post type".

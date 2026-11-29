@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
+from studio.connection import check_connection
 from studio.post_types import (delete_post_type, post_type_list, post_type_prompt, resolve_post_type, save_post_type,
                                 sync_format_prompt)
 from studio.sources import delete_source, folder_for, resolve_source, save_source, source_list
@@ -20,6 +21,8 @@ from studio.models import fetch_models, save_model
 from studio.uploads import validate_description, validate_id
 
 POST_TYPES = (*TYPES, "news")
+CONNECTION_SETTINGS_ERROR = ("Save the Facebook page access token, the Facebook page ID and the OpenAI API key, "
+                             "then test the connection again.")
 PROMPT_TYPES = (*POST_TYPES, "news_selection")
 
 INSTAGRAM_ERRORS = {
@@ -502,6 +505,14 @@ class Studio:
                     item["enabled"] = bool(command["enabled"])
                     item["starts_at"] = now_iso()
             return self.store.change(change)
+        if action == "check_connection":
+            try:
+                config = self.media.config
+            except Exception:
+                raise ValueError(CONNECTION_SETTINGS_ERROR) from None
+            result = check_connection(config)
+            self.store.change(lambda state: state.update(connection_check=result))
+            return None
         if action == "refresh":
             self.store.change(capture_missed)
             self.refresh_videos()

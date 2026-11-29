@@ -363,7 +363,7 @@ function operationName(action) {
   const names = {generate:'Generate caption',generate_upload:'Generate caption',publish:'Publish now',
     save_draft:'Save draft',delete_draft:'Delete draft',schedule_draft:'Schedule post',cancel_draft:'Move back to drafts',
     save_schedule:'Save schedule',toggle_schedule:'Schedule',delete_schedule:'Delete schedule',
-    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
+    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',check_connection:'Test connection',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
   return t(names[action] || action.replaceAll('_',' '));
 }
 
@@ -521,13 +521,49 @@ function connectionsPage() {
   const field = (id,name,label) => `<label for="${id}">${label}</label><input id="${id}" name="${name}" data-setting value="${e(state.connection_settings?.values?.[name]||'')}" placeholder="${state.connection_settings?t("Not configured"):t("Load saved values to view")}" ${['FB_PAGE_ID','IG_USER_ID'].includes(name)?'inputmode="numeric"':''} autocomplete="off" ${blocked()} />`;
   const secret = (id,name,label,placeholder) => `<label for="${id}">${label}</label><div class="secret-input"><input id="${id}" type="password" name="${name}" placeholder="${placeholder}" autocomplete="new-password" ${blocked()} /><button type="button" class="text-link secret-toggle" data-action="toggle-secret" data-target="${id}" aria-label="${e(t('Show {label} replacement',{label:label.toLowerCase()}))}" aria-controls="${id}" aria-pressed="false" ${blocked()}>${e(t("Show"))}</button></div>`;
   return `<div class="settings-values-info"><div><strong>${e(t("Saved connection settings"))}</strong><p id="settings-values-status">${connectionSettingsStatus()}</p><p>${e(t("Show reveals only a replacement key or token you type."))}</p></div><button type="button" class="btn secondary" data-action="refresh-settings" ${blocked()}>${icon('refresh')} ${e(t("Refresh saved values"))}</button></div>
-    <div class="settings-layout"><form id="settings-form" class="settings-form"><section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>${e(t("The page you’re sharing with."))}</p></div></div>${configured('FB_PAGE_ACCESS_TOKEN')}</div>${secret('fb-token','FB_PAGE_ACCESS_TOKEN',t("Page access token"),t("Paste a new page access token"))}<p class="field-hint">${e(t("Needs pages_manage_posts and pages_read_engagement permission."))}</p>${field('fb-page','FB_PAGE_ID',t("Facebook page ID"))}</section>
-    ${instagramReady()?`<section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>${e(t("Your Instagram business or creator account."))}</p></div></div></div>${field('ig-user','IG_USER_ID',t("Instagram account ID"))}<p class="field-hint">${e(t("Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions."))}</p></section>`:''}
+    <div class="settings-layout"><form id="settings-form" class="settings-form"><section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>${e(t("The page you’re sharing with."))}</p></div></div>${configured('FB_PAGE_ACCESS_TOKEN')}</div>${secret('fb-token','FB_PAGE_ACCESS_TOKEN',t("Page access token"),t("Paste a new page access token"))}<p class="field-hint">${e(t("Needs pages_manage_posts and pages_read_engagement permission."))}</p>${field('fb-page','FB_PAGE_ID',t("Facebook page ID"))}${connectionTest('facebook')}</section>
+    ${instagramReady()?`<section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>${e(t("Your Instagram business or creator account."))}</p></div></div></div>${field('ig-user','IG_USER_ID',t("Instagram account ID"))}<p class="field-hint">${e(t("Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions."))}</p>${connectionTest('instagram')}</section>`:''}
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol openai-symbol">${icon('spark')}</span><div><h2>OpenAI</h2><p>${e(t("A little help finding the right words."))}</p></div></div>${configured('OPENAI_API_KEY')}</div>${secret('openai-key','OPENAI_API_KEY',t("API key"),t("Paste a new OpenAI API key"))}<p class="field-hint">${e(t("Used to generate Hebrew captions. API usage is billed to your OpenAI account."))}</p><button type="button" class="text-link" data-action="settings-view" data-view="model" ${blocked()}>${e(t("Choose the model for all posts"))} ${icon('chevron')}</button></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol news-symbol">${icon('news')}</span><div><h2>Tavily</h2><p>${e(t("Recent stories, ready to share."))}</p></div></div>${configured('TAVILY_API_KEY')}</div>${secret('tavily-key','TAVILY_API_KEY',t("Tavily API key"),t("Paste a new Tavily API key"))}<p class="field-hint">${e(t("Used to search news and find article images. Search usage is billed to your Tavily account."))}</p></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol google-symbol">${icon('image')}</span><div><h2>Google Drive & Forms</h2><p>${e(t("Your library of photos, videos, and questions."))}</p></div></div>${configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>${sourcesPanel()}<details><summary>${e(t("Replace service account"))} ${icon('chevron')}</summary><label for="google-key">${e(t("Service account JSON"))}</label><textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" class="credential-textarea" placeholder="${e(t("Paste the new service account JSON"))}" spellcheck="false" autocomplete="off" ${blocked()}></textarea><p class="field-hint">${e(t("Share each media folder and question form with the service account email."))}</p></details></section>
     <div id="settings-error" class="form-error" role="alert">${e(t(sourceMessage(secretsError)))}</div><div class="settings-save"><span>${icon('lock')} ${e(t("Blank fields keep existing values."))}</span><button type="submit" class="btn primary" ${blocked()}>${icon('check')} ${e(t("Save credentials"))}</button></div></form>
     <aside class="settings-aside"><div class="panel security-note"><span class="lock-tile">${icon('lock')}</span><h3>${e(t("Private by design."))}</h3><p>${e(cloud()?t("Credentials travel over a secure connection and are saved encrypted in your private Cloudflare storage."):t("Credentials are encrypted in your browser and saved in your private repository’s GitHub Secrets."))}</p><p>${e(t("They’re never saved in this website or returned to the browser. To change a key, simply enter a replacement."))}</p><div class="soft-note">${icon('check')} ${e(t("No database. No extra account."))}</div></div><div class="panel connection-panel"><span class="eyebrow">${e(t("YOUR CONNECTION"))}</span>${cloud()?`<h3>${icon('globe')} Cloudflare Workers</h3><p class="repo-name">${e(demo?t("Demo workspace"):location.host)}</p>`:`<h3>${icon('github')} GitHub Actions</h3><p class="repo-name">${e(demo?t("Demo workspace"):github.repoName())}</p>`}<span class="connection-inline"><i></i>${demo?t("Sample data only"):t("Password session active")}</span><button class="btn secondary" data-action="logout">${icon('lock')} ${e(t("Lock studio"))}</button></div><div class="plain-note">${icon('info')} ${e(t("Saving credentials affects future runs. A workflow already in progress keeps its current keys."))}</div></aside></div>`;
+}
+
+// The saved-token check (server: studio/connection.py). Each row says what passed and what to do if not.
+const FIX_TOKEN = "Make a new page access token in the Graph API Explorer and save it here.";
+function checkText(c) {
+  const date = c.expires_at ? new Intl.DateTimeFormat(locale(), {dateStyle:'medium', timeZone:'Asia/Jerusalem'}).format(new Date(c.expires_at)) : '';
+  switch (c.id) {
+    case 'token_missing': return [t("No page access token is saved."), t("Paste a page access token above and save it.")];
+    case 'token_valid': return c.expires_at ? [t('The token works. It expires on {date}.',{date}), t("Make a new token before then.")] : [t("The token works and does not expire."), ''];
+    case 'token_expired': return [t('The token expired on {date}.',{date}), t(FIX_TOKEN)];
+    case 'token_invalid': return [t("Facebook did not accept the token."), t(FIX_TOKEN)];
+    case 'page_id_missing': return [t("The Facebook page ID is not set."), t("Enter the page ID above and save it.")];
+    case 'page_access': return [t('The token can post to the page {name}.',{name:c.page_name||c.page_id}), ''];
+    case 'page_no_access': return [t('The token does not give access to the page {id}.',{id:c.page_id}), t("Make the token for this page, or check the page ID.")];
+    case 'permission':
+      if (c.ok === true) return [t('Permission {name} is granted.',{name:c.permission}), ''];
+      if (c.ok === null) return [t('Permission {name} was not checked.',{name:c.permission}), t("Fix the token first.")];
+      return [t('Permission {name} is missing.',{name:c.permission}), c.optional ? t("Not needed to post. Add it later to see post stats.") : t('Make a new token with {name} ticked, then save it here.',{name:c.permission})];
+    case 'ig_id_missing': return [t("The Instagram account ID is not set."), t("Enter the Instagram account ID above and save it.")];
+    case 'ig_skipped': return [t("The Instagram account link was not checked."), t("Fix the Facebook checks first.")];
+    case 'ig_not_linked': return [t("The page has no linked Instagram business account."), t("Link the Instagram account to the page in Meta Business Suite.")];
+    case 'ig_mismatch': return [t('The page is linked to a different Instagram account ({id}).',{id:c.linked_id}), t("Use that ID as the Instagram account ID, or link the right account to the page.")];
+    case 'ig_linked': return [t('The Instagram account {id} is linked to the page.',{id:c.ig_user_id}), ''];
+    case 'ig_unsupported': return [t("Instagram is not supported in this installation."), ''];
+    default: return [c.id, ''];
+  }
+}
+function connectionTest(network) {
+  const result = state.connection_check;
+  const rows = (result?.checks ?? []).filter(c => c.network === network);
+  const list = rows.length ? `<p class="connection-check-summary ${result.ok?'pass':'fail'}">${e(result.ok?t("All checks passed."):t("Some checks need attention. See what to do below each one."))} <span>${e(t('Last test: {date}',{date:formatDate(result.checked_at)}))}</span></p><ul class="connection-checks">${rows.map(c => {
+    const [text, fix] = checkText(c), kind = c.ok===true?'pass':c.ok===false?(c.optional?'warn':'fail'):'skip';
+    const mark = {pass:['✓',"Passed"],fail:['✗',"Failed"],warn:['✗',"Missing (optional)"],skip:['–',"Not checked"]}[kind];
+    return `<li class="check-${kind}" data-check="${e(c.id)}"><span class="check-mark" role="img" aria-label="${e(t(mark[1]))}">${mark[0]}</span><span><strong>${e(text)}</strong>${fix?`<small>${e(fix)}</small>`:''}</span></li>`;
+  }).join('')}</ul>` : '';
+  return `<div class="connection-test" data-network="${network}"><button type="button" class="btn secondary" data-action="check-connection" ${blocked()}>${icon('check')} ${e(t("Test connection"))}</button>${list}</div>`;
 }
 
 function connectionSettingsStatus() {
@@ -1011,6 +1047,7 @@ document.addEventListener('click',async event=> {
     } catch(error) {toast(error.message,true);}
     botBusy=false;render();
   }
+  if(action==='check-connection') await command({action:'check_connection'},t("Testing the Facebook and Instagram connection…"),t("Connection test finished"));
   if(action==='refresh-models') await command({action:'refresh_models'},t("Loading models from OpenAI…"),t("OpenAI model list refreshed"));
   if(action==='discard-model') {modelEdit=null;render();}
   if(action==='save-model') {
