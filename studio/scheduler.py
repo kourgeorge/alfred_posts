@@ -8,6 +8,7 @@ LATE_LIMIT = timedelta(hours=24)
 INSTRUCTIONS_LIMIT = 2000
 INSTRUCTIONS_ERROR = "Extra instructions must be text of up to 2,000 characters."
 SOURCE_ERROR = "Choose a source for this post format."
+POST_TYPE_ERROR = "Choose a post type for this schedule."
 
 
 def validate_schedule(value):
@@ -42,6 +43,14 @@ def validate_schedule(value):
                                              or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", source_id, re.ASCII)):
             raise ValueError(SOURCE_ERROR)
         result["source_id"] = source_id or None
+    # The post type this schedule makes (its prompt and default source). Only schedules
+    # that send it get the field; old ones use the first post type of their format.
+    if "post_type_id" in value:
+        post_type_id = value["post_type_id"]
+        if post_type_id not in (None, "") and (not isinstance(post_type_id, str)
+                                               or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", post_type_id, re.ASCII)):
+            raise ValueError(POST_TYPE_ERROR)
+        result["post_type_id"] = post_type_id or None
     # Only schedules that choose networks get the field, so older ones stay identical.
     if "targets" in value:
         result["targets"] = validate_targets(value["targets"])

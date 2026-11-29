@@ -67,7 +67,8 @@ export const translations = {
   "This source is used by: {names}. Choose another source for those schedules first.": ["המקור הזה משמש את: {names}. בחרו קודם מקור אחר לתזמונים האלה.", "يستخدم هذا المصدرَ: {names}. اختر مصدرًا آخر لهذه الجداول أولًا."],
   "Got it": ["הבנתי", "حسنًا"],
   "No source for this format yet": ["עדיין אין מקור לסוג הזה", "لا يوجد مصدر لهذا النوع بعد"],
-  "The Google Drive folder this schedule picks from. Add folders in Settings.": ["התיקייה ב־Google Drive שממנה התזמון הזה בוחר. מוסיפים תיקיות בהגדרות.", "مجلد Google Drive الذي يختار منه هذا الجدول. أضف المجلدات من الإعدادات."],
+  "The Google Drive folder this schedule picks from. It starts as the post type’s source. Add folders in Settings.": ["התיקייה ב־Google Drive שממנה התזמון הזה בוחר. בהתחלה זה המקור של סוג הפוסט. מוסיפים תיקיות בהגדרות.", "مجلد Google Drive الذي يختار منه هذا الجدول. في البداية هو مصدر نوع المنشور. أضف المجلدات من الإعدادات."],
+  "Choose a post type for this schedule.": ["בחרו סוג פוסט לתזמון הזה.", "اختر نوع منشور لهذا الجدول."],
   "Give the source a name of 1–100 characters.": ["תנו למקור שם באורך 1–100 תווים.", "أعطِ المصدر اسمًا من 1 إلى 100 حرف."],
   "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID.": ["הדביקו קישור לתיקייה ב־Google Drive (https://drive.google.com/drive/folders/…) או מזהה תיקייה.", "الصق رابط مجلد في Google Drive (https://drive.google.com/drive/folders/…) أو معرّف مجلد."],
   "Choose whether this source holds photos, videos, or question forms.": ["בחרו אם במקור הזה יש תמונות, סרטונים או טפסי שאלות.", "اختر ما إذا كان هذا المصدر يحتوي على صور أو فيديوهات أو نماذج أسئلة."],
@@ -926,7 +927,7 @@ export const translations = {
     "טקסט הפוסט",
     "نص المنشور"
   ],
-  "Post format": [
+  "Post type": [
     "סוג הפוסט",
     "نوع المنشور"
   ],

@@ -81,6 +81,12 @@ The gateway can also run as a standard Cloudflare Worker with these three secret
 
 ## Create, review, and publish
 
+Under **Existing resources**, choose one of your post types (see AI prompts below),
+for example **Photo** or your own **Simulator posts**. Its prompt writes the caption,
+and the **Source** starts as the post type's own folder; you can pick another one for
+this post. The draft remembers which post type made it. If you have more than one
+news post type, **News Post** lets you choose which one to use.
+
 - **Photo:** selects a Drive image and generates a Hebrew caption.
 - **Video:** selects a Drive video under 50 MB and generates a matching caption.
 - **Question:** selects an illustrated question from Google Forms. The original
@@ -344,15 +350,20 @@ npx wrangler deploy -c gateway/wrangler.jsonc
 
 ## Recurring schedules
 
-Choose the format, weekdays, preferred time, timezone, and action:
+Choose the post type, weekdays, preferred time, timezone, and action. The post type
+gives the format, the caption prompt and the default **Source**; you can choose
+another source for this schedule. Schedules made before post types existed use the
+built-in post type of their format (for example **Photo**) and keep their source, so
+they work as before. Schedule cards, the weekly calendar and **Coming up next** show
+the post type's name.
 
 - **Prepare a draft:** creates a preview to review later.
 - **Publish automatically:** generates new content and posts without manual review.
 
 **Extra instructions (optional)** lets one schedule steer its own posts, for example
 the audience, the topic, or a signature (up to 2,000 characters; line breaks are
-kept). They are added to the saved writing instructions for that format, only for
-posts made by this schedule; where they conflict, the schedule's instructions win.
+kept). They are added after the post type's prompt, only for posts made by this
+schedule, and before any per-post caption style; where they conflict, the schedule's instructions win.
 The automatic accuracy rules, quiz answers and links still apply. Manual and
 Telegram posts are not affected, and editing a schedule from the Telegram bot keeps
 its extra instructions.
@@ -417,9 +428,9 @@ The first time you open it you get four post types, **Photo**, **Video**,
 first source of each kind, so nothing changes. **Add a post type** asks for a name
 and a format; it starts with that format's built-in prompt and first source. Pick a
 post type to rename it, edit its prompt, choose its source, or delete it. A post type
-a schedule still uses cannot be deleted; the message names those schedules. Until
-schedules and the composer can choose a post type, they use the first post type of
-their format. Choose one, edit the instructions, and select **Save prompt**. Each
+a schedule still uses cannot be deleted; the message names those schedules. Schedules
+and **Create a post** choose a post type; old schedules and the Telegram bot use the
+first post type of their format. Choose one, edit the instructions, and select **Save prompt**. Each
 post type is saved separately.
 The save runs through the automation worker; wait for the saved confirmation.
 Prompts can contain up to 8,000 characters and support Hebrew and other languages.

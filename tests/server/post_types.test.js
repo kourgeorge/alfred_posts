@@ -12,8 +12,9 @@ const OTHER = '9ZyXwVuTsRqPoNmLkJiHgFeDcBa98765';
 const link = id => `https://drive.google.com/drive/folders/${id}`;
 
 class FakeMedia {
-  async prepare(kind, used, prompt) {
+  async prepare(kind, used, prompt, _selection, folder) {
     this.last_prompt = prompt;
+    this.last_folder = folder;
     return { text: 'Caption', source: { key: `${kind}-${Math.random()}`, name: 'A source', sha256: await sha256Hex(encoder.encode('x')) }, preview: null };
   }
 }
@@ -110,4 +111,71 @@ test('a post type a schedule still uses cannot be deleted; the message names the
   await rejects(app.command({ id: 'pt-del-4', action: 'delete_post_type', post_type_id: 'type-video' }), /no longer exists/);
   // With no video post type left, videos use the format prompt.
   assert.equal(postTypePrompt(store.state, 'video'), DEFAULT_PROMPTS.video);
+});
+
+// Part 2: schedules and Create a post choose a post type.
+const SOURCES = [{ id: 'lessons', name: 'Lesson photos', kind: 'image', folder_id: ID, link: link(ID) },
+  { id: 'sim', name: 'Simulator photos', kind: 'image', folder_id: OTHER, link: link(OTHER) }];
+const TYPES = () => [
+  { id: 'type-image', name: 'Photo', format: 'image', prompt: 'Photo voice', source_id: 'lessons', targets: null, revision: 0 },
+  { id: 'simulator', name: 'Simulator posts', format: 'image', prompt: 'Simulator voice', source_id: 'sim', targets: null, revision: 0 },
+  { id: 'type-news', name: 'News', format: 'news', prompt: 'News voice', source_id: null, targets: null, revision: 0 },
+  { id: 'local-news', name: 'Local news', format: 'news', prompt: 'Local news voice', source_id: null, targets: null, revision: 0 }];
+const SCHEDULE = { name: 'Simulator mornings', type: 'image', mode: 'draft', days: [0], time: '09:00', timezone: 'UTC' };
+const draft = id => store.state.drafts.find(d => d.id === id);
+
+test('a schedule with a post type uses its prompt and source, with its own extra instructions on top', async () => {
+  Object.assign(store.state, { sources: SOURCES, post_types: TYPES() });
+  await app.command({ id: 'sch-pt-1', action: 'save_schedule',
+    schedule: { ...SCHEDULE, post_type_id: 'simulator', source_id: null, instructions: 'Sign as Alfred.' } });
+  assert.equal(store.state.schedules[0].post_type_id, 'simulator');
+  // Layers in order: post type prompt, schedule instructions, then the post's style.
+  await app.command({ id: 'gen-sch-1', action: 'generate', type: 'image', schedule_id: 'sch-pt-1', caption_style: 'funny' });
+  assert.match(media.last_prompt, /^Simulator voice\n\nInstructions for this scheduled post:\nSign as Alfred\.\n.*Caption style for this draft: Funny/s);
+  assert.equal(media.last_folder, OTHER);
+  assert.equal(draft('gen-sch-1').post_type_id, 'simulator');
+  // The schedule can still pick another source.
+  await app.command({ id: 'sch-pt-2', action: 'save_schedule', schedule_id: 'sch-pt-1',
+    schedule: { ...SCHEDULE, post_type_id: 'simulator', source_id: 'lessons', instructions: '' } });
+  await app.command({ id: 'gen-sch-2', action: 'generate', type: 'image', schedule_id: 'sch-pt-1' });
+  assert.equal(media.last_prompt, 'Simulator voice');
+  assert.equal(media.last_folder, ID);
+  // The post type must exist and match the schedule's format.
+  await rejects(app.command({ id: 'sch-pt-3', action: 'save_schedule', schedule: { ...SCHEDULE, post_type_id: 'nope' } }), /Choose a post type/);
+  await rejects(app.command({ id: 'sch-pt-4', action: 'save_schedule', schedule: { ...SCHEDULE, type: 'video', post_type_id: 'simulator' } }), /Choose a post type/);
+  // A source the schedule reads through its post type cannot be deleted.
+  await app.command({ id: 'sch-pt-5', action: 'save_schedule', schedule_id: 'sch-pt-1', schedule: { ...SCHEDULE, post_type_id: 'simulator', source_id: null } });
+  await rejects(app.command({ id: 'src-del-1', action: 'delete_source', source_id: 'sim' }), /used by: Simulator mornings/);
+  // A bot edit that changes the format (no post type sent) goes back to that format's first post type.
+  await app.command({ id: 'sch-pt-6', action: 'save_schedule', schedule_id: 'sch-pt-1', schedule: { ...SCHEDULE, type: 'video' } });
+  assert.ok(!('post_type_id' in store.state.schedules[0]));
+});
+
+test('an old schedule (type and source_id, no post type) maps to the built-in post type unchanged', async () => {
+  const old = { id: 'old-1', ...SCHEDULE, enabled: true, instructions: 'Extra.' };
+  // Before any post type is saved: the saved format prompt and the first source, as before.
+  Object.assign(store.state, { sources: SOURCES, prompts: { image: 'My photo voice' }, schedules: [{ ...old }] });
+  await app.command({ id: 'gen-old-1', action: 'generate', type: 'image', schedule_id: 'old-1' });
+  assert.match(media.last_prompt, /^My photo voice\n\nInstructions for this scheduled post:\nExtra\./);
+  assert.equal(media.last_folder, ID);
+  assert.equal(draft('gen-old-1').post_type_id, 'type-image');
+  // After post types are saved: the built-in Photo type, and the schedule keeps its own source.
+  Object.assign(store.state, { post_types: TYPES(), schedules: [{ ...old, source_id: 'sim' }] });
+  await app.command({ id: 'gen-old-2', action: 'generate', type: 'image', schedule_id: 'old-1' });
+  assert.match(media.last_prompt, /^Photo voice\n\n/);
+  assert.equal(media.last_folder, OTHER);
+  assert.equal(draft('gen-old-2').post_type_id, 'type-image');
+});
+
+test('Create a post with a custom post type uses its prompt and source; news drafts still work', async () => {
+  Object.assign(store.state, { sources: SOURCES, post_types: TYPES() });
+  await app.command({ id: 'gen-cp-1', action: 'generate', type: 'image', post_type_id: 'simulator' });
+  assert.deepEqual([media.last_prompt, media.last_folder, draft('gen-cp-1').post_type_id], ['Simulator voice', OTHER, 'simulator']);
+  await app.command({ id: 'gen-cp-2', action: 'generate', type: 'image', post_type_id: 'simulator', source_id: 'lessons' });
+  assert.deepEqual([media.last_prompt, media.last_folder], ['Simulator voice', ID]);
+  await app.command({ id: 'gen-cp-3', action: 'generate', type: 'image' });
+  assert.deepEqual([media.last_prompt, media.last_folder, draft('gen-cp-3').post_type_id], ['Photo voice', ID, 'type-image']);
+  await app.command({ id: 'gen-cp-4', action: 'generate', type: 'news', post_type_id: 'local-news' });
+  assert.equal(media.last_prompt, 'Local news voice');
+  assert.deepEqual([draft('gen-cp-4').type, draft('gen-cp-4').post_type_id], ['news', 'local-news']);
 });

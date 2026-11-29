@@ -10,9 +10,10 @@ from datetime import datetime, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
-from studio.post_types import delete_post_type, post_type_prompt, save_post_type, sync_format_prompt
+from studio.post_types import (delete_post_type, post_type_list, post_type_prompt, resolve_post_type, save_post_type,
+                                sync_format_prompt)
 from studio.sources import delete_source, folder_for, resolve_source, save_source, source_list
-from studio.scheduler import SOURCE_ERROR, TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
+from studio.scheduler import POST_TYPE_ERROR, SOURCE_ERROR, TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
 from studio.store import now_iso
 from studio.models import fetch_models, save_model
@@ -129,7 +130,7 @@ class Studio:
         return self._media
 
     def generate(self, post_type, draft_id, schedule_id=None, upload_id=None, description=None, caption_style="default",
-                 targets=None, source_id=None):
+                 targets=None, source_id=None, post_type_id=None):
         if post_type not in POST_TYPES:
             raise ValueError("Unknown post type.")
         if targets is not None:
@@ -143,12 +144,16 @@ class Studio:
             raise ValueError("You have 30 unfinished drafts. Publish or delete some before creating more.")
         used = state["posted"].get(post_type, []) + [d["source"]["key"] for d in state["drafts"]
                if d["type"] == post_type and d["status"] != "deleted"]
-        # The post type's own prompt (until schedules pick one: the first of this format).
-        prompt = caption_prompt(post_type, post_type_prompt(state, post_type), caption_style)
-        # A schedule run adds that schedule's own instructions for this post only.
+        # The post type: the schedule's (or composer's) choice; old schedules use the first of this format.
         schedule = next((s for s in state.get("schedules", []) if s.get("id") == schedule_id), None) if schedule_id else None
+        chosen = schedule.get("post_type_id") if schedule else post_type_id
+        kind = resolve_post_type(post_type_list(state), post_type, chosen)
+        # Prompt layers, in order: the post type's prompt, the schedule's own
+        # instructions, then this post's caption style.
+        prompt = post_type_prompt(state, post_type, chosen)
         if schedule:
             prompt = schedule_prompt(post_type, prompt, schedule.get("instructions"))
+        prompt = caption_prompt(post_type, prompt, caption_style)
         if upload_id:
             validate_id(upload_id)
             description = validate_description(description)
@@ -159,12 +164,14 @@ class Studio:
             prepared = self.media.prepare(post_type, used, prompt=prompt,
                                           selection_prompt=state.get("prompts", {}).get("news_selection"))
         else:
-            # The Drive folder: the schedule's (or composer's) source, else the first of this type.
-            folder = folder_for(state, post_type, schedule.get("source_id") if schedule else source_id)
+            # The Drive folder: the schedule's (or composer's) source, else the post type's, else the first of this type.
+            chosen_source = (schedule.get("source_id") if schedule else source_id) or (kind or {}).get("source_id")
+            folder = folder_for(state, post_type, chosen_source)
             extra = {"folder_id": folder} if folder else {}
             prepared = self.media.prepare(post_type, used, prompt=prompt, **extra)
         draft = {"id": draft_id, "type": post_type, "status": "draft", "revision": 1,
-                 "created_at": now_iso(), "schedule_id": schedule_id, "caption_style": caption_style, **prepared}
+                 "created_at": now_iso(), "schedule_id": schedule_id, "post_type_id": (kind or {}).get("id"),
+                 "caption_style": caption_style, **prepared}
         if targets is not None:
             draft["targets"] = targets
 
@@ -420,12 +427,12 @@ class Studio:
         if action == "generate":
             return self.generate(command.get("type"), command["id"], command.get("schedule_id"),
                                  caption_style=command.get("caption_style", "default"), targets=command.get("targets"),
-                                 source_id=command.get("source_id"))
+                                 source_id=command.get("source_id"), post_type_id=command.get("post_type_id"))
         if action == "generate_upload":
             validate_id(command.get("upload_id"))
             return self.generate(command.get("type"), command["id"], upload_id=command["upload_id"],
                                  description=command.get("description"), caption_style=command.get("caption_style", "default"),
-                                 targets=command.get("targets"))
+                                 targets=command.get("targets"), post_type_id=command.get("post_type_id"))
         if action == "create_upload_draft":
             return self.create_upload_draft(command)
         if action == "replace_media":
@@ -455,8 +462,16 @@ class Studio:
                 if value.get("source_id") and (resolve_source(source_list(state), value["type"], value["source_id"])
                                                or {}).get("id") != value["source_id"]:
                     raise ValueError(SOURCE_ERROR)
+                # The chosen post type must exist and make posts of the schedule's format.
+                if value.get("post_type_id") and (next((t for t in post_type_list(state) if t.get("id") == value["post_type_id"]),
+                                                        None) or {}).get("format") != value["type"]:
+                    raise ValueError(POST_TYPE_ERROR)
                 if existing:
                     capture_missed(state, only_schedule=existing, retiring=True)
+                    # An edit that changes the format without choosing a post type (the Telegram bot)
+                    # goes back to the first post type of the new format.
+                    if "post_type_id" not in value and value["type"] != existing.get("type"):
+                        existing.pop("post_type_id", None)
                     # Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
                     keep = {} if "instructions" in (command.get("schedule") or {}) else \
                         {"instructions": existing.get("instructions", "")}

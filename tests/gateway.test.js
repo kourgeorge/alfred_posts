@@ -317,6 +317,10 @@ test('post type commands are checked before dispatch', async () => {
     { id: 'pt-2', action: 'save_post_type', post_type_id: 'type-image', revision: 0, post_type: postType },
     { id: 'pt-3', action: 'save_post_type', post_type: { ...postType, format: 'news', source_id: null, targets: ['instagram'] } },
     { id: 'pt-4', action: 'delete_post_type', post_type_id: 'type-image' },
+    // Schedules and new posts choose a post type; null means the first of the format.
+    { id: 'pt-16', action: 'generate', type: 'image', post_type_id: 'simulator' },
+    { id: 'pt-17', action: 'generate', type: 'news', post_type_id: null },
+    { id: 'pt-18', action: 'save_schedule', schedule: { type: 'image', post_type_id: 'simulator', source_id: null } },
   ]) assert.deepEqual(validateCommand(command), command);
   for (const command of [
     { id: 'pt-5', action: 'save_post_type' },
@@ -328,5 +332,7 @@ test('post type commands are checked before dispatch', async () => {
     { id: 'pt-11', action: 'save_post_type', post_type_id: 'bad id', post_type: postType },
     { id: 'pt-12', action: 'save_post_type', revision: -1, post_type: postType },
     { id: 'pt-13', action: 'delete_post_type' },
+    { id: 'pt-14', action: 'generate', type: 'image', post_type_id: '../x' },
+    { id: 'pt-15', action: 'save_schedule', schedule: { type: 'image', post_type_id: 7 } },
   ]) assert.throws(() => validateCommand(command), error => error instanceof HttpError && error.status === 400, JSON.stringify(command));
 });

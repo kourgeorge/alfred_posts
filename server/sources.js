@@ -79,10 +79,23 @@ export function resolveSource(sources, type, sourceId) {
   return ofKind.find(source => source.id === sourceId) ?? ofKind[0] ?? null;
 }
 
+/**
+ * The source a schedule picks from: its own choice, else its post type's source
+ * (the first post type of its format for old schedules), else the first of its type.
+ * (server/post_types.js imports this file, so the post type lookup is repeated here.)
+ */
+export function scheduleSourceId(state, schedule) {
+  if (schedule.source_id) return schedule.source_id;
+  if (!Array.isArray(state?.post_types)) return null;
+  const ofFormat = state.post_types.filter(type => type.format === schedule.type);
+  return (ofFormat.find(type => type.id === schedule.post_type_id) ?? ofFormat[0])?.source_id ?? null;
+}
+
 /** The schedules that would read from this source, including old ones without source_id. */
 export function schedulesUsing(state, sourceId) {
   const sources = sourceList(state);
-  return (state.schedules ?? []).filter(schedule => resolveSource(sources, schedule.type, schedule.source_id ?? null)?.id === sourceId);
+  return (state.schedules ?? []).filter(schedule =>
+    resolveSource(sources, schedule.type, scheduleSourceId(state, schedule))?.id === sourceId);
 }
 
 export const inUseError = schedules =>

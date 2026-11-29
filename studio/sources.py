@@ -92,11 +92,25 @@ def resolve_source(sources, post_type, source_id):
     return next((s for s in of_kind if s.get("id") == source_id), of_kind[0] if of_kind else None)
 
 
+def schedule_source_id(state, schedule):
+    """The source a schedule picks from: its own choice, else its post type's source
+    (the first post type of its format for old schedules), else the first of its type.
+    (studio/post_types.py imports this file, so the post type lookup is repeated here.)"""
+    if schedule.get("source_id"):
+        return schedule["source_id"]
+    types = (state or {}).get("post_types")
+    if not isinstance(types, list):
+        return None
+    of_format = [t for t in types if t.get("format") == schedule.get("type")]
+    chosen = next((t for t in of_format if t.get("id") == schedule.get("post_type_id")), of_format[0] if of_format else None)
+    return (chosen or {}).get("source_id")
+
+
 def schedules_using(state, source_id):
     """The schedules that would read from this source, including old ones without source_id."""
     sources = source_list(state)
     return [s for s in state.get("schedules", [])
-            if (resolve_source(sources, s.get("type"), s.get("source_id")) or {}).get("id") == source_id]
+            if (resolve_source(sources, s.get("type"), schedule_source_id(state, s)) or {}).get("id") == source_id]
 
 
 def in_use_error(schedules):

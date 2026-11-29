@@ -21,9 +21,10 @@ class FakeMedia:
         self.count = 0
         self.last_prompt = None
 
-    def prepare(self, kind, used, prompt=None, **_):
+    def prepare(self, kind, used, prompt=None, folder_id=None, **_):
         self.count += 1
         self.last_prompt = prompt
+        self.last_folder = folder_id
         return {"text": "Caption", "source": {"key": f"{kind}-{self.count}", "name": "A source",
                                               "sha256": digest(b"x")}, "preview": None}
 
@@ -137,6 +138,93 @@ class PostTypesTest(unittest.TestCase):
         self.assertEqual([t["id"] for t in self.store.state["post_types"]], ["type-image", "type-question", "type-news"])
         self.refused({"id": "pt-del-4", "action": "delete_post_type", "post_type_id": "type-video"}, "no longer exists")
         self.assertEqual(post_type_prompt(self.store.state, "video"), DEFAULT_PROMPTS["video"])
+
+
+# Part 2: schedules and Create a post choose a post type.
+SOURCES = [{"id": "lessons", "name": "Lesson photos", "kind": "image", "folder_id": ID, "link": link(ID)},
+           {"id": "sim", "name": "Simulator photos", "kind": "image", "folder_id": OTHER, "link": link(OTHER)}]
+SCHEDULE = {"name": "Simulator mornings", "type": "image", "mode": "draft", "days": [0], "time": "09:00", "timezone": "UTC"}
+
+
+def types():
+    return [{"id": "type-image", "name": "Photo", "format": "image", "prompt": "Photo voice", "source_id": "lessons",
+             "targets": None, "revision": 0},
+            {"id": "simulator", "name": "Simulator posts", "format": "image", "prompt": "Simulator voice", "source_id": "sim",
+             "targets": None, "revision": 0},
+            {"id": "type-news", "name": "News", "format": "news", "prompt": "News voice", "source_id": None,
+             "targets": None, "revision": 0},
+            {"id": "local-news", "name": "Local news", "format": "news", "prompt": "Local news voice", "source_id": None,
+             "targets": None, "revision": 0}]
+
+
+class PostTypesInUseTest(unittest.TestCase):
+    setUp = PostTypesTest.setUp
+    refused = PostTypesTest.refused
+
+    def draft(self, draft_id):
+        return next(d for d in self.store.state["drafts"] if d["id"] == draft_id)
+
+    def test_schedule_with_post_type_uses_its_prompt_source_and_extra_instructions(self):
+        self.store.state.update(sources=SOURCES, post_types=types())
+        self.app.command({"id": "sch-pt-1", "action": "save_schedule",
+                          "schedule": {**SCHEDULE, "post_type_id": "simulator", "source_id": None, "instructions": "Sign as Alfred."}})
+        self.assertEqual(self.store.state["schedules"][0]["post_type_id"], "simulator")
+        # Layers in order: post type prompt, schedule instructions, then the post's style.
+        self.app.command({"id": "gen-sch-1", "action": "generate", "type": "image", "schedule_id": "sch-pt-1",
+                          "caption_style": "funny"})
+        self.assertRegex(self.media.last_prompt,
+                         r"(?s)^Simulator voice\n\nInstructions for this scheduled post:\nSign as Alfred\.\n.*Caption style for this draft: Funny")
+        self.assertEqual(self.media.last_folder, OTHER)
+        self.assertEqual(self.draft("gen-sch-1")["post_type_id"], "simulator")
+        # The schedule can still pick another source.
+        self.app.command({"id": "sch-pt-2", "action": "save_schedule", "schedule_id": "sch-pt-1",
+                          "schedule": {**SCHEDULE, "post_type_id": "simulator", "source_id": "lessons", "instructions": ""}})
+        self.app.command({"id": "gen-sch-2", "action": "generate", "type": "image", "schedule_id": "sch-pt-1"})
+        self.assertEqual(self.media.last_prompt, "Simulator voice")
+        self.assertEqual(self.media.last_folder, ID)
+        # The post type must exist and match the schedule's format.
+        self.refused({"id": "sch-pt-3", "action": "save_schedule", "schedule": {**SCHEDULE, "post_type_id": "nope"}},
+                     "Choose a post type")
+        self.refused({"id": "sch-pt-4", "action": "save_schedule",
+                      "schedule": {**SCHEDULE, "type": "video", "post_type_id": "simulator"}}, "Choose a post type")
+        # A source the schedule reads through its post type cannot be deleted.
+        self.app.command({"id": "sch-pt-5", "action": "save_schedule", "schedule_id": "sch-pt-1",
+                          "schedule": {**SCHEDULE, "post_type_id": "simulator", "source_id": None}})
+        self.refused({"id": "src-del-1", "action": "delete_source", "source_id": "sim"}, "used by: Simulator mornings")
+        # A bot edit that changes the format (no post type sent) goes back to that format's first post type.
+        self.app.command({"id": "sch-pt-6", "action": "save_schedule", "schedule_id": "sch-pt-1",
+                          "schedule": {**SCHEDULE, "type": "video"}})
+        self.assertNotIn("post_type_id", self.store.state["schedules"][0])
+
+    def test_old_schedule_maps_to_built_in_post_type_unchanged(self):
+        old = {"id": "old-1", **SCHEDULE, "enabled": True, "instructions": "Extra."}
+        # Before any post type is saved: the saved format prompt and the first source, as before.
+        self.store.state.update(sources=SOURCES, prompts={"image": "My photo voice"}, schedules=[dict(old)])
+        self.app.command({"id": "gen-old-1", "action": "generate", "type": "image", "schedule_id": "old-1"})
+        self.assertRegex(self.media.last_prompt, r"^My photo voice\n\nInstructions for this scheduled post:\nExtra\.")
+        self.assertEqual(self.media.last_folder, ID)
+        self.assertEqual(self.draft("gen-old-1")["post_type_id"], "type-image")
+        # After post types are saved: the built-in Photo type, and the schedule keeps its own source.
+        self.store.state.update(post_types=types(), schedules=[{**old, "source_id": "sim"}])
+        self.app.command({"id": "gen-old-2", "action": "generate", "type": "image", "schedule_id": "old-1"})
+        self.assertRegex(self.media.last_prompt, r"^Photo voice\n\n")
+        self.assertEqual(self.media.last_folder, OTHER)
+        self.assertEqual(self.draft("gen-old-2")["post_type_id"], "type-image")
+
+    def test_create_a_post_with_a_custom_post_type(self):
+        self.store.state.update(sources=SOURCES, post_types=types())
+        self.app.command({"id": "gen-cp-1", "action": "generate", "type": "image", "post_type_id": "simulator"})
+        self.assertEqual([self.media.last_prompt, self.media.last_folder, self.draft("gen-cp-1")["post_type_id"]],
+                         ["Simulator voice", OTHER, "simulator"])
+        self.app.command({"id": "gen-cp-2", "action": "generate", "type": "image", "post_type_id": "simulator",
+                          "source_id": "lessons"})
+        self.assertEqual([self.media.last_prompt, self.media.last_folder], ["Simulator voice", ID])
+        self.app.command({"id": "gen-cp-3", "action": "generate", "type": "image"})
+        self.assertEqual([self.media.last_prompt, self.media.last_folder, self.draft("gen-cp-3")["post_type_id"]],
+                         ["Photo voice", ID, "type-image"])
+        self.app.command({"id": "gen-cp-4", "action": "generate", "type": "news", "post_type_id": "local-news"})
+        self.assertEqual(self.media.last_prompt, "Local news voice")
+        self.assertEqual([self.draft("gen-cp-4")["type"], self.draft("gen-cp-4")["post_type_id"]], ["news", "local-news"])
 
 
 if __name__ == "__main__":

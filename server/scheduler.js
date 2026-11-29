@@ -6,6 +6,7 @@ export const TYPES = ['image', 'video', 'question'];
 export const INSTRUCTIONS_LIMIT = 2000;
 export const INSTRUCTIONS_ERROR = 'Extra instructions must be text of up to 2,000 characters.';
 export const SOURCE_ERROR = 'Choose a source for this post format.';
+export const POST_TYPE_ERROR = 'Choose a post type for this schedule.';
 export const LATE_LIMIT = 24 * 60 * 60 * 1000;
 const DAY = 24 * 60 * 60 * 1000;
 const formatters = new Map();
@@ -82,6 +83,14 @@ export function validateSchedule(value) {
     if (sourceId !== null && sourceId !== '' && (typeof sourceId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(sourceId)))
       throw new UserError(SOURCE_ERROR);
     result.source_id = sourceId || null;
+  }
+  // The post type this schedule makes (its prompt and default source). Only schedules
+  // that send it get the field; old ones use the first post type of their format.
+  if (Object.hasOwn(value, 'post_type_id')) {
+    const postTypeId = value.post_type_id;
+    if (postTypeId !== null && postTypeId !== '' && (typeof postTypeId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(postTypeId)))
+      throw new UserError(POST_TYPE_ERROR);
+    result.post_type_id = postTypeId || null;
   }
   return result;
 }

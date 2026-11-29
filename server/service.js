@@ -10,9 +10,9 @@ import { captionPrompt, schedulePrompt } from './content.js';
 import { WorkflowError } from './drive.js';
 import { captureMissed, findMissed, remember, runId } from './missed.js';
 import { fetchModels, saveModel } from './models.js';
-import { SOURCE_ERROR, TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
+import { POST_TYPE_ERROR, SOURCE_ERROR, TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
 import { deleteSource, folderFor, resolveSource, saveSource, sourceList } from './sources.js';
-import { deletePostType, postTypePrompt, savePostType, syncFormatPrompt } from './post_types.js';
+import { deletePostType, postTypeList, postTypePrompt, resolvePostType, savePostType, syncFormatPrompt } from './post_types.js';
 import { nowIso } from './store.js';
 import { validateDescription, validateId } from './uploads.js';
 import { UserError, clone, isInt, isoUtc, parseIso, pyLen, pyStr, pyStrip } from './util.js';
@@ -95,7 +95,7 @@ export class Studio {
     return this.mediaPromise;
   }
 
-  async generate(postType, draftId, { scheduleId = null, uploadId = null, description = null, captionStyle = 'default', sourceId = null } = {}) {
+  async generate(postType, draftId, { scheduleId = null, uploadId = null, description = null, captionStyle = 'default', sourceId = null, postTypeId = null } = {}) {
     if (!POST_TYPES.includes(postType)) throw new UserError('Unknown post type.');
     const plan = await this.step(`check drafts for ${draftId}`, async () => {
       const [state] = await this.store.read();
@@ -105,15 +105,19 @@ export class Studio {
         throw new UserError('You have 30 unfinished drafts. Publish or delete some before creating more.');
       const used = [...(state.posted[postType] ?? []), ...state.drafts
         .filter(d => d.type === postType && d.status !== 'deleted').map(d => d.source.key)];
-      // The post type's own prompt (until schedules pick one: the first of this format).
-      let prompt = captionPrompt(postType, postTypePrompt(state, postType), captionStyle);
-      // A schedule run adds that schedule's own instructions for this post only.
+      // The post type: the schedule's (or composer's) choice; old schedules use the first of this format.
       const schedule = scheduleId ? (state.schedules ?? []).find(s => s.id === scheduleId) : null;
+      const chosen = schedule ? schedule.post_type_id ?? null : postTypeId;
+      const type = resolvePostType(postTypeList(state), postType, chosen);
+      // Prompt layers, in order: the post type's prompt, the schedule's own
+      // instructions, then this post's caption style.
+      let prompt = postTypePrompt(state, postType, chosen);
       if (schedule) prompt = schedulePrompt(postType, prompt, schedule.instructions);
-      // The Drive folder: the schedule's (or composer's) source, else the first of this type.
-      const folder = uploadId || !TYPES.includes(postType) ? null
-        : folderFor(state, postType, schedule ? schedule.source_id ?? null : sourceId);
-      return { used, prompt, selection: state.prompts?.news_selection ?? null, folder };
+      prompt = captionPrompt(postType, prompt, captionStyle);
+      // The Drive folder: the schedule's (or composer's) source, else the post type's, else the first of this type.
+      const chosenSource = (schedule ? schedule.source_id : sourceId) || type?.source_id || null;
+      const folder = uploadId || !TYPES.includes(postType) ? null : folderFor(state, postType, chosenSource);
+      return { used, prompt, selection: state.prompts?.news_selection ?? null, folder, postTypeId: type?.id ?? null };
     });
     if (plan.existing) return plan.existing;
     let prepared;
@@ -132,7 +136,7 @@ export class Studio {
     return this.step('save draft', () => this.store.change(state => {
       if (!state.drafts.some(d => d.id === draftId))
         state.drafts.unshift({ id: draftId, type: postType, status: 'draft', revision: 1, created_at: nowIso(),
-          schedule_id: scheduleId, caption_style: captionStyle, ...prepared });
+          schedule_id: scheduleId, post_type_id: plan.postTypeId, caption_style: captionStyle, ...prepared });
       return draftId;
     }));
   }
@@ -312,11 +316,11 @@ export class Studio {
     }
     if (action === 'generate')
       return this.generate(command.type, command.id, { scheduleId: command.schedule_id ?? null, sourceId: command.source_id ?? null,
-        captionStyle: Object.hasOwn(command, 'caption_style') ? command.caption_style : 'default' });
+        postTypeId: command.post_type_id ?? null, captionStyle: Object.hasOwn(command, 'caption_style') ? command.caption_style : 'default' });
     if (action === 'generate_upload') {
       validateId(command.upload_id);
       return this.generate(command.type, command.id, { uploadId: command.upload_id, description: command.description ?? null,
-        captionStyle: Object.hasOwn(command, 'caption_style') ? command.caption_style : 'default' });
+        postTypeId: command.post_type_id ?? null, captionStyle: Object.hasOwn(command, 'caption_style') ? command.caption_style : 'default' });
     }
     if (action === 'create_upload_draft') return this.createUploadDraft(command);
     if (action === 'replace_media') return this.replaceMedia(command);
@@ -345,8 +349,14 @@ export class Studio {
           const existing = state.schedules.find(s => s.id === scheduleId);
           if (value.source_id && resolveSource(sourceList(state), value.type, value.source_id)?.id !== value.source_id)
             throw new UserError(SOURCE_ERROR);
+          // The chosen post type must exist and make posts of the schedule's format.
+          if (value.post_type_id && postTypeList(state).find(t => t.id === value.post_type_id)?.format !== value.type)
+            throw new UserError(POST_TYPE_ERROR);
           if (existing) {
             await captureMissed(state, now, { onlySchedule: existing, retiring: true });
+            // An edit that changes the format without choosing a post type (the Telegram bot)
+            // goes back to the first post type of the new format.
+            if (!Object.hasOwn(value, 'post_type_id') && value.type !== existing.type) delete existing.post_type_id;
             // Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
             const keep = Object.hasOwn(command.schedule ?? {}, 'instructions') ? {} : { instructions: existing.instructions ?? '' };
             Object.assign(existing, value, { starts_at: isoUtc(now) }, keep);

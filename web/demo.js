@@ -118,7 +118,7 @@ export function demoCommand(state, command) {
           publisher:'bbc.com',region:'world',source_date:new Date().toISOString(),media_kind:'image'},
         text:'דוגמה בלבד: איך יכולה תחבורה חכמה לשנות את הדרך שלנו? 🚍\n\nזהו פוסט לדוגמה, ולא דיווח על אירוע אמיתי. במצב הרגיל אלפרד מחפש חדשות עדכניות, בוחר כתבה עם תמונה ומכין טקסט שמבוסס על המקור.\n\nמה הייתם רוצים לשפר בתחבורה באזור שלכם?\n\nhttps://www.bbc.com/news/topics/cg41ylwvggnt',
       }:demoState().drafts.find(d => d.type === command.type);
-      state.drafts.unshift({...sample, id: command.id, created_at: new Date().toISOString(),
+      state.drafts.unshift({...sample, id: command.id, created_at: new Date().toISOString(), post_type_id: command.post_type_id ?? null,
         caption_style:command.caption_style??'default',text:styledSample(sample.text,command.caption_style)});
       result = command.id; break;
     }

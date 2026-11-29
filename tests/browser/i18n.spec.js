@@ -67,7 +67,7 @@ for (const language of ['he', 'ar']) for (const width of [320, 390, 844, 1440]) 
     const saturday = page.locator('.day-picker label').filter({ has: page.locator('input[value="5"]') });
     await saturday.tap();
     await expect(saturday.locator('input')).toBeChecked();
-    await expect(page.locator('#schedule-type')).toHaveValue('image');
+    await expect(page.locator('#schedule-type')).toHaveValue('type-image');
     await fits(page, width);
     await page.getByRole('button', { name: label(language, 'Save schedule'), exact: true }).tap();
     const card = page.locator('.schedule-card').filter({ hasText: 'تجربة עברית' });

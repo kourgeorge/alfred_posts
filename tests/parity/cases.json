@@ -810,6 +810,88 @@
     "source_id": 5
    },
    "error": "Choose a source for this post format."
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "post_type_id": "simulator",
+    "source_id": null
+   },
+   "value": {
+    "name": "Morning",
+    "type": "image",
+    "mode": "draft",
+    "timezone": "UTC",
+    "time": "09:00",
+    "days": [
+     0
+    ],
+    "enabled": true,
+    "instructions": "",
+    "source_id": null,
+    "post_type_id": "simulator"
+   }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "post_type_id": ""
+   },
+   "value": {
+    "name": "Morning",
+    "type": "image",
+    "mode": "draft",
+    "timezone": "UTC",
+    "time": "09:00",
+    "days": [
+     0
+    ],
+    "enabled": true,
+    "instructions": "",
+    "post_type_id": null
+   }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "post_type_id": "bad id"
+   },
+   "error": "Choose a post type for this schedule."
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "post_type_id": 5
+   },
+   "error": "Choose a post type for this schedule."
   }
  ],
  "caption_prompt": [

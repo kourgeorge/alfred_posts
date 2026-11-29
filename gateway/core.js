@@ -196,6 +196,11 @@ export function validateCommand(command) {
     || (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
       && !optionalSourceId(command.schedule.source_id)))
     throw new HttpError(400, 'Choose a source for this post format.');
+  // The post type a schedule or a new post uses (missing or null: the first of its format).
+  if ((['generate', 'generate_upload'].includes(command.action) && !optionalSourceId(command.post_type_id))
+    || (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
+      && !optionalSourceId(command.schedule.post_type_id)))
+    throw new HttpError(400, 'Choose a post type.');
   if (command.action === 'save_model' && (typeof command.model !== 'string'
     || !/^[a-zA-Z0-9._-]{1,150}$/.test(command.model)
     || !Number.isInteger(command.revision) || command.revision < 0))

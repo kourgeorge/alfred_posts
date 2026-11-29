@@ -71,7 +71,7 @@ test('recurring schedule can be created, paused, edited and deleted', async ({pa
   await page.getByRole('link',{name:'Schedule',exact:true}).click();
   await page.getByRole('button',{name:'Add a schedule'}).click();
   await page.getByLabel('Schedule name').fill('Evening video');
-  await page.getByLabel('Post format').selectOption('video');
+  await page.getByLabel('Post type',{exact:true}).selectOption({label:'Video'});
   await page.getByLabel('Preferred time').fill('18:30');
   await page.getByLabel('When it’s time').selectOption('publish');
   await expect(page.locator('#mode-hint')).toContainText('without a manual review');
@@ -134,9 +134,9 @@ test('a Drive source added in Settings can be chosen in a schedule and loads bac
   const select=page.getByLabel('Source',{exact:true});
   // Only sources of the chosen post type are offered.
   await expect(select.locator('option')).toHaveText(['Photos','Lesson photos']);
-  await page.getByLabel('Post format').selectOption('video');
+  await page.getByLabel('Post type',{exact:true}).selectOption({label:'Video'});
   await expect(select.locator('option')).toHaveText(['Videos']);
-  await page.getByLabel('Post format').selectOption('image');
+  await page.getByLabel('Post type',{exact:true}).selectOption({label:'Photo'});
   await select.selectOption({label:'Lesson photos'});
   await page.getByRole('button',{name:'Save schedule'}).click();
   const card=page.locator('.schedule-card').filter({hasText:'From lessons'});
@@ -619,6 +619,50 @@ test('a new post type gets its own prompt and source, saves and loads back; one 
   await page.getByRole('dialog').getByRole('button',{name:'Delete post type',exact:true}).click();
   await expect(page.locator('#toast')).toContainText('Post type deleted');
   await expect(page.locator('.post-type-picker .format-option')).toHaveText(['Photo','Video','Question','News','Arabic videos']);
+  expect(errors).toEqual([]);
+});
+
+test('a schedule and a new post use the owner’s post type; the schedule keeps it after a reload',async({page})=> {
+  const remote=demoState();let sent;
+  const folder=(id,name,kind,folderId)=>({id,name,kind,folder_id:folderId,link:`https://drive.google.com/drive/folders/${folderId}`});
+  remote.sources=[folder('drive-image','Photos','image','1AbC-dEf_GhIjKlMn'),folder('simulator','Simulator photos','image','9ZyXwVuTsRqPoNm'),
+    folder('drive-video','Videos','video','5QwErTyUiOpAsDf')];
+  remote.post_types.push({id:'simulator-posts',name:'Simulator posts',format:'image',prompt:'Simulator voice',source_id:'simulator',targets:null,revision:0});
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await mockGateway(page,remote,command=>{sent=command;});
+  const open=async()=>{await page.getByLabel('Password',{exact:true}).fill('test-password');
+    await page.getByRole('button',{name:'Open studio'}).click();await page.getByRole('link',{name:'Schedule',exact:true}).click();};
+  await page.goto('/');await open();
+  // Old schedules (format only) show the built-in post type of their format.
+  await expect(page.locator('.schedule-card').filter({hasText:'Morning driving tips'}).locator('.post-type-name')).toHaveText('Photo');
+  await page.getByRole('button',{name:'Add a schedule'}).click();
+  const type=page.getByLabel('Post type',{exact:true});
+  await expect(type.locator('option')).toHaveText(['Photo','Video','Question','Arabic videos','Simulator posts']);
+  await page.getByLabel('Schedule name').fill('Simulator mornings');
+  await type.selectOption({label:'Simulator posts'});
+  // The source starts as the post type's own.
+  await expect(page.getByLabel('Source',{exact:true})).toHaveValue('simulator');
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  const card=page.locator('.schedule-card').filter({hasText:'Simulator mornings'});
+  await expect(card.locator('.post-type-name')).toHaveText('Simulator posts');
+  expect(sent).toMatchObject({action:'save_schedule',schedule:{type:'image',post_type_id:'simulator-posts',source_id:null}});
+  await page.reload();await open();
+  await expect(card.locator('.post-type-name')).toHaveText('Simulator posts');
+  await expect(page.locator('.week-event').filter({hasText:'Simulator mornings'}).first()).toContainText('Simulator posts');
+  await card.getByRole('button',{name:'Edit Simulator mornings'}).click();
+  await expect(page.getByLabel('Post type',{exact:true})).toHaveValue('simulator-posts');
+  await expect(page.getByLabel('Source',{exact:true})).toHaveValue('simulator');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+
+  // Create a post: the post type gives the source, and the draft records it.
+  await page.getByRole('link',{name:'Create a post',exact:true}).click();
+  await page.getByRole('button',{name:'Simulator posts',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Simulator posts',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#post-source')).toHaveValue('simulator');
+  await page.getByRole('button',{name:'Generate photo draft'}).click();
+  await expect(page.locator('#caption')).toBeVisible();
+  expect(sent).toMatchObject({action:'generate',type:'image',post_type_id:'simulator-posts',source_id:'simulator'});
+  expect(remote.drafts[0].post_type_id).toBe('simulator-posts');
   expect(errors).toEqual([]);
 });
 
