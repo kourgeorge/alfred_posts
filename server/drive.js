@@ -84,20 +84,23 @@ export class Google {
 
   choice(items) { return items[Math.floor(this.random() * items.length)]; }
 
-  async pickImage(postedIds) {
-    const files = await this.listFiles(this.config.drive_folder_id_image, "mimeType contains 'image/'");
+  // folderId: the chosen source's Drive folder; empty means the old setting in config.
+  async pickImage(postedIds, folderId = null) {
+    const files = await this.listFiles(folderId || this.config.drive_folder_id_image, "mimeType contains 'image/'");
     return this.choice(unposted(files, postedIds));
   }
 
-  async pickVideo(postedIds) {
-    const files = await this.listFiles(this.config.drive_folder_id_video, "mimeType contains 'video/'", ', size');
+  async pickVideo(postedIds, folderId = null) {
+    const folder = folderId || this.config.drive_folder_id_video;
+    const files = await this.listFiles(folder, "mimeType contains 'video/'", ', size');
     const small = files.filter(f => Number(f.size ?? 0) < MAX_VIDEO_SIZE_BYTES);
-    if (!small.length) throw new WorkflowError(`No videos under ${MAX_VIDEO_SIZE_BYTES / 1024 / 1024}MB found in Drive folder ${this.config.drive_folder_id_video}.`);
+    if (!small.length) throw new WorkflowError(`No videos under ${MAX_VIDEO_SIZE_BYTES / 1024 / 1024}MB found in Drive folder ${folder}.`);
     return this.choice(unposted(small, postedIds));
   }
 
-  async pickQuestion(postedIds) {
-    const forms = await this.listFiles(this.config.drive_folder_id_questions, "mimeType = 'application/vnd.google-apps.form'");
+  async pickQuestion(postedIds, folderId = null) {
+    const folder = folderId || this.config.drive_folder_id_questions;
+    const forms = await this.listFiles(folder, "mimeType = 'application/vnd.google-apps.form'");
     const tried = new Set();
     let fallback = null;
     const attempts = Math.min(MAX_QUESTION_FORM_ATTEMPTS, forms.length);
@@ -114,7 +117,7 @@ export class Google {
       fallback ??= { form_title: title, ...this.choice(questions) };
     }
     if (fallback) return fallback;
-    throw new WorkflowError(`No question with an image found after checking ${tried.size} form(s) in Drive folder ${this.config.drive_folder_id_questions}.`);
+    throw new WorkflowError(`No question with an image found after checking ${tried.size} form(s) in Drive folder ${folder}.`);
   }
 }
 

@@ -1,4 +1,5 @@
 import { dueTasks, inZone } from './utils.js';
+import { deleteSource, saveSource } from '../server/sources.js';
 
 const styleOpenings = {
   neutral: 'נהיגה בטוחה מבוססת על תשומת לב ועל תרגול הרגלים נכונים.',
@@ -141,6 +142,9 @@ export function demoCommand(state, command) {
       else state.schedules.push({...command.schedule, id: command.id, starts_at:new Date().toISOString()});
       break;
     }
+    // The same rules as the servers: link checks, migration, and in-use protection.
+    case 'save_source': result = saveSource(state, command); break;
+    case 'delete_source': deleteSource(state, command); break;
     case 'toggle_schedule': Object.assign(state.schedules.find(s => s.id === command.schedule_id), {enabled:command.enabled, starts_at:new Date().toISOString()}); break;
     case 'delete_schedule': state.schedules = state.schedules.filter(s => s.id !== command.schedule_id); break;
   }

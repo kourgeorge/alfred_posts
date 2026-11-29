@@ -463,10 +463,32 @@ model edits are rejected. The standalone CLI keeps its environment configuration
 
 Settings can replace the Facebook Page token, Page ID, Instagram account ID
 (see [Instagram](#instagram)), OpenAI API key, Google
-service account JSON, and source folder IDs. Blank fields leave existing values in
+service account JSON. Blank fields leave existing values in
 place. Existing secret values cannot be retrieved through the website.
 
-Page ID and folder IDs appear as editable saved values. Models are managed in the
+### Google Drive sources
+
+**Settings → Google Drive & Forms → Sources** lists the shared Drive folders posts
+are picked from. Each source has a name, a folder link and what it holds (photos,
+videos or question forms). Paste a folder share link
+(`https://drive.google.com/drive/folders/<ID>?usp=sharing`, also the `/u/0/` form)
+or a bare folder ID; anything else is refused. Add, rename, change the link, or
+delete a source there. A source that a schedule still reads from cannot be
+deleted (or switched to another post type); the dialog names those schedules.
+
+The schedule form and **Create a post** (Existing resources) have a **Source**
+choice listing the sources of the chosen post type. Schedules save it as
+`source_id`. A schedule without one (older schedules) uses the first source of its
+type. Share every source folder, and each question form, with the service account.
+
+The list is saved in private `state.json` (`sources`). Until it is first changed,
+the studio shows sources made from the old `DRIVE_FOLDER_ID`, `DRIVE_FOLDER_ID_VIDEO`
+and `DRIVE_FOLDER_ID_QUESTIONS` settings ("Photos", "Videos", "Questions", only
+those that are set), and posts keep reading from those folders. The first change
+saves those sources plus your change. The same variables still seed the list on
+GitHub Actions and Cloudflare runs when no list is saved.
+
+Page ID appears as an editable saved value. Models are managed in the
 separate **AI model** section. The worker copies eight allowlisted non-secret fields
 (including the legacy model values for migration) into private state at
 the beginning of each run. **Refresh saved values** requests a worker check to load

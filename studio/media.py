@@ -88,12 +88,13 @@ class MediaService:
             source["description"] = validate_description(description)
         return {"source": source, "text": text, "preview": preview}
 
-    def prepare(self, post_type, posted, prompt=None, *, selection_prompt=None):
+    def prepare(self, post_type, posted, prompt=None, *, selection_prompt=None, folder_id=None):
+        """folder_id: the chosen Drive source's folder; empty means the old setting in config."""
         c = self.config
         if post_type == "news":
             return NewsService(c).prepare(posted, prompt=prompt, selection_prompt=selection_prompt)
         if post_type == "question":
-            item = drive.pick_question(c, posted_ids=set(posted))
+            item = drive.pick_question(c, posted_ids=set(posted), folder_id=folder_id)
             data = google_image(item["question"]["image"])
             source = {"key": drive.question_key(item), "form_id": item["form_id"],
                       "question_id": item["question_id"], "name": item["form_title"],
@@ -101,7 +102,8 @@ class MediaService:
                       "url": f"https://docs.google.com/forms/d/{item['form_id']}/edit"}
             text = content.generate_question_post_text(c, item, system_prompt=prompt)
         else:
-            item = (drive.pick_video if post_type == "video" else drive.pick_image)(c, posted_ids=set(posted))
+            item = (drive.pick_video if post_type == "video" else drive.pick_image)(
+                c, posted_ids=set(posted), folder_id=folder_id)
             data = drive.download_drive_file(c, item["id"])
             source = {"key": item["id"], "id": item["id"], "name": item["name"],
                       "url": f"https://drive.google.com/file/d/{item['id']}/view"}

@@ -40,7 +40,8 @@ for (const width of [1440,390]) test(`saved settings and replacement visibility 
   });
   await openSettings(page);
   await expect(page.getByLabel('Facebook page ID',{exact:true})).toHaveValue('1234567890');
-  await expect(page.getByLabel('Photo folder ID',{exact:true})).toHaveValue('demo-photo-folder');
+  // The old folder settings show as named sources until a list is saved.
+  await expect(page.locator('.source-row').filter({hasText:'Photos'})).toContainText('https://drive.google.com/drive/folders/demo-photo-folder');
   await expect(page.getByRole('button',{name:'Choose the model for all posts'})).toBeVisible();
   await expect(page.getByLabel('API key',{exact:true})).toHaveValue('');
   await expect(page.getByLabel('Page access token',{exact:true})).toHaveValue('');
@@ -99,7 +100,7 @@ test('refresh loads older installations and polling preserves in-progress edits'
   remote.connection_settings.values.DRIVE_FOLDER_ID='updated-photo-folder';
   await page.clock.fastForward(9000);
   await expect(page.getByLabel('Facebook page ID',{exact:true})).toHaveValue('111111');
-  await expect(page.getByLabel('Photo folder ID',{exact:true})).toHaveValue('updated-photo-folder');
+  await expect(page.locator('.source-row').filter({hasText:'Photos'})).toContainText('updated-photo-folder');
   await expect(page.getByLabel('API key',{exact:true})).toHaveValue('unsaved-key');
   await page.getByRole('button',{name:'Refresh saved values',exact:true}).click();
   await expect(page.locator('#toast')).toContainText('Save or clear your changes');

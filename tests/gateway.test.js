@@ -285,3 +285,26 @@ test('post targets accept facebook and instagram only, once each, and default wh
       assert.throws(() => validateCommand(make(targets)), error => error instanceof HttpError && error.status === 400);
   }
 });
+
+test('Drive source commands and source choices are checked before dispatch', async () => {
+  const { validateCommand, HttpError } = await import('../gateway/core.js');
+  const source = { name: 'Lesson photos', kind: 'image', link: 'https://drive.google.com/drive/folders/1AbC-dEf_GhIjK?usp=sharing' };
+  for (const command of [
+    { id: 'src-1', action: 'save_source', source },
+    { id: 'src-2', action: 'save_source', source_id: 'drive-image', source },
+    { id: 'src-3', action: 'delete_source', source_id: 'drive-image' },
+    { id: 'gen-1', action: 'generate', type: 'image', source_id: 'drive-image' },
+    { id: 'gen-2', action: 'generate', type: 'image', source_id: null },
+    { id: 'rec-1', action: 'save_schedule', schedule: { type: 'image', source_id: 'src-1' } },
+  ]) assert.deepEqual(validateCommand(command), command);
+  for (const command of [
+    { id: 'src-4', action: 'save_source' },
+    { id: 'src-5', action: 'save_source', source: { ...source, kind: 'news' } },
+    { id: 'src-6', action: 'save_source', source: { ...source, name: ' ' } },
+    { id: 'src-7', action: 'save_source', source: { ...source, link: 7 } },
+    { id: 'src-8', action: 'save_source', source_id: 'bad id', source },
+    { id: 'src-9', action: 'delete_source' },
+    { id: 'gen-3', action: 'generate', type: 'image', source_id: '../x' },
+    { id: 'rec-2', action: 'save_schedule', schedule: { type: 'image', source_id: 5 } },
+  ]) assert.throws(() => validateCommand(command), error => error instanceof HttpError && error.status === 400, JSON.stringify(command));
+});

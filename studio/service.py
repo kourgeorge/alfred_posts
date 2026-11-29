@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
-from studio.scheduler import TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
+from studio.sources import delete_source, folder_for, resolve_source, save_source, source_list
+from studio.scheduler import SOURCE_ERROR, TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
 from studio.store import now_iso
 from studio.models import fetch_models, save_model
@@ -127,7 +128,7 @@ class Studio:
         return self._media
 
     def generate(self, post_type, draft_id, schedule_id=None, upload_id=None, description=None, caption_style="default",
-                 targets=None):
+                 targets=None, source_id=None):
         if post_type not in POST_TYPES:
             raise ValueError("Unknown post type.")
         if targets is not None:
@@ -156,7 +157,10 @@ class Studio:
             prepared = self.media.prepare(post_type, used, prompt=prompt,
                                           selection_prompt=state.get("prompts", {}).get("news_selection"))
         else:
-            prepared = self.media.prepare(post_type, used, prompt=prompt)
+            # The Drive folder: the schedule's (or composer's) source, else the first of this type.
+            folder = folder_for(state, post_type, schedule.get("source_id") if schedule else source_id)
+            extra = {"folder_id": folder} if folder else {}
+            prepared = self.media.prepare(post_type, used, prompt=prompt, **extra)
         draft = {"id": draft_id, "type": post_type, "status": "draft", "revision": 1,
                  "created_at": now_iso(), "schedule_id": schedule_id, "caption_style": caption_style, **prepared}
         if targets is not None:
@@ -411,7 +415,8 @@ class Studio:
             return self.store.change(save_prompt)
         if action == "generate":
             return self.generate(command.get("type"), command["id"], command.get("schedule_id"),
-                                 caption_style=command.get("caption_style", "default"), targets=command.get("targets"))
+                                 caption_style=command.get("caption_style", "default"), targets=command.get("targets"),
+                                 source_id=command.get("source_id"))
         if action == "generate_upload":
             validate_id(command.get("upload_id"))
             return self.generate(command.get("type"), command["id"], upload_id=command["upload_id"],
@@ -443,6 +448,9 @@ class Studio:
             def save(state):
                 schedule_id = command.get("schedule_id") or command["id"]
                 existing = next((s for s in state["schedules"] if s["id"] == schedule_id), None)
+                if value.get("source_id") and (resolve_source(source_list(state), value["type"], value["source_id"])
+                                               or {}).get("id") != value["source_id"]:
+                    raise ValueError(SOURCE_ERROR)
                 if existing:
                     capture_missed(state, only_schedule=existing, retiring=True)
                     # Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
@@ -455,6 +463,10 @@ class Studio:
                     state["schedules"].append({"id": schedule_id, "created_at": now_iso(), "starts_at": now_iso(), **value})
                 return schedule_id
             return self.store.change(save)
+        if action == "save_source":
+            return self.store.change(lambda state: save_source(state, command))
+        if action == "delete_source":
+            return self.store.change(lambda state: delete_source(state, command))
         if action in ("toggle_schedule", "delete_schedule"):
             def change(state):
                 item = next((s for s in state["schedules"] if s["id"] == command.get("schedule_id")), None)

@@ -704,6 +704,112 @@
     "enabled": true,
     "instructions": "פנה למורי הנהיגה\nחתימה: Easy Drive"
    }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "source_id": "drive-image"
+   },
+   "value": {
+    "name": "Morning",
+    "type": "image",
+    "mode": "draft",
+    "timezone": "UTC",
+    "time": "09:00",
+    "days": [
+     0
+    ],
+    "enabled": true,
+    "instructions": "",
+    "source_id": "drive-image"
+   }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "source_id": null
+   },
+   "value": {
+    "name": "Morning",
+    "type": "image",
+    "mode": "draft",
+    "timezone": "UTC",
+    "time": "09:00",
+    "days": [
+     0
+    ],
+    "enabled": true,
+    "instructions": "",
+    "source_id": null
+   }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "source_id": ""
+   },
+   "value": {
+    "name": "Morning",
+    "type": "image",
+    "mode": "draft",
+    "timezone": "UTC",
+    "time": "09:00",
+    "days": [
+     0
+    ],
+    "enabled": true,
+    "instructions": "",
+    "source_id": null
+   }
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "source_id": "bad id"
+   },
+   "error": "Choose a source for this post format."
+  },
+  {
+   "input": {
+    "name": "Morning",
+    "type": "image",
+    "time": "09:00",
+    "timezone": "UTC",
+    "mode": "draft",
+    "days": [
+     0
+    ],
+    "source_id": 5
+   },
+   "error": "Choose a source for this post format."
   }
  ],
  "caption_prompt": [
@@ -748,6 +854,157 @@
   {
    "message": "Timeout",
    "result": "The operation failed. Check credentials and the workflow log, then refresh the dashboard."
+  }
+ ],
+ "drive_links": [
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123?usp=sharing",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "https://drive.google.com/drive/u/0/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123?usp=drive_link",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "https://drive.google.com/drive/u/12/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123/",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123#heading",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "  1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123\n",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+  },
+  {
+   "link": "demo-photo-folder",
+   "folder_id": "demo-photo-folder"
+  },
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123?usp=sharing x",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123?x=א",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://drive.google.com/drive/u/123/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "http://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://drive.google.com.evil.example/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://drive.google.com/file/d/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123/view",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://docs.google.com/forms/d/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123/edit",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123/extra",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "short",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "١٢٣٤٥٦٧٨٩٠",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123\n1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  },
+  {
+   "link": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "error": "Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID."
+  }
+ ],
+ "seed_sources": [
+  {
+   "values": {},
+   "sources": []
+  },
+  {
+   "values": {
+    "DRIVE_FOLDER_ID": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+   },
+   "sources": [
+    {
+     "id": "drive-image",
+     "name": "Photos",
+     "kind": "image",
+     "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+     "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+    }
+   ]
+  },
+  {
+   "values": {
+    "DRIVE_FOLDER_ID": " demo-photo-folder ",
+    "DRIVE_FOLDER_ID_VIDEO": "",
+    "DRIVE_FOLDER_ID_QUESTIONS": "q"
+   },
+   "sources": [
+    {
+     "id": "drive-image",
+     "name": "Photos",
+     "kind": "image",
+     "folder_id": "demo-photo-folder",
+     "link": "https://drive.google.com/drive/folders/demo-photo-folder"
+    },
+    {
+     "id": "drive-question",
+     "name": "Questions",
+     "kind": "question",
+     "folder_id": "q",
+     "link": "https://drive.google.com/drive/folders/q"
+    }
+   ]
+  },
+  {
+   "values": {
+    "DRIVE_FOLDER_ID_VIDEO": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123?usp=sharing",
+    "DRIVE_FOLDER_ID_QUESTIONS": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+   },
+   "sources": [
+    {
+     "id": "drive-video",
+     "name": "Videos",
+     "kind": "video",
+     "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+     "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+    },
+    {
+     "id": "drive-question",
+     "name": "Questions",
+     "kind": "question",
+     "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+     "link": "https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+    }
+   ]
   }
  ]
 }

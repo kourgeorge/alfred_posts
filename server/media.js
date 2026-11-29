@@ -56,19 +56,21 @@ export class MediaService {
     return { source, text, preview };
   }
 
-  async prepare(postType, posted, prompt, selectionPrompt) {
+  /** folderId: the chosen Drive source's folder; empty means the old setting in config. */
+  async prepare(postType, posted, prompt, selectionPrompt, folderId = null) {
     const config = this.config;
     if (postType === 'news')
       return new NewsService(config, { images: this.images, step: this.step }).prepare(posted, prompt, selectionPrompt);
     let source, text, data;
     if (postType === 'question') {
-      const item = await this.google.pickQuestion(new Set(posted));
+      const item = await this.google.pickQuestion(new Set(posted), folderId);
       data = await googleImage(item.question.image);
       source = { key: questionKey(item), form_id: item.form_id, question_id: item.question_id, name: item.form_title,
         question: item.question.text, answers: item.answers, url: `https://docs.google.com/forms/d/${item.form_id}/edit` };
       text = await content.questionText(config, item, prompt);
     } else {
-      const item = await (postType === 'video' ? this.google.pickVideo(new Set(posted)) : this.google.pickImage(new Set(posted)));
+      const item = await (postType === 'video' ? this.google.pickVideo(new Set(posted), folderId)
+        : this.google.pickImage(new Set(posted), folderId));
       data = await this.google.download(item.id);
       source = { key: item.id, id: item.id, name: item.name, url: `https://drive.google.com/file/d/${item.id}/view` };
       text = postType === 'video' ? await content.videoText(config, item.name, prompt)

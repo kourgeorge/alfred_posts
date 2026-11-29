@@ -18,6 +18,8 @@ class Config:
     openai_model_question: str
     google_api_key: str | None
     google_service_account_file: str | None
+    # The old fixed folders. The studio picks from named sources (studio/sources.py) and
+    # uses these only until a source list is saved; they also seed that list.
     drive_folder_id_image: str
     drive_folder_id_video: str
     drive_folder_id_questions: str

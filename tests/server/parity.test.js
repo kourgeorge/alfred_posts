@@ -7,6 +7,7 @@ import { articleKey, publicUrl } from '../../server/news.js';
 import { dueSlot, recentSlots, validateSchedule } from '../../server/scheduler.js';
 import { safeError } from '../../server/service.js';
 import { captionPrompt } from '../../server/content.js';
+import { parseDriveFolder, seedSources } from '../../server/sources.js';
 import { isoUtc, parseIso } from '../../server/util.js';
 
 const CASES = JSON.parse(readFileSync(new URL('../parity/cases.json', import.meta.url), 'utf8'));
@@ -31,6 +32,14 @@ test('schedule validation messages match Python', () => {
     if ('error' in c) assert.throws(() => validateSchedule(c.input), error => error.message === c.error, JSON.stringify(c));
     else assert.deepEqual(validateSchedule(c.input), c.value);
   }
+});
+
+test('Drive folder links and sources seeded from the old settings match Python', () => {
+  for (const c of CASES.drive_links) {
+    if ('error' in c) assert.throws(() => parseDriveFolder(c.link), error => error.message === c.error, JSON.stringify(c));
+    else assert.equal(parseDriveFolder(c.link), c.folder_id, JSON.stringify(c));
+  }
+  for (const c of CASES.seed_sources) assert.deepEqual(seedSources(c.values), c.sources);
 });
 
 test('caption styles and safe error messages match Python', () => {

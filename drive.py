@@ -89,20 +89,22 @@ def _unposted(files: list[dict], posted_ids: set[str]) -> list[dict]:
     return fresh or files
 
 
-def pick_image(config: Config, posted_ids: set[str] = frozenset()) -> dict:
-    files = list_drive_files(config, config.drive_folder_id_image, "mimeType contains 'image/'")
+# folder_id: the chosen source's Drive folder; empty means the old setting in config.
+def pick_image(config: Config, posted_ids: set[str] = frozenset(), folder_id: str | None = None) -> dict:
+    files = list_drive_files(config, folder_id or config.drive_folder_id_image, "mimeType contains 'image/'")
     return random.choice(_unposted(files, posted_ids))
 
 
-def pick_video(config: Config, posted_ids: set[str] = frozenset()) -> dict:
+def pick_video(config: Config, posted_ids: set[str] = frozenset(), folder_id: str | None = None) -> dict:
+    folder = folder_id or config.drive_folder_id_video
     files = list_drive_files(
-        config, config.drive_folder_id_video, "mimeType contains 'video/'", extra_fields=", size"
+        config, folder, "mimeType contains 'video/'", extra_fields=", size"
     )
     small_enough = [f for f in files if int(f.get("size", 0)) < MAX_VIDEO_SIZE_BYTES]
     if not small_enough:
         raise WorkflowError(
             f"No videos under {MAX_VIDEO_SIZE_BYTES // (1024 * 1024)}MB found in Drive folder "
-            f"{config.drive_folder_id_video}."
+            f"{folder}."
         )
     return random.choice(_unposted(small_enough, posted_ids))
 
@@ -133,16 +135,17 @@ def question_key(question: dict) -> str:
     return f"{question['form_id']}:{question['question_id']}"
 
 
-def pick_question(config: Config, posted_ids: set[str] = frozenset()) -> dict:
+def pick_question(config: Config, posted_ids: set[str] = frozenset(), folder_id: str | None = None) -> dict:
     """Pick a random Google Form from the questions folder, fetch its content via
     the Forms API, and return one random question that has an image. Retries with
     a different random form if the one picked has no qualifying questions —
     mirrors the "If no questions with image retry" loop in the n8n workflow.
     Prefers a question not already in posted_ids; falls back to a repeat only if
     every qualifying question found during the search has already been posted."""
+    folder = folder_id or config.drive_folder_id_questions
     forms = list_drive_files(
         config,
-        config.drive_folder_id_questions,
+        folder,
         "mimeType = 'application/vnd.google-apps.form'",
     )
     forms_service = build_forms_service(config)
@@ -174,5 +177,5 @@ def pick_question(config: Config, posted_ids: set[str] = frozenset()) -> dict:
 
     raise WorkflowError(
         f"No question with an image found after checking {len(tried_ids)} form(s) in Drive "
-        f"folder {config.drive_folder_id_questions}."
+        f"folder {folder}."
     )

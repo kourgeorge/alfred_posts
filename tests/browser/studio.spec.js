@@ -111,6 +111,47 @@ test('schedule extra instructions save and load back with line breaks', async ({
   await expect(card.locator('.schedule-instructions-marker')).toHaveCount(0);
 });
 
+test('a Drive source added in Settings can be chosen in a schedule and loads back', async ({page}) => {
+  await demo(page);
+  await page.getByRole('link',{name:'Settings',exact:true}).click();
+  // The demo's old folder settings show as three sources.
+  await expect(page.locator('.source-row')).toHaveCount(3);
+  await page.getByRole('button',{name:'Add a source',exact:true}).click();
+  await page.getByLabel('Source name').fill('Lesson photos');
+  await page.getByLabel('Google Drive folder link').fill('https://example.com/not-drive');
+  await page.getByRole('button',{name:'Save source',exact:true}).click();
+  await expect(page.locator('#source-error')).toHaveText(/Google Drive folder link/);
+  await page.getByLabel('Google Drive folder link').fill('https://drive.google.com/drive/u/0/folders/1AbC-dEf_GhIjKlMnOpQrStUv?usp=sharing');
+  await page.getByLabel('What it holds').selectOption('image');
+  await page.getByRole('button',{name:'Save source',exact:true}).click();
+  const row=page.locator('.source-row').filter({hasText:'Lesson photos'});
+  await expect(row).toContainText('https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMnOpQrStUv');
+  await expect(page.locator('.source-row')).toHaveCount(4);
+
+  await page.getByRole('link',{name:'Schedule',exact:true}).click();
+  await page.getByRole('button',{name:'Add a schedule'}).click();
+  await page.getByLabel('Schedule name').fill('From lessons');
+  const select=page.getByLabel('Source',{exact:true});
+  // Only sources of the chosen post type are offered.
+  await expect(select.locator('option')).toHaveText(['Photos','Lesson photos']);
+  await page.getByLabel('Post format').selectOption('video');
+  await expect(select.locator('option')).toHaveText(['Videos']);
+  await page.getByLabel('Post format').selectOption('image');
+  await select.selectOption({label:'Lesson photos'});
+  await page.getByRole('button',{name:'Save schedule'}).click();
+  const card=page.locator('.schedule-card').filter({hasText:'From lessons'});
+  await card.getByRole('button',{name:'Edit From lessons'}).click();
+  await expect(page.getByLabel('Source',{exact:true}).locator('option:checked')).toHaveText('Lesson photos');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+
+  // A source a schedule still uses cannot be deleted; the dialog names the schedule.
+  await page.getByRole('link',{name:'Settings',exact:true}).click();
+  await row.getByRole('button',{name:'Delete Lesson photos'}).click();
+  await expect(page.getByRole('dialog')).toContainText('From lessons');
+  await page.getByRole('button',{name:'Got it',exact:true}).click();
+  await expect(row).toHaveCount(1);
+});
+
 test('Password login, dispatch payload and encrypted secrets use the gateway', async ({page}) => {
   await sodium.ready;
   const keyPair=sodium.crypto_box_keypair();

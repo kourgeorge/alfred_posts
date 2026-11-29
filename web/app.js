@@ -11,6 +11,7 @@ import * as github from './api.js';
 import { demoState, demoCommand } from './demo.js';
 import { activityItems, filterActivity } from './activity.js';
 import { fileDetails, uploadFile, downloadUpload } from './uploads.js';
+import { NAME_ERROR, folderLink, parseDriveFolder, resolveSource, schedulesUsing, sourceList } from '../server/sources.js';
 import { escape as e, dayNames, typeNames, editable, formatDate, nextOccurrence, scheduleRun, dueTasks, inZone, zonedParts, sourceUrl, newsUrl, postTargets, instagramProblem, INSTAGRAM_CAPTION_LIMIT } from './utils.js';
 
 const root = document.querySelector('#app');
@@ -118,6 +119,38 @@ function publishOutcome(draft) {
   return ["Facebook and Instagram accepted your post", false];
 }
 const typeIcon = (type) => `<span class="type-icon ${e(type)}">${icon(type)}</span>`;
+
+// Named Google Drive sources (Settings → Google Drive & Forms). Until the owner
+// saves a list, sourceList() shows the ones made from the old folder settings.
+const kindNames = {get image(){return t('Photos');},get video(){return t('Videos');},get question(){return t('Question forms');}};
+// The composer's chosen source per post type.
+const selectedSources = {};
+const sourceHref = source => /^[A-Za-z0-9_-]{1,200}$/.test(source.folder_id ?? '') ? folderLink(source.folder_id) : '';
+const inUseMessage = schedules => t('This source is used by: {names}. Choose another source for those schedules first.',{names:schedules.map(s=>s.name).join(', ')});
+function sourceOptions(type, chosen) {
+  const list = sourceList(state).filter(s=>s.kind===type);
+  const current = resolveSource(list, type, chosen ?? null);
+  return list.length ? list.map(s=>`<option value="${e(s.id)}" ${s.id===current?.id?'selected':''}>${e(s.name)}</option>`).join('')
+    : `<option value="">${e(t("No source for this format yet"))}</option>`;
+}
+let renderedSources = '';
+function sourcesPanel() {
+  const sources = sourceList(state);
+  renderedSources = JSON.stringify(sources);
+  const rows = sources.map(s=>`<li class="source-row" data-source-id="${e(s.id)}">${typeIcon(s.kind)}<div class="source-row-main"><strong dir="auto">${e(s.name)}</strong><span>${e(kindNames[s.kind]??s.kind)}</span>${sourceHref(s)?`<a href="${e(sourceHref(s))}" target="_blank" rel="noopener noreferrer" dir="ltr">${e(sourceHref(s))}</a>`:''}</div><div class="source-row-actions"><button type="button" class="icon-btn" data-action="edit-source" data-id="${e(s.id)}" aria-label="${e(t('Edit {name}',{name:s.name}))}" ${blocked()}>${icon('edit')}</button><button type="button" class="icon-btn danger" data-action="delete-source" data-id="${e(s.id)}" aria-label="${e(t('Delete {name}',{name:s.name}))}" ${blocked()}>${icon('trash')}</button></div></li>`).join('');
+  return `<div class="sources-block"><div class="sources-head"><h3>${e(t("Sources"))}</h3><button type="button" class="btn secondary" data-action="new-source" ${blocked()}>${icon('plus')} ${e(t("Add a source"))}</button></div>
+    <p class="field-hint">${e(t("Shared Google Drive folders. Each holds photos, videos or question forms. You choose one when you create a post or a schedule."))}</p>
+    ${sources.length?`<ul class="source-list">${rows}</ul>`:`<p class="field-hint">${e(t("No sources yet. Add a shared Google Drive folder to get started."))}</p>`}
+    ${!Array.isArray(state.sources)&&sources.length?`<p class="field-hint">${e(t("These come from your earlier folder settings. They are saved as sources the first time you change one."))}</p>`:''}</div>`;
+}
+function sourceModal(id) {
+  const source = sourceList(state).find(s=>s.id===id) || {name:'',link:'',kind:'image'};
+  modal(id?e(t("Edit source")):e(t("Add a source")),e(t("A shared Google Drive folder for one post format.")),`<form id="source-form" data-id="${e(id||'')}"><label for="source-name">${e(t("Source name"))}</label><input id="source-name" name="name" dir="auto" maxlength="100" required value="${e(source.name)}" placeholder="${e(t("e.g. Lesson photos"))}" />
+    <label for="source-link">${e(t("Google Drive folder link"))}</label><input id="source-link" name="link" dir="ltr" required autocomplete="off" value="${e(id?sourceHref(source)||source.folder_id||'':'')}" placeholder="https://drive.google.com/drive/folders/…" />
+    <p class="field-hint">${e(t("Paste the folder’s share link or its folder ID. Share the folder with the service account email."))}</p>
+    <label for="source-kind">${e(t("What it holds"))}</label><select id="source-kind" name="kind">${['image','video','question'].map(k=>`<option value="${k}" ${source.kind===k?'selected':''}>${e(kindNames[k])}</option>`).join('')}</select>
+    <div id="source-error" class="form-error" role="alert"></div><div class="modal-actions"><button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Save source"))}</button></div></form>`);
+}
 const brand = () => `<div class="brand"><span class="brand-symbol">${icon('leaf')}</span><span>alfred<span class="brand-dot">.</span></span></div>`;
 
 function toast(message, error = false) {
@@ -230,7 +263,7 @@ function sourcePanel() {
   return `<div class="panel source-panel"><div class="step-title"><span>01</span><h2>${e(t("Choose your source"))}</h2></div>
     <div class="source-picker" role="group" aria-label="${e(t("Post source"))}">${[['library',t("Existing resources")],['upload',t("Upload image or video")],['news',t("News Post")]].map(([mode,label])=>`<button type="button" data-action="source-mode" data-mode="${mode}" aria-pressed="${sourceMode===mode}" class="${sourceMode===mode?'selected':''}" ${blocked()}>${label}</button>`).join('')}</div>
     ${sourceMode==='news'?`<div class="news-intro"><span class="type-icon news">${icon('news')}</span><h3>${e(t("Find a story worth sharing"))}</h3><p>${e(t("Search recent news from Israel and around the world. Alfred picks an interesting story and prepares a caption with the original article or video preview."))}</p><div class="news-topics">${['Road safety & accidents','Rules & regulations','New cars & technology','Transport & mobility'].map(topic=>`<span>${e(t(topic))}</span>`).join('')}</div></div><button class="text-link" data-action="edit-news-prompts" ${blocked()}>${icon('edit')} ${e(t("Edit news prompts"))}</button>${captionStylePicker()}<button class="btn primary generate-btn" data-action="generate" ${blocked()}>${icon('spark')} ${e(t("Find news & prepare post"))}</button><p class="field-hint">${e(t("Searches the past week. Review the story, source date, and caption before publishing."))}</p>`:
-    sourceMode==='library'?`<div class="format-picker">${['image','video','question'].map(type=>`<button class="format-option ${selectedType===type?'selected':''}" data-action="type" data-type="${type}" aria-pressed="${selectedType===type}" ${blocked()}>${icon(type)}${typeNames[type]}${selectedType===type?'<span class="selected-dot"></span>':''}</button>`).join('')}</div><p class="field-hint">${{image:t("A photo from your Drive folder, with a fresh Hebrew caption."),video:t("A video from your Drive folder, with a caption to match."),question:t("A question and its image from Google Forms, with the original answers.")}[selectedType]}</p>${captionStylePicker()}<button class="btn primary generate-btn" data-action="generate" ${blocked()}>${icon('spark')} ${e(t({image:'Generate photo draft',video:'Generate video draft',question:'Generate question draft'}[selectedType]))}</button>`:
+    sourceMode==='library'?`<div class="format-picker">${['image','video','question'].map(type=>`<button class="format-option ${selectedType===type?'selected':''}" data-action="type" data-type="${type}" aria-pressed="${selectedType===type}" ${blocked()}>${icon(type)}${typeNames[type]}${selectedType===type?'<span class="selected-dot"></span>':''}</button>`).join('')}</div><p class="field-hint">${{image:t("A photo from your Drive folder, with a fresh Hebrew caption."),video:t("A video from your Drive folder, with a caption to match."),question:t("A question and its image from Google Forms, with the original answers.")}[selectedType]}</p><div class="post-source-picker"><label for="post-source">${e(t("Source"))}</label><select id="post-source" ${blocked()}>${sourceOptions(selectedType,selectedSources[selectedType])}</select></div>${captionStylePicker()}<button class="btn primary generate-btn" data-action="generate" ${blocked()}>${icon('spark')} ${e(t({image:'Generate photo draft',video:'Generate video draft',question:'Generate question draft'}[selectedType]))}</button>`:
     `<form id="upload-form"><div class="upload-dropzone"><label for="media-upload">${e(t("Choose an image or video"))}</label><input id="media-upload" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov" ${blocked()} />
     <div class="camera-options"><p class="camera-divider">${e(t("Or use your camera"))}</p><div class="camera-actions"><button type="button" class="btn secondary" data-action="capture-photo" aria-controls="camera-photo" ${blocked()}>${icon('camera')}${e(t("Take photo"))}</button><button type="button" class="btn secondary" data-action="capture-video" aria-controls="camera-video" ${blocked()}>${icon('video')}${e(t("Record video"))}</button></div><input id="camera-photo" type="file" accept="image/*" capture="environment" aria-label="${e(t("Take photo"))}" hidden ${blocked()} /><input id="camera-video" type="file" accept="video/*" capture="environment" aria-label="${e(t("Record video"))}" hidden ${blocked()} /></div>
     <p class="field-hint">${e(t("Or drop a file here. JPG, PNG, WebP up to 10 MB; MP4 or MOV up to 50 MB."))}</p></div>
@@ -312,7 +345,7 @@ function operationName(action) {
   const names = {generate:'Generate caption',generate_upload:'Generate caption',publish:'Publish now',
     save_draft:'Save draft',delete_draft:'Delete draft',schedule_draft:'Schedule post',cancel_draft:'Move back to drafts',
     save_schedule:'Save schedule',toggle_schedule:'Schedule',delete_schedule:'Delete schedule',
-    save_prompt:'Save prompt',refresh_models:'Refresh models',save_model:'Save model',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
+    save_prompt:'Save prompt',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
   return t(names[action] || action.replaceAll('_',' '));
 }
 
@@ -434,7 +467,7 @@ function connectionsPage() {
     ${instagramReady()?`<section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>${e(t("Your Instagram business or creator account."))}</p></div></div></div>${field('ig-user','IG_USER_ID',t("Instagram account ID"))}<p class="field-hint">${e(t("Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions."))}</p></section>`:''}
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol openai-symbol">${icon('spark')}</span><div><h2>OpenAI</h2><p>${e(t("A little help finding the right words."))}</p></div></div>${configured('OPENAI_API_KEY')}</div>${secret('openai-key','OPENAI_API_KEY',t("API key"),t("Paste a new OpenAI API key"))}<p class="field-hint">${e(t("Used to generate Hebrew captions. API usage is billed to your OpenAI account."))}</p><button type="button" class="text-link" data-action="settings-view" data-view="model" ${blocked()}>${e(t("Choose the model for all posts"))} ${icon('chevron')}</button></section>
     <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol news-symbol">${icon('news')}</span><div><h2>Tavily</h2><p>${e(t("Recent stories, ready to share."))}</p></div></div>${configured('TAVILY_API_KEY')}</div>${secret('tavily-key','TAVILY_API_KEY',t("Tavily API key"),t("Paste a new Tavily API key"))}<p class="field-hint">${e(t("Used to search news and find article images. Search usage is billed to your Tavily account."))}</p></section>
-    <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol google-symbol">${icon('image')}</span><div><h2>Google Drive & Forms</h2><p>${e(t("Your library of photos, videos, and questions."))}</p></div></div>${configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>${[['DRIVE_FOLDER_ID',t("Photo folder ID")],['DRIVE_FOLDER_ID_VIDEO',t("Video folder ID")],['DRIVE_FOLDER_ID_QUESTIONS',t("Question forms folder ID")]].map(([name,label])=>field(name,name,label)).join('')}<details><summary>${e(t("Replace service account"))} ${icon('chevron')}</summary><label for="google-key">${e(t("Service account JSON"))}</label><textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" class="credential-textarea" placeholder="${e(t("Paste the new service account JSON"))}" spellcheck="false" autocomplete="off" ${blocked()}></textarea><p class="field-hint">${e(t("Share each media folder and question form with the service account email."))}</p></details></section>
+    <section class="panel"><div class="section-title"><div class="settings-title"><span class="service-symbol google-symbol">${icon('image')}</span><div><h2>Google Drive & Forms</h2><p>${e(t("Your library of photos, videos, and questions."))}</p></div></div>${configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>${sourcesPanel()}<details><summary>${e(t("Replace service account"))} ${icon('chevron')}</summary><label for="google-key">${e(t("Service account JSON"))}</label><textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" class="credential-textarea" placeholder="${e(t("Paste the new service account JSON"))}" spellcheck="false" autocomplete="off" ${blocked()}></textarea><p class="field-hint">${e(t("Share each media folder and question form with the service account email."))}</p></details></section>
     <div id="settings-error" class="form-error" role="alert">${e(t(sourceMessage(secretsError)))}</div><div class="settings-save"><span>${icon('lock')} ${e(t("Blank fields keep existing values."))}</span><button type="submit" class="btn primary" ${blocked()}>${icon('check')} ${e(t("Save credentials"))}</button></div></form>
     <aside class="settings-aside"><div class="panel security-note"><span class="lock-tile">${icon('lock')}</span><h3>${e(t("Private by design."))}</h3><p>${e(cloud()?t("Credentials travel over a secure connection and are saved encrypted in your private Cloudflare storage."):t("Credentials are encrypted in your browser and saved in your private repository’s GitHub Secrets."))}</p><p>${e(t("They’re never saved in this website or returned to the browser. To change a key, simply enter a replacement."))}</p><div class="soft-note">${icon('check')} ${e(t("No database. No extra account."))}</div></div><div class="panel connection-panel"><span class="eyebrow">${e(t("YOUR CONNECTION"))}</span>${cloud()?`<h3>${icon('globe')} Cloudflare Workers</h3><p class="repo-name">${e(demo?t("Demo workspace"):location.host)}</p>`:`<h3>${icon('github')} GitHub Actions</h3><p class="repo-name">${e(demo?t("Demo workspace"):github.repoName())}</p>`}<span class="connection-inline"><i></i>${demo?t("Sample data only"):t("Password session active")}</span><button class="btn secondary" data-action="logout">${icon('lock')} ${e(t("Lock studio"))}</button></div><div class="plain-note">${icon('info')} ${e(t("Saving credentials affects future runs. A workflow already in progress keeps its current keys."))}</div></aside></div>`;
 }
@@ -456,6 +489,9 @@ function updateConnectionSettings() {
     input.placeholder=state.connection_settings?t("Not configured"):t("Load saved values to view");
   });
   document.querySelector('#settings-values-status').innerHTML=connectionSettingsStatus();
+  // The source list has no typed values to protect, so it simply follows the state.
+  const sources=document.querySelector('.sources-block');
+  if(sources&&!document.querySelector('dialog[open]')&&renderedSources!==JSON.stringify(sourceList(state)))sources.outerHTML=sourcesPanel();
 }
 
 const displayState = () => JSON.stringify([state, activityItems(state).map(item=>[item.id,item.status])]);
@@ -699,12 +735,12 @@ function closeModal() { mediaRequest?.abort();mediaRequest=null;document.querySe
 
 function scheduleModal(id) {
   const schedule=state.schedules.find(s=>s.id===id) || {name:'',type:'image',time:'09:00',timezone:'Asia/Jerusalem',mode:'draft',days:[0,1,2,3,4],enabled:true};
-  modal(id?t("Edit your rhythm"):t("Make consistency simple"),t("A recurring time for your next great post."),`<form id="schedule-form" data-id="${e(id||'')}"><label for="schedule-name">${e(t("Schedule name"))}</label><input id="schedule-name" name="name" dir="auto" value="${e(schedule.name)}" placeholder="${e(t("e.g. Morning driving tips"))}" maxlength="100" required /><div class="form-grid"><div><label for="schedule-type">${e(t("Post format"))}</label><select id="schedule-type" name="type">${['image','video','question'].map(type=>`<option value="${type}" ${schedule.type===type?'selected':''}>${typeNames[type]}</option>`).join('')}</select></div><div><label for="schedule-time">${e(t("Preferred time"))}</label><input id="schedule-time" type="time" name="time" value="${e(schedule.time)}" required /></div></div><label for="schedule-instructions">${e(t("Extra instructions (optional)"))}</label><textarea id="schedule-instructions" name="instructions" dir="auto" rows="4" maxlength="2000" aria-describedby="schedule-instructions-hint">${e(schedule.instructions||'')}</textarea><p class="field-hint" id="schedule-instructions-hint">${e(t("Added to the caption prompt for posts from this schedule only, e.g. audience, topic or a signature."))}</p>${instagramReady()?networkChoices({targets:postTargets(schedule),name:'targets',idPrefix:'schedule-target'}):''}<label>${e(t("Repeat on"))}</label><div class="day-picker">${dayNames().map((day,i)=>`<label><input type="checkbox" name="days" value="${i}" ${schedule.days.includes(i)?'checked':''}/><span>${day}</span></label>`).join('')}</div><label for="schedule-zone">${e(t("Timezone"))}</label><input id="schedule-zone" name="timezone" value="${e(schedule.timezone)}" list="timezones" required /><datalist id="timezones"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="America/New_York"><option value="UTC"></datalist><label for="schedule-mode">${e(t("When it’s time"))}</label><select id="schedule-mode" name="mode"><option value="draft" ${schedule.mode==='draft'?'selected':''}>${e(t("Prepare a draft for me to review"))}</option><option value="publish" ${schedule.mode==='publish'?'selected':''}>${e(t("Generate and publish automatically"))}</option></select><p class="field-hint" id="mode-hint">${schedule.mode==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.")}</p><div id="schedule-error" class="form-error" role="alert"></div><div class="modal-actions">${id?`<button type="button" class="icon-btn danger" data-action="delete-schedule" data-id="${e(id)}" aria-label="${e(t("Delete schedule"))}">${icon('trash')}</button>`:''}<button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Save schedule"))}</button></div></form>`);
+  modal(id?t("Edit your rhythm"):t("Make consistency simple"),t("A recurring time for your next great post."),`<form id="schedule-form" data-id="${e(id||'')}"><label for="schedule-name">${e(t("Schedule name"))}</label><input id="schedule-name" name="name" dir="auto" value="${e(schedule.name)}" placeholder="${e(t("e.g. Morning driving tips"))}" maxlength="100" required /><div class="form-grid"><div><label for="schedule-type">${e(t("Post format"))}</label><select id="schedule-type" name="type">${['image','video','question'].map(type=>`<option value="${type}" ${schedule.type===type?'selected':''}>${typeNames[type]}</option>`).join('')}</select></div><div><label for="schedule-time">${e(t("Preferred time"))}</label><input id="schedule-time" type="time" name="time" value="${e(schedule.time)}" required /></div></div><label for="schedule-source">${e(t("Source"))}</label><select id="schedule-source" name="source_id" aria-describedby="schedule-source-hint">${sourceOptions(schedule.type,schedule.source_id)}</select><p class="field-hint" id="schedule-source-hint">${e(t("The Google Drive folder this schedule picks from. Add folders in Settings."))}</p><label for="schedule-instructions">${e(t("Extra instructions (optional)"))}</label><textarea id="schedule-instructions" name="instructions" dir="auto" rows="4" maxlength="2000" aria-describedby="schedule-instructions-hint">${e(schedule.instructions||'')}</textarea><p class="field-hint" id="schedule-instructions-hint">${e(t("Added to the caption prompt for posts from this schedule only, e.g. audience, topic or a signature."))}</p>${instagramReady()?networkChoices({targets:postTargets(schedule),name:'targets',idPrefix:'schedule-target'}):''}<label>${e(t("Repeat on"))}</label><div class="day-picker">${dayNames().map((day,i)=>`<label><input type="checkbox" name="days" value="${i}" ${schedule.days.includes(i)?'checked':''}/><span>${day}</span></label>`).join('')}</div><label for="schedule-zone">${e(t("Timezone"))}</label><input id="schedule-zone" name="timezone" value="${e(schedule.timezone)}" list="timezones" required /><datalist id="timezones"><option value="Asia/Jerusalem"><option value="Europe/London"><option value="America/New_York"><option value="UTC"></datalist><label for="schedule-mode">${e(t("When it’s time"))}</label><select id="schedule-mode" name="mode"><option value="draft" ${schedule.mode==='draft'?'selected':''}>${e(t("Prepare a draft for me to review"))}</option><option value="publish" ${schedule.mode==='publish'?'selected':''}>${e(t("Generate and publish automatically"))}</option></select><p class="field-hint" id="mode-hint">${schedule.mode==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.")}</p><div id="schedule-error" class="form-error" role="alert"></div><div class="modal-actions">${id?`<button type="button" class="icon-btn danger" data-action="delete-schedule" data-id="${e(id)}" aria-label="${e(t("Delete schedule"))}">${icon('trash')}</button>`:''}<button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Save schedule"))}</button></div></form>`);
 }
 
 document.addEventListener('submit', async event=> {
   const form=event.target;
-  if (!['login-form','schedule-form','one-time-form','settings-form','prompt-form','upload-form','bot-form'].includes(form.id)) return;
+  if (!['login-form','schedule-form','one-time-form','settings-form','prompt-form','upload-form','bot-form','source-form'].includes(form.id)) return;
   event.preventDefault();
   const data=new FormData(form);
   if(form.id==='upload-form') {await generateUpload();return;}
@@ -745,10 +781,21 @@ document.addEventListener('submit', async event=> {
       new Intl.DateTimeFormat('en',{timeZone:data.get('timezone')}).format();
       const targets=data.getAll('targets');
       if(instagramReady()&&!targets.length) throw new Error(t("Choose Facebook, Instagram, or both."));
-      const schedule={name:data.get('name').trim(),type:data.get('type'),time:data.get('time'),timezone:data.get('timezone'),mode:data.get('mode'),days,instructions:(data.get('instructions')||'').trim(),enabled:state.schedules.find(s=>s.id===form.dataset.id)?.enabled??true,...(instagramReady()?{targets}:{})};
+      const schedule={name:data.get('name').trim(),type:data.get('type'),time:data.get('time'),timezone:data.get('timezone'),mode:data.get('mode'),days,instructions:(data.get('instructions')||'').trim(),source_id:data.get('source_id')||null,enabled:state.schedules.find(s=>s.id===form.dataset.id)?.enabled??true,...(instagramReady()?{targets}:{})};
       const id=form.dataset.id;closeModal();
       await command({action:'save_schedule',schedule,schedule_id:id||undefined},t("Saving your schedule…"),t("Schedule saved"));
     } catch(error) {const target=document.querySelector('#schedule-error');if(target) target.textContent=t(sourceMessage(error.message));else toast(error.message,true);}
+  }
+  if(form.id==='source-form') {
+    try {
+      const name=String(data.get('name')).trim(),link=String(data.get('link')).trim(),kind=String(data.get('kind')),id=form.dataset.id;
+      if(!name||name.length>100) throw new Error(NAME_ERROR);
+      parseDriveFolder(link);
+      const current=id?sourceList(state).find(s=>s.id===id):null;
+      if(current&&current.kind!==kind) {const users=schedulesUsing(state,id);if(users.length)throw new Error(inUseMessage(users));}
+      closeModal();
+      await command({action:'save_source',source_id:id||undefined,source:{name,link,kind}},t("Saving your source…"),t("Source saved"));
+    } catch(error) {const target=document.querySelector('#source-error');if(target)target.textContent=t(sourceMessage(error.message));else toast(error.message,true);}
   }
   if(form.id==='one-time-form') {
     try {
@@ -826,6 +873,8 @@ document.addEventListener('change',event=> {
   if(event.target.name==='targets'&&event.target.closest('#schedule-form')&&!event.target.form.querySelector('input[name="targets"]:checked')) {
     event.target.checked=true;document.querySelector('#schedule-target-error').textContent=t("Choose Facebook, Instagram, or both.");
   }
+  if(event.target.id==='schedule-type') document.querySelector('#schedule-source').innerHTML=sourceOptions(event.target.value,null);
+  if(event.target.id==='post-source'&&!pending&&!uploading) selectedSources[selectedType]=event.target.value||null;
   if(event.target.id==='schedule-mode') document.querySelector('#mode-hint').textContent=event.target.value==='publish'?t("This schedule publishes to Facebook without a manual review."):t("The post will wait in your drafts until you choose to publish.");
 });
 
@@ -900,7 +949,8 @@ document.addEventListener('click',async event=> {
   if(action==='new') {selectedDraft=null;selectedType=button.dataset.type||'image';sourceMode=selectedType==='news'?'news':'library';navigate('create');}
   if(action==='type') {selectedType=button.dataset.type;selectedDraft=null;render();}
   if(action==='open-draft') {selectedDraft=button.dataset.id;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;navigate('create');}
-  if(action==='generate') await command({action:'generate',type:sourceMode==='news'?'news':selectedType,caption_style:selectedCaptionStyle},t(sourceMode==='news'?"Searching news and preparing your post…":"Creating your draft…"),t("Your draft is ready to review"));
+  if(action==='generate') await command({action:'generate',type:sourceMode==='news'?'news':selectedType,caption_style:selectedCaptionStyle,
+    ...(sourceMode==='library'?{source_id:resolveSource(sourceList(state),selectedType,selectedSources[selectedType]??null)?.id}:{})},t(sourceMode==='news'?"Searching news and preparing your post…":"Creating your draft…"),t("Your draft is ready to review"));
   if(action==='revert-edits') {edits.delete(selectedDraft);targetEdits.delete(selectedDraft);editRevisions.delete(selectedDraft);render();}
   if(action==='save-draft') await command(draftCommand('save_draft'),t("Saving your draft…"),t("Draft saved"));
   if(action==='publish') {
@@ -931,6 +981,16 @@ document.addEventListener('click',async event=> {
   if(action==='recover-missed') {
     await command({action:'recover_missed',missed_id:button.dataset.id||undefined,schedule_id:button.dataset.scheduleId,slot:button.dataset.slot},t("Preparing the missed draft…"),t("The missed run is ready to review."));
   }
+  if(action==='new-source') sourceModal();
+  if(action==='edit-source') sourceModal(button.dataset.id);
+  if(action==='delete-source') {
+    const source=sourceList(state).find(s=>s.id===button.dataset.id);
+    if(!source)return;
+    const users=schedulesUsing(state,source.id);
+    if(users.length) modal(e(t("This source is still in use")),e(inUseMessage(users)),`<div class="modal-actions"><button class="btn primary" data-action="close-modal">${e(t("Got it"))}</button></div>`);
+    else modal(e(t("Delete this source?")),e(t('New posts will no longer be picked from “{name}”. The Google Drive folder itself is not changed.',{name:source.name})),`<div class="modal-actions"><button class="btn secondary" data-action="close-modal">${e(t("Keep source"))}</button><button class="btn danger-solid" data-action="confirm-delete-source" data-id="${e(source.id)}">${e(t("Delete source"))}</button></div>`);
+  }
+  if(action==='confirm-delete-source') {const id=button.dataset.id;closeModal();await command({action:'delete_source',source_id:id},t("Deleting your source…"),t("Source deleted"));}
   if(action==='new-schedule') scheduleModal();
   if(action==='edit-schedule') scheduleModal(button.dataset.id);
   if(action==='toggle-schedule') {const s=state.schedules.find(s=>s.id===button.dataset.id);await command({action:'toggle_schedule',schedule_id:s.id,enabled:!s.enabled},t("Updating your schedule…"),s.enabled?t("Schedule paused"):t("Schedule resumed"));}

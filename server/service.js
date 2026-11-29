@@ -10,7 +10,8 @@ import { captionPrompt, schedulePrompt } from './content.js';
 import { WorkflowError } from './drive.js';
 import { captureMissed, findMissed, remember, runId } from './missed.js';
 import { fetchModels, saveModel } from './models.js';
-import { TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
+import { SOURCE_ERROR, TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
+import { deleteSource, folderFor, resolveSource, saveSource, sourceList } from './sources.js';
 import { nowIso } from './store.js';
 import { validateDescription, validateId } from './uploads.js';
 import { UserError, clone, isInt, isoUtc, parseIso, pyLen, pyStr, pyStrip } from './util.js';
@@ -93,7 +94,7 @@ export class Studio {
     return this.mediaPromise;
   }
 
-  async generate(postType, draftId, { scheduleId = null, uploadId = null, description = null, captionStyle = 'default' } = {}) {
+  async generate(postType, draftId, { scheduleId = null, uploadId = null, description = null, captionStyle = 'default', sourceId = null } = {}) {
     if (!POST_TYPES.includes(postType)) throw new UserError('Unknown post type.');
     const plan = await this.step(`check drafts for ${draftId}`, async () => {
       const [state] = await this.store.read();
@@ -107,7 +108,10 @@ export class Studio {
       // A schedule run adds that schedule's own instructions for this post only.
       const schedule = scheduleId ? (state.schedules ?? []).find(s => s.id === scheduleId) : null;
       if (schedule) prompt = schedulePrompt(postType, prompt, schedule.instructions);
-      return { used, prompt, selection: state.prompts?.news_selection ?? null };
+      // The Drive folder: the schedule's (or composer's) source, else the first of this type.
+      const folder = uploadId || !TYPES.includes(postType) ? null
+        : folderFor(state, postType, schedule ? schedule.source_id ?? null : sourceId);
+      return { used, prompt, selection: state.prompts?.news_selection ?? null, folder };
     });
     if (plan.existing) return plan.existing;
     let prepared;
@@ -121,7 +125,7 @@ export class Studio {
       // News runs its search, ranking, previews, and caption as separate steps.
       prepared = await (await this.media()).prepare(postType, plan.used, plan.prompt, plan.selection);
     } else {
-      prepared = await this.step(`prepare ${postType}`, async () => (await this.media()).prepare(postType, plan.used, plan.prompt));
+      prepared = await this.step(`prepare ${postType}`, async () => (await this.media()).prepare(postType, plan.used, plan.prompt, null, plan.folder));
     }
     return this.step('save draft', () => this.store.change(state => {
       if (!state.drafts.some(d => d.id === draftId))
@@ -304,7 +308,7 @@ export class Studio {
       }));
     }
     if (action === 'generate')
-      return this.generate(command.type, command.id, { scheduleId: command.schedule_id ?? null,
+      return this.generate(command.type, command.id, { scheduleId: command.schedule_id ?? null, sourceId: command.source_id ?? null,
         captionStyle: Object.hasOwn(command, 'caption_style') ? command.caption_style : 'default' });
     if (action === 'generate_upload') {
       validateId(command.upload_id);
@@ -336,6 +340,8 @@ export class Studio {
         return this.store.change(async state => {
           const scheduleId = command.schedule_id || command.id;
           const existing = state.schedules.find(s => s.id === scheduleId);
+          if (value.source_id && resolveSource(sourceList(state), value.type, value.source_id)?.id !== value.source_id)
+            throw new UserError(SOURCE_ERROR);
           if (existing) {
             await captureMissed(state, now, { onlySchedule: existing, retiring: true });
             // Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
@@ -349,6 +355,8 @@ export class Studio {
         });
       });
     }
+    if (action === 'save_source') return this.step('save source', () => this.store.change(state => saveSource(state, command)));
+    if (action === 'delete_source') return this.step('delete source', () => this.store.change(state => { deleteSource(state, command); }));
     if (['toggle_schedule', 'delete_schedule'].includes(action)) {
       return this.step(action.replace('_', ' '), () => {
         const now = this.clock();

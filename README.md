@@ -44,7 +44,9 @@ Facebook Page.
      - the questions folder (`DRIVE_FOLDER_ID_QUESTIONS`) **and each individual Google
        Form inside it**
 
-     with the service account's `client_email`. Set `GOOGLE_SERVICE_ACCOUNT_FILE` to the
+     with the service account's `client_email`. (Alfred Studio can also use any number
+     of named Drive folders, added in Settings; see "Google Drive sources" in
+     [STUDIO.md](STUDIO.md).) Set `GOOGLE_SERVICE_ACCOUNT_FILE` to the
      key's path. The Forms API only supports this kind of auth — never an API key.
 4. Get a long-lived Facebook Page access token with `pages_manage_posts` and
    `pages_read_engagement` for the target page.

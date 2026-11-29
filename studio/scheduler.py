@@ -1,4 +1,5 @@
 """Timezone-aware schedules with explicit detection of missed occurrences."""
+import re
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -6,6 +7,7 @@ TYPES = ("image", "video", "question")
 LATE_LIMIT = timedelta(hours=24)
 INSTRUCTIONS_LIMIT = 2000
 INSTRUCTIONS_ERROR = "Extra instructions must be text of up to 2,000 characters."
+SOURCE_ERROR = "Choose a source for this post format."
 
 
 def validate_schedule(value):
@@ -32,6 +34,14 @@ def validate_schedule(value):
               "timezone": value.get("timezone", "Asia/Jerusalem"), "time": value["time"],
               "days": sorted(set(days)), "enabled": bool(value.get("enabled", True)),
               "instructions": instructions}
+    # The Drive source to read from. Only schedules that send it get the field;
+    # None or a missing field means the first source of the schedule's post type.
+    if "source_id" in value:
+        source_id = value["source_id"]
+        if source_id not in (None, "") and (not isinstance(source_id, str)
+                                             or not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", source_id, re.ASCII)):
+            raise ValueError(SOURCE_ERROR)
+        result["source_id"] = source_id or None
     # Only schedules that choose networks get the field, so older ones stay identical.
     if "targets" in value:
         result["targets"] = validate_targets(value["targets"])

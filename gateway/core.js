@@ -15,7 +15,12 @@ export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_I
   'OPENAI_MODEL', 'OPENAI_MODEL_VIDEO', 'OPENAI_MODEL_QUESTION',
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS']);
 const actions = new Set(['generate', 'generate_upload', 'create_upload_draft', 'replace_media', 'publish', 'save_draft', 'schedule_draft', 'cancel_draft',
-  'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule', 'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed']);
+  'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule', 'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
+  'save_source', 'delete_source']);
+const SOURCE_KINDS = ['image', 'video', 'question'];
+const sourceId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+// A missing, null or empty source_id means "the first source of this post type".
+const optionalSourceId = value => value === undefined || value === null || value === '' || sourceId(value);
 const attempts = new Map();
 
 export class HttpError extends Error {
@@ -165,6 +170,18 @@ export function validateCommand(command) {
   if (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
     && command.schedule.targets !== undefined && !validTargets(command.schedule.targets))
     throw new HttpError(400, 'Choose Facebook, Instagram, or both.');
+  // Named Google Drive sources (server/sources.js checks the link itself).
+  if (command.action === 'save_source' && (!command.source || typeof command.source !== 'object'
+    || typeof command.source.name !== 'string' || !command.source.name.trim() || command.source.name.length > 400
+    || typeof command.source.link !== 'string' || command.source.link.length > 500
+    || !SOURCE_KINDS.includes(command.source.kind) || !optionalSourceId(command.source_id)))
+    throw new HttpError(400, 'Give the source a name, a Google Drive folder link and a post format.');
+  if (command.action === 'delete_source' && !sourceId(command.source_id))
+    throw new HttpError(400, 'Choose a source to delete.');
+  if ((command.action === 'generate' && !optionalSourceId(command.source_id))
+    || (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
+      && !optionalSourceId(command.schedule.source_id)))
+    throw new HttpError(400, 'Choose a source for this post format.');
   if (command.action === 'save_model' && (typeof command.model !== 'string'
     || !/^[a-zA-Z0-9._-]{1,150}$/.test(command.model)
     || !Number.isInteger(command.revision) || command.revision < 0))
