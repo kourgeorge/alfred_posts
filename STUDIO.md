@@ -521,8 +521,10 @@ and **Models** (`GET {base}/models`). It does not use the Responses API, so the
 server must expose these two. In LiteLLM both are available by default.
 
 On the GitHub installation the worker reads the address from its environment, so
-add this line next to `OPENAI_API_KEY` under `env:` in the studio workflow:
-`OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}`. The Cloudflare installation
+the workflow template (`deployment/studio.yml`) already includes the line
+`OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}` next to `OPENAI_API_KEY`. An
+existing installation must add that line by hand under `env:` in its own studio
+workflow, or the saved address is ignored and OpenAI is used. The Cloudflare installation
 needs no change. Code: `server/openai_base.js` and `config.py` (`openai_base_url`)
 check the address the same way; both are covered by `tests/parity/cases.json`.
 
