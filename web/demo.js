@@ -1,5 +1,6 @@
 import { dueTasks, inZone } from './utils.js';
 import { deleteSource, saveSource } from '../server/sources.js';
+import { deletePostType, savePostType, seedPostTypes, syncFormatPrompt } from '../server/post_types.js';
 
 const styleOpenings = {
   neutral: 'נהיגה בטוחה מבוססת על תשומת לב ועל תרגול הרגלים נכונים.',
@@ -27,7 +28,7 @@ export function demoState() {
   const question = { ...photo, id: 'demo-question', type: 'question',
     source: { key: 'demo-question', name: 'Before you set off', url: null },
     text: 'שאלת חימום לדרך 🚦\n\nמתי כדאי לכוון את המראות?\n1. לפני תחילת הנסיעה\n2. בזמן הנסיעה\n3. רק כשהראות מוגבלת\n\nכתבו את התשובה שלכם בתגובות.\nלומדים לתיאוריה יחד: https://test4u.teachable.com/' };
-  return { version: 1, drafts: [photo, video, question, { ...photo, id: 'demo-published', status: 'published',
+  const state = { version: 1, drafts: [photo, video, question, { ...photo, id: 'demo-published', status: 'published',
     published_at: ago(1), source: {...photo.source, name: 'Small habits. Safer roads.'},
     // Sample of a post sent to both networks, with its own Instagram result.
     targets: ['facebook', 'instagram'], instagram: { status: 'published', id: 'demo-instagram' } }],
@@ -39,6 +40,11 @@ export function demoState() {
       DRIVE_FOLDER_ID:'demo-photo-folder',DRIVE_FOLDER_ID_VIDEO:'demo-video-folder',DRIVE_FOLDER_ID_QUESTIONS:'demo-question-folder',
       OPENAI_MODEL:'gpt-4.1-mini',OPENAI_MODEL_VIDEO:'gpt-4.1-mini',OPENAI_MODEL_QUESTION:'gpt-4.1-mini'}},
     posted: { image: ['sample'], video: [], question: [] } };
+  // Sample post types: the four made from the setup above, plus one of the owner's own.
+  state.post_types = [...seedPostTypes(state), { id: 'demo-arabic-video', name: 'Arabic videos', format: 'video',
+    prompt: 'اكتب منشورًا قصيرًا وودودًا باللغة العربية عن الفيديو، لطلاب يستعدون لامتحان النظرية. اختم بدعوة للتعليق.',
+    source_id: 'drive-video', targets: null, revision: 0 }];
+  return state;
 }
 
 export function demoCommand(state, command) {
@@ -102,6 +108,7 @@ export function demoCommand(state, command) {
       if (command.revision !== (state.prompt_revisions[command.type] ?? 0)) throw new Error('This prompt changed. Discard your changes before editing again.');
       state.prompts[command.type] = command.prompt.trim();
       state.prompt_revisions[command.type] = command.revision + 1;
+      syncFormatPrompt(state, command.type, command.prompt.trim());
       break;
     }
     case 'generate': {
@@ -145,6 +152,8 @@ export function demoCommand(state, command) {
     // The same rules as the servers: link checks, migration, and in-use protection.
     case 'save_source': result = saveSource(state, command); break;
     case 'delete_source': deleteSource(state, command); break;
+    case 'save_post_type': result = savePostType(state, command); break;
+    case 'delete_post_type': deletePostType(state, command); break;
     case 'toggle_schedule': Object.assign(state.schedules.find(s => s.id === command.schedule_id), {enabled:command.enabled, starts_at:new Date().toISOString()}); break;
     case 'delete_schedule': state.schedules = state.schedules.filter(s => s.id !== command.schedule_id); break;
   }

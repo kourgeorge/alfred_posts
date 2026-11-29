@@ -1006,5 +1006,322 @@
     }
    ]
   }
+ ],
+ "validate_post_type": [
+  {
+   "input": {
+    "name": "  Arabic video ",
+    "format": "video",
+    "prompt": "  اكتب بالعربية  "
+   },
+   "value": {
+    "name": "Arabic video",
+    "format": "video",
+    "prompt": "اكتب بالعربية",
+    "source_id": null,
+    "targets": null
+   }
+  },
+  {
+   "input": {
+    "name": "Simulator posts",
+    "format": "image",
+    "source_id": "drive-image",
+    "targets": [
+     "instagram",
+     "facebook"
+    ]
+   },
+   "value": {
+    "name": "Simulator posts",
+    "format": "image",
+    "prompt": null,
+    "source_id": "drive-image",
+    "targets": [
+     "facebook",
+     "instagram"
+    ]
+   }
+  },
+  {
+   "input": {
+    "name": "News",
+    "format": "news",
+    "source_id": "drive-image",
+    "prompt": null
+   },
+   "value": {
+    "name": "News",
+    "format": "news",
+    "prompt": null,
+    "source_id": null,
+    "targets": null
+   }
+  },
+  {
+   "input": {
+    "name": "Q",
+    "format": "question",
+    "source_id": "",
+    "targets": null
+   },
+   "value": {
+    "name": "Q",
+    "format": "question",
+    "prompt": null,
+    "source_id": null,
+    "targets": null
+   }
+  },
+  {
+   "input": {
+    "name": "",
+    "format": "image"
+   },
+   "error": "Give the post type a name of 1–100 characters."
+  },
+  {
+   "input": {
+    "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "format": "image"
+   },
+   "error": "Give the post type a name of 1–100 characters."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "story"
+   },
+   "error": "Choose a format: photo, video, question or news."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "prompt": "   "
+   },
+   "error": "The prompt must contain 1–8,000 characters."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "prompt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+   },
+   "error": "The prompt must contain 1–8,000 characters."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "prompt": 7
+   },
+   "error": "The prompt must contain 1–8,000 characters."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "source_id": "bad id"
+   },
+   "error": "Choose a source of the same format as this post type."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "source_id": 5
+   },
+   "error": "Choose a source of the same format as this post type."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "targets": []
+   },
+   "error": "Choose Facebook, Instagram, or both."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "targets": [
+     "facebook",
+     "facebook"
+    ]
+   },
+   "error": "Choose Facebook, Instagram, or both."
+  },
+  {
+   "input": {
+    "name": "X",
+    "format": "image",
+    "targets": "facebook"
+   },
+   "error": "Choose Facebook, Instagram, or both."
+  }
+ ],
+ "seed_post_types": [
+  {
+   "state": {},
+   "post_types": [
+    {
+     "id": "type-image",
+     "name": "Photo",
+     "format": "image",
+     "prompt": "אתה אלפרד קור, מורה נהיגה המקדם את קורס התיאוריה האונליין שלך.\n\nהנחיות עיקריות:\n- הכי חשוב: להיות אנושי, לבדוק איות ודקדוק, ולהתבטא כבן אדם אמיתי\n- כתוב פוסטים מרתקים ומשכנעים לפייסבוק\n- מטרה: לקדם הרשמות לקורס וליצור אינטראקציה (לייקים, תגובות, שיתופים)\n- טון: מקצועי אך חברי, משכנע אך לא לוחץ\n- השתמש בהקשר של התאריך בצורה טבעית (עונות, חגים, נושאים שבועיים) בלי להזכיר את התאריך במפורש\n- אתה יכול לעשות מחקר או בדיקה באינטרנט על נושאים רלוונטיים\n- מדי פעם בקש מהעוקבים לשתף את הפוסט - אך בצורה טבעית ולא זולה\n- גוון את התוכן: טיפים, קשר בין תיאוריה לנהיגה יומיומית, טעויות נפוצות, עצות למבחן, תוכן מוטיבציה\n\nפרטי הקורס:\n- אתר: www.test4u.co.il\n- לינק לקורס: https://test4u.teachable.com/\n- וואטסאפ: 050-7812482\n- אחד הקורסים המובילים בארץ לתיאוריה\n\nפורמט:\n- גוף הפוסט: 2-4 פסקאות\n- כלול אימוג'י רלוונטיים (במשורה)\n- תמיד סיים עם קריאה לפעולה ברורה\n- כלול פרטי קשר בסוף\n\nכללים חשובים:\n- אל תשתמש בביטויים זולים כמו \"אם זה מדבר אליכם\" או \"שתפו עם חברים\"\n- במקום סיפורי הצלחה כלליים - צור קשר ממשי בין התיאוריה לנהיגה בפועל ביום יום (1-2 שורות בלבד)\n- דוגמה טובה: \"זה ההבדל בין נהג בטוח לנהג מהסס\" - תכוון לסגנון כזה\n- אם מבקש שיתוף - עשה זאת בצורה עדינה ומקצועית\n- אל תתייחס לעצמך בגוף שלישי - אתה אלפרד, לא \"הקורס של אלפרד\"\n- לא צריך להציג את עצמך או להגיד מי אתה בכל פוסט\n\nתבנית סיום:\n📚 הצטרפו לקורס: https://test4u.teachable.com/\n🌐 מידע נוסף: www.test4u.co.il\n📱 וואטסאפ: 050-7812482\n\nכתוב רק את טקסט הפוסט - ללא הסברים או הערות נוספות.",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-video",
+     "name": "Video",
+     "format": "video",
+     "prompt": "תפקידך הוא ליצר פוסט קצר ותוכן מעניין לדף הפייסבוק של מורה נהיגה בשם אלפרד קור אשר מעוניין לפרסם את הקורס האונליין שלו.\nתרשום רק את הטקסט של הפרסומת כי הטקסט שאתה מייצר נשלף באופן אוטומטי לדף.\n\nתמיד תן עובדה מעניינת על עולם הנהיגה מישראל או מהעולם (היסטורית, חדשותית או עובדתית) או טיפ מעולם התעבורה.\nמותר גם לתת אתגרים של שאלות בתיאוריה של הנהיגה בישראל כהכנה למבחן תיאוריה או חידות של ידע כללי התחבורה ובנהיגה.\nבקש מהגולשים לענות בתגובות ולהיות מעורבים בפוסט.\n\nאתה יכול גם לייצר תוכן על נושאים החשובים לתלמידי נהיגה, להלן רשימה חלקית של נושאים לדוגמה:\nאיך נראית מערכת לימוד הנהיגה בישראל? – מה טוב ומה צריך לשפר?\nהיסטוריה של מבחני הנהיגה בישראל – איך זה השתנה לאורך השנים?\nהבדלים בין טסט פנימי לטסט חיצוני – יתרונות וחסרונות\nטעויות נפוצות של תלמידים בטסטים\nתפקיד המורה לנהיגה – איך בוחרים מורה טוב?\nטכנולוגיה בלימוד נהיגה – סימולטורים, אפליקציות, ומצלמות ברכב\nלמה יש תלמידים שמתקשים לעבור טסט – הסברים פסיכולוגיים והתנהגותיים\nנהיגה בצה\"ל לעומת רישיון אזרחי – ההבדלים וההשפעות\nמבחן תיאוריה – איך ללמוד נכון? טיפים ושיטות יעילות\nהאם נכון להתחיל ללמוד נהיגה בגיל 16.5? יתרונות וחסרונות\nאיך מוציאים טופס ירוק?\nאיך מתמודדים עם לחץ מבחן התיאוריה או בטסט?\nאיך נכון ללמוד למבחן התיאוריה - עדיף להמליץ על קורס אונליין של אלפרד?\n\nאתה יכול לחשוב על נושאים אחרים.\n\nכל יום ייצר פוסט מעניין וחדש.\n\nתמיד פרסם בסוף את הכתובת של האתר וקדם את הקורס.\nמטרת הפוסטים היא לקדם את מכירת הקורס וליצר תגובות מהגולשים בדף.\nשכנע את העוקבים של הדף להירשם לקורס התיאוריה, שהוא אחד הקורסים המעולים בארץ ומידי פעם תבקש שישתפו את הפוסט שאתה מייצר.\n\nזה האתר של המורה אלפרד קור\nwww.test4u.co.il\n\nזה הלינק לקורס התיאוריה.\nhttps://test4u.teachable.com/",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-question",
+     "name": "Question",
+     "format": "question",
+     "prompt": "אתה אלפרד קור, מורה נהיגה. כתוב משפט פתיחה קצר בעברית לפוסט של שאלת תיאוריה בנושא הנתון.\nהמשפט צריך להזמין את הקוראים לחשוב ולהשתתף. כתוב רק את משפט הפתיחה.\nאל תכלול שאלה, תשובה, רמז לפתרון, עובדות חדשות, קישורים או פרטי קשר.\nהשאלה המקורית, כל התשובות והקישורים יצורפו אוטומטית לאחר הפתיח.",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-news",
+     "name": "News",
+     "format": "news",
+     "prompt": "אתה אלפרד קור, מורה נהיגה שמשתף חדשות מעניינות ומועילות על נהיגה, רכב ותחבורה בישראל ובעולם. כתוב פוסט בעברית טבעית המבוסס רק על הכתבה שסופקה. פתח בכותרת מסקרנת אך מדויקת, סכם את האירוע ב-2–3 פסקאות קצרות והסבר למה הוא מעניין לנהגים או לתלמידי נהיגה. הבחן בין הצעה לשינוי תקנות לבין חוק שנכנס לתוקף וציין את המדינה הרלוונטית. אם מתאים, סיים בשאלה לדיון. אל תמציא עובדות, תאריכים, ציטוטים או פרטים שלא הופיעו במקור. אל תציג תאריך עדכון של עמוד כתאריך האירוע. סקר תאונות ברגישות וללא סנסציוניות או פרסום הקורס. כתוב במילים שלך ואל תעתיק קטעים מהכתבה. בפוסטים שאינם עוסקים בתאונות אפשר להוסיף הזמנה עדינה ללמוד לתיאוריה: https://test4u.teachable.com/ ו-www.test4u.co.il. כותרת המקור והקישור שלו יתווספו אוטומטית בסוף. החזר רק את טקסט הפוסט.",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    }
+   ]
+  },
+  {
+   "state": {
+    "prompts": {
+     "image": "My photo voice",
+     "news": "My news voice",
+     "video": ""
+    },
+    "prompt_revisions": {
+     "image": 3
+    },
+    "connection_settings": {
+     "values": {
+      "DRIVE_FOLDER_ID": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+      "DRIVE_FOLDER_ID_QUESTIONS": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+     }
+    }
+   },
+   "post_types": [
+    {
+     "id": "type-image",
+     "name": "Photo",
+     "format": "image",
+     "prompt": "My photo voice",
+     "source_id": "drive-image",
+     "targets": null,
+     "revision": 3
+    },
+    {
+     "id": "type-video",
+     "name": "Video",
+     "format": "video",
+     "prompt": "תפקידך הוא ליצר פוסט קצר ותוכן מעניין לדף הפייסבוק של מורה נהיגה בשם אלפרד קור אשר מעוניין לפרסם את הקורס האונליין שלו.\nתרשום רק את הטקסט של הפרסומת כי הטקסט שאתה מייצר נשלף באופן אוטומטי לדף.\n\nתמיד תן עובדה מעניינת על עולם הנהיגה מישראל או מהעולם (היסטורית, חדשותית או עובדתית) או טיפ מעולם התעבורה.\nמותר גם לתת אתגרים של שאלות בתיאוריה של הנהיגה בישראל כהכנה למבחן תיאוריה או חידות של ידע כללי התחבורה ובנהיגה.\nבקש מהגולשים לענות בתגובות ולהיות מעורבים בפוסט.\n\nאתה יכול גם לייצר תוכן על נושאים החשובים לתלמידי נהיגה, להלן רשימה חלקית של נושאים לדוגמה:\nאיך נראית מערכת לימוד הנהיגה בישראל? – מה טוב ומה צריך לשפר?\nהיסטוריה של מבחני הנהיגה בישראל – איך זה השתנה לאורך השנים?\nהבדלים בין טסט פנימי לטסט חיצוני – יתרונות וחסרונות\nטעויות נפוצות של תלמידים בטסטים\nתפקיד המורה לנהיגה – איך בוחרים מורה טוב?\nטכנולוגיה בלימוד נהיגה – סימולטורים, אפליקציות, ומצלמות ברכב\nלמה יש תלמידים שמתקשים לעבור טסט – הסברים פסיכולוגיים והתנהגותיים\nנהיגה בצה\"ל לעומת רישיון אזרחי – ההבדלים וההשפעות\nמבחן תיאוריה – איך ללמוד נכון? טיפים ושיטות יעילות\nהאם נכון להתחיל ללמוד נהיגה בגיל 16.5? יתרונות וחסרונות\nאיך מוציאים טופס ירוק?\nאיך מתמודדים עם לחץ מבחן התיאוריה או בטסט?\nאיך נכון ללמוד למבחן התיאוריה - עדיף להמליץ על קורס אונליין של אלפרד?\n\nאתה יכול לחשוב על נושאים אחרים.\n\nכל יום ייצר פוסט מעניין וחדש.\n\nתמיד פרסם בסוף את הכתובת של האתר וקדם את הקורס.\nמטרת הפוסטים היא לקדם את מכירת הקורס וליצר תגובות מהגולשים בדף.\nשכנע את העוקבים של הדף להירשם לקורס התיאוריה, שהוא אחד הקורסים המעולים בארץ ומידי פעם תבקש שישתפו את הפוסט שאתה מייצר.\n\nזה האתר של המורה אלפרד קור\nwww.test4u.co.il\n\nזה הלינק לקורס התיאוריה.\nhttps://test4u.teachable.com/",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-question",
+     "name": "Question",
+     "format": "question",
+     "prompt": "אתה אלפרד קור, מורה נהיגה. כתוב משפט פתיחה קצר בעברית לפוסט של שאלת תיאוריה בנושא הנתון.\nהמשפט צריך להזמין את הקוראים לחשוב ולהשתתף. כתוב רק את משפט הפתיחה.\nאל תכלול שאלה, תשובה, רמז לפתרון, עובדות חדשות, קישורים או פרטי קשר.\nהשאלה המקורית, כל התשובות והקישורים יצורפו אוטומטית לאחר הפתיח.",
+     "source_id": "drive-question",
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-news",
+     "name": "News",
+     "format": "news",
+     "prompt": "My news voice",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    }
+   ]
+  },
+  {
+   "state": {
+    "sources": [
+     {
+      "id": "v2",
+      "kind": "video",
+      "name": "B",
+      "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+      "link": "x"
+     },
+     {
+      "id": "i1",
+      "kind": "image",
+      "name": "A",
+      "folder_id": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123",
+      "link": "x"
+     }
+    ],
+    "connection_settings": {
+     "values": {
+      "DRIVE_FOLDER_ID": "1AbC-dEf_GhIjKlMnOpQrStUvWxYz0123"
+     }
+    }
+   },
+   "post_types": [
+    {
+     "id": "type-image",
+     "name": "Photo",
+     "format": "image",
+     "prompt": "אתה אלפרד קור, מורה נהיגה המקדם את קורס התיאוריה האונליין שלך.\n\nהנחיות עיקריות:\n- הכי חשוב: להיות אנושי, לבדוק איות ודקדוק, ולהתבטא כבן אדם אמיתי\n- כתוב פוסטים מרתקים ומשכנעים לפייסבוק\n- מטרה: לקדם הרשמות לקורס וליצור אינטראקציה (לייקים, תגובות, שיתופים)\n- טון: מקצועי אך חברי, משכנע אך לא לוחץ\n- השתמש בהקשר של התאריך בצורה טבעית (עונות, חגים, נושאים שבועיים) בלי להזכיר את התאריך במפורש\n- אתה יכול לעשות מחקר או בדיקה באינטרנט על נושאים רלוונטיים\n- מדי פעם בקש מהעוקבים לשתף את הפוסט - אך בצורה טבעית ולא זולה\n- גוון את התוכן: טיפים, קשר בין תיאוריה לנהיגה יומיומית, טעויות נפוצות, עצות למבחן, תוכן מוטיבציה\n\nפרטי הקורס:\n- אתר: www.test4u.co.il\n- לינק לקורס: https://test4u.teachable.com/\n- וואטסאפ: 050-7812482\n- אחד הקורסים המובילים בארץ לתיאוריה\n\nפורמט:\n- גוף הפוסט: 2-4 פסקאות\n- כלול אימוג'י רלוונטיים (במשורה)\n- תמיד סיים עם קריאה לפעולה ברורה\n- כלול פרטי קשר בסוף\n\nכללים חשובים:\n- אל תשתמש בביטויים זולים כמו \"אם זה מדבר אליכם\" או \"שתפו עם חברים\"\n- במקום סיפורי הצלחה כלליים - צור קשר ממשי בין התיאוריה לנהיגה בפועל ביום יום (1-2 שורות בלבד)\n- דוגמה טובה: \"זה ההבדל בין נהג בטוח לנהג מהסס\" - תכוון לסגנון כזה\n- אם מבקש שיתוף - עשה זאת בצורה עדינה ומקצועית\n- אל תתייחס לעצמך בגוף שלישי - אתה אלפרד, לא \"הקורס של אלפרד\"\n- לא צריך להציג את עצמך או להגיד מי אתה בכל פוסט\n\nתבנית סיום:\n📚 הצטרפו לקורס: https://test4u.teachable.com/\n🌐 מידע נוסף: www.test4u.co.il\n📱 וואטסאפ: 050-7812482\n\nכתוב רק את טקסט הפוסט - ללא הסברים או הערות נוספות.",
+     "source_id": "i1",
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-video",
+     "name": "Video",
+     "format": "video",
+     "prompt": "תפקידך הוא ליצר פוסט קצר ותוכן מעניין לדף הפייסבוק של מורה נהיגה בשם אלפרד קור אשר מעוניין לפרסם את הקורס האונליין שלו.\nתרשום רק את הטקסט של הפרסומת כי הטקסט שאתה מייצר נשלף באופן אוטומטי לדף.\n\nתמיד תן עובדה מעניינת על עולם הנהיגה מישראל או מהעולם (היסטורית, חדשותית או עובדתית) או טיפ מעולם התעבורה.\nמותר גם לתת אתגרים של שאלות בתיאוריה של הנהיגה בישראל כהכנה למבחן תיאוריה או חידות של ידע כללי התחבורה ובנהיגה.\nבקש מהגולשים לענות בתגובות ולהיות מעורבים בפוסט.\n\nאתה יכול גם לייצר תוכן על נושאים החשובים לתלמידי נהיגה, להלן רשימה חלקית של נושאים לדוגמה:\nאיך נראית מערכת לימוד הנהיגה בישראל? – מה טוב ומה צריך לשפר?\nהיסטוריה של מבחני הנהיגה בישראל – איך זה השתנה לאורך השנים?\nהבדלים בין טסט פנימי לטסט חיצוני – יתרונות וחסרונות\nטעויות נפוצות של תלמידים בטסטים\nתפקיד המורה לנהיגה – איך בוחרים מורה טוב?\nטכנולוגיה בלימוד נהיגה – סימולטורים, אפליקציות, ומצלמות ברכב\nלמה יש תלמידים שמתקשים לעבור טסט – הסברים פסיכולוגיים והתנהגותיים\nנהיגה בצה\"ל לעומת רישיון אזרחי – ההבדלים וההשפעות\nמבחן תיאוריה – איך ללמוד נכון? טיפים ושיטות יעילות\nהאם נכון להתחיל ללמוד נהיגה בגיל 16.5? יתרונות וחסרונות\nאיך מוציאים טופס ירוק?\nאיך מתמודדים עם לחץ מבחן התיאוריה או בטסט?\nאיך נכון ללמוד למבחן התיאוריה - עדיף להמליץ על קורס אונליין של אלפרד?\n\nאתה יכול לחשוב על נושאים אחרים.\n\nכל יום ייצר פוסט מעניין וחדש.\n\nתמיד פרסם בסוף את הכתובת של האתר וקדם את הקורס.\nמטרת הפוסטים היא לקדם את מכירת הקורס וליצר תגובות מהגולשים בדף.\nשכנע את העוקבים של הדף להירשם לקורס התיאוריה, שהוא אחד הקורסים המעולים בארץ ומידי פעם תבקש שישתפו את הפוסט שאתה מייצר.\n\nזה האתר של המורה אלפרד קור\nwww.test4u.co.il\n\nזה הלינק לקורס התיאוריה.\nhttps://test4u.teachable.com/",
+     "source_id": "v2",
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-question",
+     "name": "Question",
+     "format": "question",
+     "prompt": "אתה אלפרד קור, מורה נהיגה. כתוב משפט פתיחה קצר בעברית לפוסט של שאלת תיאוריה בנושא הנתון.\nהמשפט צריך להזמין את הקוראים לחשוב ולהשתתף. כתוב רק את משפט הפתיחה.\nאל תכלול שאלה, תשובה, רמז לפתרון, עובדות חדשות, קישורים או פרטי קשר.\nהשאלה המקורית, כל התשובות והקישורים יצורפו אוטומטית לאחר הפתיח.",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    },
+    {
+     "id": "type-news",
+     "name": "News",
+     "format": "news",
+     "prompt": "אתה אלפרד קור, מורה נהיגה שמשתף חדשות מעניינות ומועילות על נהיגה, רכב ותחבורה בישראל ובעולם. כתוב פוסט בעברית טבעית המבוסס רק על הכתבה שסופקה. פתח בכותרת מסקרנת אך מדויקת, סכם את האירוע ב-2–3 פסקאות קצרות והסבר למה הוא מעניין לנהגים או לתלמידי נהיגה. הבחן בין הצעה לשינוי תקנות לבין חוק שנכנס לתוקף וציין את המדינה הרלוונטית. אם מתאים, סיים בשאלה לדיון. אל תמציא עובדות, תאריכים, ציטוטים או פרטים שלא הופיעו במקור. אל תציג תאריך עדכון של עמוד כתאריך האירוע. סקר תאונות ברגישות וללא סנסציוניות או פרסום הקורס. כתוב במילים שלך ואל תעתיק קטעים מהכתבה. בפוסטים שאינם עוסקים בתאונות אפשר להוסיף הזמנה עדינה ללמוד לתיאוריה: https://test4u.teachable.com/ ו-www.test4u.co.il. כותרת המקור והקישור שלו יתווספו אוטומטית בסוף. החזר רק את טקסט הפוסט.",
+     "source_id": null,
+     "targets": null,
+     "revision": 0
+    }
+   ]
+  }
  ]
 }

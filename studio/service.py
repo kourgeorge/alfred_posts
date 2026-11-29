@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from content import caption_prompt, schedule_prompt
 from instagram import CAPTION_LIMIT
+from studio.post_types import delete_post_type, post_type_prompt, save_post_type, sync_format_prompt
 from studio.sources import delete_source, folder_for, resolve_source, save_source, source_list
 from studio.scheduler import SOURCE_ERROR, TYPES, draft_targets, due_slot, parse_future, validate_schedule, validate_targets
 from studio.missed import capture_missed, find_missed, remember
@@ -142,7 +143,8 @@ class Studio:
             raise ValueError("You have 30 unfinished drafts. Publish or delete some before creating more.")
         used = state["posted"].get(post_type, []) + [d["source"]["key"] for d in state["drafts"]
                if d["type"] == post_type and d["status"] != "deleted"]
-        prompt = caption_prompt(post_type, state.get("prompts", {}).get(post_type), caption_style)
+        # The post type's own prompt (until schedules pick one: the first of this format).
+        prompt = caption_prompt(post_type, post_type_prompt(state, post_type), caption_style)
         # A schedule run adds that schedule's own instructions for this post only.
         schedule = next((s for s in state.get("schedules", []) if s.get("id") == schedule_id), None) if schedule_id else None
         if schedule:
@@ -412,6 +414,8 @@ class Studio:
                     raise ValueError("This prompt changed in another session. Discard your changes to load the saved prompt before editing again.")
                 state.setdefault("prompts", {})[kind] = prompt.strip()
                 revisions[kind] = revisions.get(kind, 0) + 1
+                if kind in POST_TYPES:
+                    sync_format_prompt(state, kind, prompt.strip())
             return self.store.change(save_prompt)
         if action == "generate":
             return self.generate(command.get("type"), command["id"], command.get("schedule_id"),
@@ -465,6 +469,10 @@ class Studio:
             return self.store.change(save)
         if action == "save_source":
             return self.store.change(lambda state: save_source(state, command))
+        if action == "save_post_type":
+            return self.store.change(lambda state: save_post_type(state, command))
+        if action == "delete_post_type":
+            return self.store.change(lambda state: delete_post_type(state, command))
         if action == "delete_source":
             return self.store.change(lambda state: delete_source(state, command))
         if action in ("toggle_schedule", "delete_schedule"):

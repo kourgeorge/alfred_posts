@@ -13,6 +13,7 @@ from content import caption_prompt
 from studio.news import article_key, public_url
 from studio.scheduler import due_slot, recent_slots, validate_schedule
 from studio.service import safe_error
+from studio.post_types import seed_post_types, validate_post_type
 from studio.sources import parse_drive_folder, seed_sources
 
 CASES = json.loads((Path(__file__).parent / "parity/cases.json").read_text(encoding="utf-8"))
@@ -55,6 +56,18 @@ class ParityTest(unittest.TestCase):
                     self.assertEqual(parse_drive_folder(case["link"]), case["folder_id"])
         for case in CASES["seed_sources"]:
             self.assertEqual(seed_sources(case["values"]), case["sources"])
+
+    def test_post_types(self):
+        for case in CASES["validate_post_type"]:
+            with self.subTest(case=case):
+                if "error" in case:
+                    with self.assertRaises(ValueError) as error:
+                        validate_post_type(case["input"])
+                    self.assertEqual(str(error.exception), case["error"])
+                else:
+                    self.assertEqual(validate_post_type(case["input"]), case["value"])
+        for case in CASES["seed_post_types"]:
+            self.assertEqual(seed_post_types(case["state"]), case["post_types"])
 
     def test_caption_prompt_and_safe_error(self):
         for case in CASES["caption_prompt"]:

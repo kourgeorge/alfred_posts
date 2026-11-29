@@ -8,7 +8,8 @@
 // Nothing changes in the studio without an Approve tap. The bot answers only
 // the Telegram accounts in TELEGRAM_ALLOWED_USER_IDS, in private chats.
 import { UPLOAD_CHUNK, base64, body, encoder, uploadManifest, validateCommand } from './core.js';
-import { ACCURACY, DEFAULT_PROMPTS } from '../server/content.js';
+import { ACCURACY } from '../server/content.js';
+import { postTypePrompt } from '../server/post_types.js';
 import { TYPES, wallClock, zonedTime } from '../server/scheduler.js';
 import CAPTION_STYLES from '../caption_styles.json' with { type: 'json' };
 import { readLimited } from '../server/util.js';
@@ -312,7 +313,7 @@ function systemPrompt(chat, state, now) {
     `Waiting for approval: ${pending?.command ? proposalText(pending, 'en') : 'nothing'}.`,
     '',
     'Writing instructions for captions (saved by the owner):',
-    (state.prompts?.[type] || DEFAULT_PROMPTS[type]) + ACCURACY,
+    postTypePrompt(state, type) + ACCURACY,
   ].join('\n');
 }
 

@@ -8,6 +8,7 @@ import { dueSlot, recentSlots, validateSchedule } from '../../server/scheduler.j
 import { safeError } from '../../server/service.js';
 import { captionPrompt } from '../../server/content.js';
 import { parseDriveFolder, seedSources } from '../../server/sources.js';
+import { seedPostTypes, validatePostType } from '../../server/post_types.js';
 import { isoUtc, parseIso } from '../../server/util.js';
 
 const CASES = JSON.parse(readFileSync(new URL('../parity/cases.json', import.meta.url), 'utf8'));
@@ -40,6 +41,14 @@ test('Drive folder links and sources seeded from the old settings match Python',
     else assert.equal(parseDriveFolder(c.link), c.folder_id, JSON.stringify(c));
   }
   for (const c of CASES.seed_sources) assert.deepEqual(seedSources(c.values), c.sources);
+});
+
+test('post type validation and the post types made from today\'s setup match Python', () => {
+  for (const c of CASES.validate_post_type) {
+    if ('error' in c) assert.throws(() => validatePostType(c.input), error => error.message === c.error, JSON.stringify(c));
+    else assert.deepEqual(validatePostType(c.input), c.value, JSON.stringify(c));
+  }
+  for (const c of CASES.seed_post_types) assert.deepEqual(seedPostTypes(c.state), c.post_types);
 });
 
 test('caption styles and safe error messages match Python', () => {

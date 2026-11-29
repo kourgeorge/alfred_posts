@@ -407,12 +407,24 @@ post dates in the dashboard are shown in Israel time.
 
 ## AI prompts
 
-Open **Settings → AI prompts**, choose **Photo**, **Video**, **Question**, or **News Post**, edit
-the instructions, and select **Save prompt**. Each format is saved separately.
+Open **Settings → AI prompts** to see your **post types**. A post type is a kind of
+post with its own name, prompt and Google Drive source, built on one of the four
+formats (photo, video, question, news). For example "Arabic videos" (video format)
+or "Simulator posts" (photo format, its own folder of simulator photos).
+
+The first time you open it you get four post types, **Photo**, **Video**,
+**Question** and **News**, made from your saved prompts (or the defaults) and the
+first source of each kind, so nothing changes. **Add a post type** asks for a name
+and a format; it starts with that format's built-in prompt and first source. Pick a
+post type to rename it, edit its prompt, choose its source, or delete it. A post type
+a schedule still uses cannot be deleted; the message names those schedules. Until
+schedules and the composer can choose a post type, they use the first post type of
+their format. Choose one, edit the instructions, and select **Save prompt**. Each
+post type is saved separately.
 The save runs through the automation worker; wait for the saved confirmation.
 Prompts can contain up to 8,000 characters and support Hebrew and other languages.
-For News Post, save each stage independently: **Select news** ranks the search
-results; **Write caption** phrases the selected report. Search source/date filters,
+For news post types, save each stage independently: **Select news** ranks the search
+results (one shared setting for all news); **Write caption** phrases the selected report. Search source/date filters,
 the ranking JSON contract, source links, and accuracy instructions still apply.
 
 **Restore default** loads the original instructions into the editor; select
@@ -429,8 +441,9 @@ The date and media details are supplied automatically. The question prompt contr
 the introduction; the original question, all answer choices, and course links are
 assembled separately. The existing accuracy instructions are still appended.
 
-Custom prompts and per-format revisions live in private `state.json`, without a
-database. Concurrent edits to the same format are rejected instead of overwriting
+Post types (`post_types`), custom prompts and their revisions live in private
+`state.json`, without a database (code: `server/post_types.js` and
+`studio/post_types.py`). Concurrent edits to the same post type are rejected instead of overwriting
 newer instructions. Defaults in `prompts.json` are shared by the editor and Python
 generator. Standalone command-line posting uses those defaults; dashboard overrides
 apply to the private automation worker.

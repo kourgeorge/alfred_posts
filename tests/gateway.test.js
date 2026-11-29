@@ -308,3 +308,25 @@ test('Drive source commands and source choices are checked before dispatch', asy
     { id: 'rec-2', action: 'save_schedule', schedule: { type: 'image', source_id: 5 } },
   ]) assert.throws(() => validateCommand(command), error => error instanceof HttpError && error.status === 400, JSON.stringify(command));
 });
+
+test('post type commands are checked before dispatch', async () => {
+  const { validateCommand, HttpError } = await import('../gateway/core.js');
+  const postType = { name: 'Simulator posts', format: 'image', prompt: 'Write about the simulator.', source_id: 'drive-image' };
+  for (const command of [
+    { id: 'pt-1', action: 'save_post_type', post_type: { name: 'Arabic video', format: 'video' } },
+    { id: 'pt-2', action: 'save_post_type', post_type_id: 'type-image', revision: 0, post_type: postType },
+    { id: 'pt-3', action: 'save_post_type', post_type: { ...postType, format: 'news', source_id: null, targets: ['instagram'] } },
+    { id: 'pt-4', action: 'delete_post_type', post_type_id: 'type-image' },
+  ]) assert.deepEqual(validateCommand(command), command);
+  for (const command of [
+    { id: 'pt-5', action: 'save_post_type' },
+    { id: 'pt-6', action: 'save_post_type', post_type: { ...postType, format: 'story' } },
+    { id: 'pt-7', action: 'save_post_type', post_type: { ...postType, name: ' ' } },
+    { id: 'pt-8', action: 'save_post_type', post_type: { ...postType, prompt: 'x'.repeat(8001) } },
+    { id: 'pt-9', action: 'save_post_type', post_type: { ...postType, source_id: '../x' } },
+    { id: 'pt-10', action: 'save_post_type', post_type: { ...postType, targets: ['twitter'] } },
+    { id: 'pt-11', action: 'save_post_type', post_type_id: 'bad id', post_type: postType },
+    { id: 'pt-12', action: 'save_post_type', revision: -1, post_type: postType },
+    { id: 'pt-13', action: 'delete_post_type' },
+  ]) assert.throws(() => validateCommand(command), error => error instanceof HttpError && error.status === 400, JSON.stringify(command));
+});

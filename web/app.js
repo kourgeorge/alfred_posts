@@ -11,6 +11,7 @@ import * as github from './api.js';
 import { demoState, demoCommand } from './demo.js';
 import { activityItems, filterActivity } from './activity.js';
 import { fileDetails, uploadFile, downloadUpload } from './uploads.js';
+import { BUILT_IN, FORMATS, NAME_ERROR as POST_TYPE_NAME_ERROR, DUPLICATE_ERROR, postTypeList, schedulesUsingPostType } from '../server/post_types.js';
 import { NAME_ERROR, folderLink, parseDriveFolder, resolveSource, schedulesUsing, sourceList } from '../server/sources.js';
 import { escape as e, dayNames, typeNames, editable, formatDate, nextOccurrence, scheduleRun, dueTasks, inZone, zonedParts, sourceUrl, newsUrl, postTargets, instagramProblem, INSTAGRAM_CAPTION_LIMIT } from './utils.js';
 
@@ -40,7 +41,9 @@ const editRevisions = new Map();
 const targetEdits = new Map();
 let editorSnapshot = null;
 let settingsView = 'connections';
-let promptType = 'image';
+// The post type open in Settings → AI prompts (null: the first), and for news which stage.
+let promptType = null;
+let newsStage = 'caption';
 let promptSnapshot = null;
 const promptEdits = new Map();
 let modelEdit = null;
@@ -345,7 +348,7 @@ function operationName(action) {
   const names = {generate:'Generate caption',generate_upload:'Generate caption',publish:'Publish now',
     save_draft:'Save draft',delete_draft:'Delete draft',schedule_draft:'Schedule post',cancel_draft:'Move back to drafts',
     save_schedule:'Save schedule',toggle_schedule:'Schedule',delete_schedule:'Delete schedule',
-    save_prompt:'Save prompt',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
+    save_prompt:'Save prompt',save_post_type:'Save post type',delete_post_type:'Delete post type',save_source:'Save source',delete_source:'Delete source',refresh_models:'Refresh models',save_model:'Save model',refresh:'Refresh status',run_due:'Run due tasks',recover_missed:'Prepare missed draft'};
   return t(names[action] || action.replaceAll('_',' '));
 }
 
@@ -377,21 +380,56 @@ function settingsPage() {
     ${prompts?promptsPage():settingsView==='model'?modelPage():settingsView==='telegram'?telegramPage():connectionsPage()}`;
 }
 
+// Settings → AI prompts: the owner's post types. Each has a name, a fixed format,
+// its own caption prompt and (except news) a Drive source. The news selection
+// prompt stays one shared news setting, shown as a stage of news post types.
+const formatPromptLabels = {image:'Photo prompt',video:'Video prompt',question:'Question prompt',news:'News prompt'};
+// The four made from the old setup show translated names until the owner renames them.
+const builtIn = type => type.id===`type-${type.format}` && BUILT_IN.some(([format,name])=>format===type.format&&name===type.name);
+const postTypeLabel = type => builtIn(type) ? t(type.name) : type.name;
+const postTypeInUse = schedules => t('This post type is used by: {names}. Change or delete those schedules first.',{names:schedules.map(s=>s.name).join(', ')});
+const nameTaken = (name, id) => postTypeList(state).some(type=>type.id!==id&&String(type.name).toLowerCase()===name.toLowerCase());
+function selectedPostType() {
+  const types=postTypeList(state);
+  return types.find(type=>type.id===promptType) ?? types[0] ?? null;
+}
+const promptKey = type => type?.format==='news'&&newsStage==='news_selection' ? 'news_selection' : type?.id;
 function promptsPage() {
-  const edit=promptEdits.get(promptType);
-  const format=promptType==='news_selection'?'news':promptType;
-  const text=edit?.text??state.prompts?.[promptType]??defaultPrompts[promptType];
-  promptSnapshot={type:promptType,text,revision:edit?.revision??state.prompt_revisions?.[promptType]??0};
+  const types=postTypeList(state);
+  const type=selectedPostType();
+  const key=promptKey(type);
+  const selection=key==='news_selection';
+  const edit=type?promptEdits.get(key):null;
+  const format=type?.format;
+  const fallback=selection?defaultPrompts.news_selection:defaultPrompts[format];
+  const text=!type?'':edit?.text??(selection?state.prompts?.news_selection??fallback:type.prompt||fallback);
+  const sourceId=edit?.source_id??resolveSource(sourceList(state).filter(s=>s.kind===format),format,type?.source_id??null)?.id??null;
+  promptSnapshot=type?{key,postType:type,text,name:edit?.name??type.name,source_id:sourceId,
+    revision:edit?.revision??(selection?state.prompt_revisions?.news_selection??0:type.revision??0)}:null;
+  const edited=item=>promptEdits.has(item.id)||(item.format==='news'&&promptEdits.has('news_selection'));
+  const picker=`<div class="post-types-head"><h3>${e(t("Post types"))}</h3><button type="button" class="btn secondary" data-action="new-post-type" ${blocked()}>${icon('plus')} ${e(t("Add a post type"))}</button></div>
+    <div class="format-picker post-type-picker" role="group" aria-label="${e(t("Post types"))}">${types.map(item=>`<button type="button" class="format-option ${item.id===type.id?'selected':''}" data-action="prompt-type" data-id="${e(item.id)}" aria-pressed="${item.id===type.id}" ${blocked()}>${icon(item.format)}<span dir="auto">${e(postTypeLabel(item))}</span>${edited(item)?`<span class="prompt-unsaved" title="${e(t("Unsaved changes"))}">${e(t("Edited"))}</span>`:''}</button>`).join('')}</div>`;
+  if(!type) return `<div class="settings-layout"><section class="panel prompt-panel"><div class="section-title"><div><h2>${e(t("Caption instructions"))}</h2><p>${e(t("Each post type has its own prompt and source."))}</p></div>${icon('spark')}</div>${picker}<p class="field-hint">${e(t("No post types yet. Add one to write its caption instructions."))}</p></section></div>`;
+  const label=selection?t('News selection prompt'):builtIn({...type,name:promptSnapshot.name})?t(formatPromptLabels[format]):t('Prompt for {name}',{name:promptSnapshot.name});
+  const fields=selection?'':`<div class="form-grid post-type-fields"><div><label for="post-type-name">${e(t("Post type name"))}</label><input id="post-type-name" name="post_type_name" dir="auto" maxlength="100" required value="${e(promptSnapshot.name)}" ${pending?'readonly':''} /></div>${format==='news'?'':`<div><label for="post-type-source">${e(t("Source"))}</label><select id="post-type-source" name="post_type_source" ${blocked()}>${sourceOptions(format,sourceId)}</select></div>`}</div>
+    <p class="field-hint">${e(t('Format: {format}.',{format:typeNames[format]}))} ${format==='news'?e(t("News posts search the web, so they have no Drive source.")):e(t("New posts of this type are picked from this Google Drive folder. Add folders in Settings → Connections."))}</p>`;
   return `<div class="settings-layout"><form id="prompt-form" class="panel prompt-panel">
-    <div class="section-title"><div><h2>${e(t("Caption instructions"))}</h2><p>${e(t("A separate prompt for each post format."))}</p></div>${icon('spark')}</div>
-    <div class="format-picker" role="group" aria-label="${e(t("Prompt format"))}">${Object.entries(typeNames).map(([type,label])=>`<button type="button" class="format-option ${format===type?'selected':''}" data-action="prompt-type" data-type="${type==='news'?'news_selection':type}" aria-pressed="${format===type}" ${blocked()}>${icon(type)}${label}${promptEdits.has(type)||(type==='news'&&promptEdits.has('news_selection'))?`<span class="prompt-unsaved" title="${e(t("Unsaved changes"))}">${e(t("Edited"))}</span>`:''}</button>`).join('')}</div>
-    ${format==='news'?`<div class="filter-bar prompt-stages" role="group" aria-label="${e(t("News prompt stage"))}">${[['news_selection','Select news'],['news','Write caption']].map(([key,label])=>`<button type="button" data-action="prompt-type" data-type="${key}" class="${promptType===key?'selected':''}" aria-pressed="${promptType===key}" ${blocked()}>${e(t(label))}${promptEdits.has(key)?` · ${e(t("Edited"))}`:''}</button>`).join('')}</div>`:''}
-    <label for="prompt-text">${e(t({image:'Photo prompt',video:'Video prompt',question:'Question prompt',news:'News prompt',news_selection:'News selection prompt'}[promptType]))}</label><textarea id="prompt-text" name="prompt" dir="auto" maxlength="8000" rows="16" required spellcheck="false" ${pending?'readonly':''}>${e(text)}</textarea>
-    <div class="caption-meta"><span id="prompt-count">${e(t('{count} / {limit} characters',{count:number(text.length),limit:number(8000)}))}</span><span id="prompt-state" role="status">${edit?t("Unsaved changes"):text===defaultPrompts[promptType]?t("Default prompt"):t("Saved custom prompt")}</span></div>
-    <p class="field-hint">${promptType==='news_selection'?t("Tell Alfred which stories to prioritize: topics, local or global relevance, and editorial preferences. Search filters and the ranking output format are applied automatically. Caption style affects writing only."):promptType==='news'?t("News captions use the selected reporting. The source link and accuracy rules are added automatically."):promptType==='question'?t("This prompt controls the introduction. The original question, every answer choice, and course links are added automatically."):t("The current date and selected media details are added automatically. Write instructions for the caption you want.")}</p>
-    <div class="prompt-tools"><button type="button" class="text-link" data-action="default-prompt" ${blocked()}>${icon('refresh')} ${e(t("Restore default"))}</button><button type="button" class="text-link" data-action="discard-prompt" ${pending||!edit?'disabled':''}>${e(t("Discard changes"))}</button></div>
-    <div class="settings-save prompt-save"><span>${icon('lock')} ${e(t("Saved privately for future posts."))}</span><button type="submit" class="btn primary" ${pending||!edit||!text.trim()?'disabled':''}>${icon('check')} ${e(t("Save prompt"))}</button></div>
-  </form><aside class="settings-aside"><div class="panel security-note"><span class="lock-tile">${icon('spark')}</span><h3>${e(t("Make it sound like you."))}</h3><p>${e(t("Describe your preferred language, tone, caption length, contact details, and call to action."))}</p><p>${e(t("Save each format separately. Restoring a default takes effect after you save it."))}</p></div><div class="panel security-note"><h3>${e(t("Save. Generate. Preview."))}</h3><p>${e(t("New drafts and recurring posts use the latest saved prompt. Existing drafts keep the captions you already reviewed."))}</p><button id="prompt-preview" type="button" class="btn secondary" data-action="new" data-type="${format}" ${pending||edit||(format==='news'&&(promptEdits.has('news')||promptEdits.has('news_selection')))?'disabled':''}>${icon('edit')} ${e(t("Preview a new post"))}</button><p>${demo?t("Demo saves are temporary. Generated demo captions remain sample text."):t("A generation already in progress keeps the prompt it started with.")}</p></div></aside></div>`;
+    <div class="section-title"><div><h2>${e(t("Caption instructions"))}</h2><p>${e(t("Each post type has its own prompt and source."))}</p></div>${icon('spark')}</div>
+    ${picker}
+    ${format==='news'?`<div class="filter-bar prompt-stages" role="group" aria-label="${e(t("News prompt stage"))}">${[['news_selection','Select news'],['caption','Write caption']].map(([stage,name])=>{const k=stage==='caption'?type.id:'news_selection';const on=(stage==='news_selection')===selection;return `<button type="button" data-action="prompt-stage" data-stage="${stage}" class="${on?'selected':''}" aria-pressed="${on}" ${blocked()}>${e(t(name))}${promptEdits.has(k)?` · ${e(t("Edited"))}`:''}</button>`;}).join('')}</div>`:''}
+    ${fields}
+    <label for="prompt-text">${e(label)}</label><textarea id="prompt-text" name="prompt" dir="auto" maxlength="8000" rows="16" required spellcheck="false" ${pending?'readonly':''}>${e(text)}</textarea>
+    <div class="caption-meta"><span id="prompt-count">${e(t('{count} / {limit} characters',{count:number(text.length),limit:number(8000)}))}</span><span id="prompt-state" role="status">${edit?t("Unsaved changes"):text===fallback?t("Default prompt"):t("Saved custom prompt")}</span></div>
+    <p class="field-hint">${selection?t("Tell Alfred which stories to prioritize: topics, local or global relevance, and editorial preferences. Search filters and the ranking output format are applied automatically. Caption style affects writing only."):format==='news'?t("News captions use the selected reporting. The source link and accuracy rules are added automatically."):format==='question'?t("This prompt controls the introduction. The original question, every answer choice, and course links are added automatically."):t("The current date and selected media details are added automatically. Write instructions for the caption you want.")}</p>
+    <div class="prompt-tools"><button type="button" class="text-link" data-action="default-prompt" ${blocked()}>${icon('refresh')} ${e(t("Restore default"))}</button><button type="button" class="text-link" data-action="discard-prompt" ${pending||!edit?'disabled':''}>${e(t("Discard changes"))}</button>${selection?'':`<button type="button" class="text-link danger" data-action="delete-post-type" data-id="${e(type.id)}" ${blocked()}>${icon('trash')} ${e(t("Delete post type"))}</button>`}</div>
+    <div class="settings-save prompt-save"><span>${icon('lock')} ${e(t("Saved privately for future posts."))}</span><button type="submit" class="btn primary" ${pending||!edit||!text.trim()||!promptSnapshot.name.trim()?'disabled':''}>${icon('check')} ${e(t("Save prompt"))}</button></div>
+  </form><aside class="settings-aside"><div class="panel security-note"><span class="lock-tile">${icon('spark')}</span><h3>${e(t("Make it sound like you."))}</h3><p>${e(t("Describe your preferred language, tone, caption length, contact details, and call to action."))}</p><p>${e(t("Save each post type separately. Restoring a default takes effect after you save it."))}</p></div><div class="panel security-note"><h3>${e(t("Save. Generate. Preview."))}</h3><p>${e(t("New drafts and recurring posts use the latest saved prompt. Existing drafts keep the captions you already reviewed."))}</p><button id="prompt-preview" type="button" class="btn secondary" data-action="new" data-type="${format}" ${pending||edit||(format==='news'&&(promptEdits.has(type.id)||promptEdits.has('news_selection')))?'disabled':''}>${icon('edit')} ${e(t("Preview a new post"))}</button><p>${demo?t("Demo saves are temporary. Generated demo captions remain sample text."):t("A generation already in progress keeps the prompt it started with.")}</p></div></aside></div>`;
+}
+function postTypeModal() {
+  modal(e(t("Add a post type")),e(t("A kind of post with its own prompt and source, for example Arabic videos or Simulator posts.")),`<form id="post-type-form"><label for="new-post-type-name">${e(t("Post type name"))}</label><input id="new-post-type-name" name="name" dir="auto" maxlength="100" required placeholder="${e(t("e.g. Simulator posts"))}" />
+    <label for="new-post-type-format">${e(t("Format"))}</label><select id="new-post-type-format" name="format">${FORMATS.map(format=>`<option value="${format}">${e(typeNames[format])}</option>`).join('')}</select>
+    <p class="field-hint">${e(t("It starts with the built-in prompt for this format and the first source of its kind. You can change both after you add it."))}</p>
+    <div id="post-type-error" class="form-error" role="alert"></div><div class="modal-actions"><button type="button" class="btn secondary" data-action="close-modal">${e(t("Cancel"))}</button><button type="submit" class="btn primary">${icon('check')} ${e(t("Add post type"))}</button></div></form>`);
 }
 
 function modelPage() {
@@ -546,7 +584,7 @@ function lockStudio() {
   state={drafts:[],schedules:[],operations:[]};edits.clear();targetEdits.clear();editRevisions.clear();
   editorSnapshot=null;secretNames.clear();secretsLoaded=false;secretsError='';selectedDraft=null;bot=null;botError='';botBusy=false;
   selectedCaptionStyle='default';
-  modelEdit=null;promptEdits.clear();promptSnapshot=null;promptType='image';settingsView='connections';render();window.scrollTo(0,0);
+  modelEdit=null;promptEdits.clear();promptSnapshot=null;promptType=null;newsStage='caption';settingsView='connections';render();window.scrollTo(0,0);
 }
 window.addEventListener('studio-locked', lockStudio);
 function navigate(page) { setMobileNav(false, false); if(location.hash===`#${page}`) {render();window.scrollTo(0,0);}else location.hash=page; }
@@ -591,7 +629,8 @@ async function sync() {
         const old=pending; pending=null;
         if(op.status==='failed') toast(op.error,true);
         else {
-          if(old.promptType)promptEdits.delete(old.promptType);
+          if(old.promptKey)promptEdits.delete(old.promptKey);
+          if(old.action==='save_post_type'&&!old.promptKey&&op.result){promptType=op.result;newsStage='caption';}
           if(old.action==='save_model')modelEdit=null;
           if(op.result && state.drafts.some(d=>d.id===op.result)) {
             selectedDraft=op.result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(op.result);targetEdits.delete(op.result);editRevisions.delete(op.result);
@@ -614,7 +653,7 @@ async function sync() {
 async function command(payload,label,success) {
   if(pending||uploading) return toast(t("Let the current request finish first."));
   const id=crypto.randomUUID();
-  pending={id,action:payload.action,label:sourceMessage(label),success:sourceMessage(success),started:Date.now(),phase:'sending',promptType:payload.action==='save_prompt'?payload.type:null,openResult:payload.action==='recover_missed',draftId:payload.draft_id}; render();
+  pending={id,action:payload.action,label:sourceMessage(label),success:sourceMessage(success),started:Date.now(),phase:'sending',promptKey:payload.action==='save_prompt'?payload.type:payload.action==='save_post_type'?payload.post_type_id??null:null,openResult:payload.action==='recover_missed',draftId:payload.draft_id}; render();
   try {
     if(demo) {
       await new Promise(resolve=>setTimeout(resolve,450));
@@ -623,6 +662,8 @@ async function command(payload,label,success) {
       if(result && state.drafts.some(d=>d.id===result)) {selectedDraft=result;selectedType=currentDraft().type;sourceMode=selectedType==='news'?'news':sourceMode==='news'?'library':sourceMode;edits.delete(result);targetEdits.delete(result);editRevisions.delete(result);}
       if(payload.action==='recover_missed' && result) location.hash='create';
       if(payload.action==='save_prompt')promptEdits.delete(payload.type);
+      if(payload.action==='save_post_type') {if(payload.post_type_id)promptEdits.delete(payload.post_type_id);else if(result){promptType=result;newsStage='caption';}}
+      if(payload.action==='delete_post_type')promptEdits.delete(payload.post_type_id);
       if(payload.action==='save_model')modelEdit=null;
       const outcome=payload.action==='publish'?publishOutcome(state.drafts.find(d=>d.id===payload.draft_id)):null;
       pending=null;render();toast(t('{message} (demo only)',{message:t(sourceMessage(outcome?outcome[0]:success))}),outcome?.[1]);
@@ -740,7 +781,7 @@ function scheduleModal(id) {
 
 document.addEventListener('submit', async event=> {
   const form=event.target;
-  if (!['login-form','schedule-form','one-time-form','settings-form','prompt-form','upload-form','bot-form','source-form'].includes(form.id)) return;
+  if (!['login-form','schedule-form','one-time-form','settings-form','prompt-form','upload-form','bot-form','source-form','post-type-form'].includes(form.id)) return;
   event.preventDefault();
   const data=new FormData(form);
   if(form.id==='upload-form') {await generateUpload();return;}
@@ -772,7 +813,21 @@ document.addEventListener('submit', async event=> {
     if(!promptSnapshot || pending)return;
     const value=promptSnapshot.text.trim();
     if(!value||value.length>8000)return toast(t("Enter a prompt of 1–8,000 characters."),true);
-    await command({action:'save_prompt',type:promptSnapshot.type,prompt:value,revision:promptSnapshot.revision},t("Saving your prompt…"),t("Prompt saved. New posts will use these instructions."));
+    if(promptSnapshot.key==='news_selection')
+      return command({action:'save_prompt',type:'news_selection',prompt:value,revision:promptSnapshot.revision},t("Saving your prompt…"),t("Prompt saved. New posts will use these instructions."));
+    const type=promptSnapshot.postType,name=promptSnapshot.name.trim();
+    if(!name||name.length>100)return toast(t(POST_TYPE_NAME_ERROR),true);
+    if(nameTaken(name,type.id))return toast(t(DUPLICATE_ERROR),true);
+    await command({action:'save_post_type',post_type_id:type.id,revision:promptSnapshot.revision,
+      post_type:{name,format:type.format,prompt:value,source_id:type.format==='news'?null:promptSnapshot.source_id||null}},
+      t("Saving your prompt…"),t("Prompt saved. New posts will use these instructions."));
+  }
+  if(form.id==='post-type-form') {
+    const name=String(data.get('name')).trim(),format=String(data.get('format'));
+    const error=name&&name.length<=100?nameTaken(name,null)?DUPLICATE_ERROR:'':POST_TYPE_NAME_ERROR;
+    if(error){document.querySelector('#post-type-error').textContent=t(error);return;}
+    closeModal();
+    await command({action:'save_post_type',post_type:{name,format}},t("Adding your post type…"),t("Post type added. Write its prompt and choose its source."));
   }
   if(form.id==='schedule-form') {
     try {
@@ -835,12 +890,14 @@ document.addEventListener('input',event=> {
     uploadDescription=event.target.value;
     document.querySelector('#upload-form [type=submit]').disabled=Boolean(pending||uploading||!selectedUpload||!uploadDescription.trim());
   }
-  if(event.target.id==='prompt-text'&&promptSnapshot&&!pending) {
-    promptSnapshot.text=event.target.value;
-    promptEdits.set(promptType,{text:promptSnapshot.text,revision:promptSnapshot.revision});
+  if(['prompt-text','post-type-name','post-type-source'].includes(event.target.id)&&promptSnapshot&&!pending) {
+    const field={'prompt-text':'text','post-type-name':'name','post-type-source':'source_id'}[event.target.id];
+    promptSnapshot[field]=event.target.value;
+    const {key,text,name,source_id,revision}=promptSnapshot;
+    promptEdits.set(key,key==='news_selection'?{text,revision}:{text,name,source_id,revision});
     document.querySelector('#prompt-count').textContent=t('{count} / {limit} characters',{count:number(promptSnapshot.text.length),limit:number(8000)});
     document.querySelector('#prompt-state').textContent=t("Unsaved changes");
-    document.querySelector('#prompt-form [type=submit]').disabled=!promptSnapshot.text.trim();
+    document.querySelector('#prompt-form [type=submit]').disabled=!text.trim()||!name.trim();
     document.querySelector('[data-action="discard-prompt"]').disabled=false;
     document.querySelector('#prompt-preview').disabled=true;
   }
@@ -915,7 +972,7 @@ document.addEventListener('click',async event=> {
     if(settingsView==='connections'&&!demo&&!secretsLoaded)loadSecrets();
     if(settingsView==='telegram'&&!demo)loadBot();
   }
-  if(action==='edit-news-prompts') {settingsView='prompts';promptType='news_selection';navigate('settings');}
+  if(action==='edit-news-prompts') {settingsView='prompts';promptType=postTypeList(state).find(type=>type.format==='news')?.id??null;newsStage='news_selection';navigate('settings');}
   if(action==='bot-reload') {bot=null;render();await loadBot();}
   if(action==='bot-connect'||action==='bot-toggle') {
     botBusy=true;render();
@@ -931,11 +988,23 @@ document.addEventListener('click',async event=> {
     const model=document.querySelector('#ai-model').value;
     if(model)await command({action:'save_model',model,revision:modelSnapshotRevision},t("Checking and saving your model…"),t("Model saved for all future posts"));
   }
-  if(action==='prompt-type') {promptType=button.dataset.type;render();}
-  if(action==='default-prompt') {
-    promptEdits.set(promptType,{text:defaultPrompts[promptType],revision:promptSnapshot.revision});render();
+  if(action==='prompt-type') {promptType=button.dataset.id;newsStage='caption';render();}
+  if(action==='prompt-stage') {newsStage=button.dataset.stage;render();}
+  if(action==='default-prompt'&&promptSnapshot) {
+    const {key,postType,name,source_id,revision}=promptSnapshot;
+    const text=key==='news_selection'?defaultPrompts.news_selection:defaultPrompts[postType.format];
+    promptEdits.set(key,key==='news_selection'?{text,revision}:{text,name,source_id,revision});render();
   }
-  if(action==='discard-prompt') {promptEdits.delete(promptType);render();}
+  if(action==='discard-prompt'&&promptSnapshot) {promptEdits.delete(promptSnapshot.key);render();}
+  if(action==='new-post-type') postTypeModal();
+  if(action==='delete-post-type') {
+    const type=postTypeList(state).find(item=>item.id===button.dataset.id);
+    if(!type)return;
+    const users=schedulesUsingPostType(state,type.id);
+    if(users.length) modal(e(t("This post type is still in use")),e(postTypeInUse(users)),`<div class="modal-actions"><button class="btn primary" data-action="close-modal">${e(t("Got it"))}</button></div>`);
+    else modal(e(t("Delete this post type?")),e(t('“{name}” and its prompt will be removed. Posts you already made are not changed.',{name:postTypeLabel(type)})),`<div class="modal-actions"><button class="btn secondary" data-action="close-modal">${e(t("Keep post type"))}</button><button class="btn danger-solid" data-action="confirm-delete-post-type" data-id="${e(type.id)}">${e(t("Delete post type"))}</button></div>`);
+  }
+  if(action==='confirm-delete-post-type') {const id=button.dataset.id;closeModal();await command({action:'delete_post_type',post_type_id:id},t("Deleting your post type…"),t("Post type deleted"));}
   if(action==='menu') setMobileNav(!mobileNav);
   if(action==='close-menu') setMobileNav(false);
   if(action==='source-mode') {sourceMode=button.dataset.mode;if(sourceMode==='news')selectedType='news';else if(selectedType==='news')selectedType=sourceMode==='upload'&&selectedUpload?selectedUpload.details.type:'image';uploadError='';render();}

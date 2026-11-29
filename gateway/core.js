@@ -16,7 +16,7 @@ export const secrets = new Set(['FB_PAGE_ACCESS_TOKEN', 'FB_PAGE_ID', 'IG_USER_I
   'GOOGLE_SERVICE_ACCOUNT_JSON', 'DRIVE_FOLDER_ID', 'DRIVE_FOLDER_ID_VIDEO', 'DRIVE_FOLDER_ID_QUESTIONS']);
 const actions = new Set(['generate', 'generate_upload', 'create_upload_draft', 'replace_media', 'publish', 'save_draft', 'schedule_draft', 'cancel_draft',
   'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule', 'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
-  'save_source', 'delete_source']);
+  'save_source', 'delete_source', 'save_post_type', 'delete_post_type']);
 const SOURCE_KINDS = ['image', 'video', 'question'];
 const sourceId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
 // A missing, null or empty source_id means "the first source of this post type".
@@ -178,6 +178,20 @@ export function validateCommand(command) {
     throw new HttpError(400, 'Give the source a name, a Google Drive folder link and a post format.');
   if (command.action === 'delete_source' && !sourceId(command.source_id))
     throw new HttpError(400, 'Choose a source to delete.');
+  // Post types (server/post_types.js checks names, sources and duplicates).
+  const postType = command.post_type;
+  if (command.action === 'save_post_type' && (!postType || typeof postType !== 'object' || Array.isArray(postType)
+    || typeof postType.name !== 'string' || !postType.name.trim() || postType.name.length > 400
+    || !['image', 'video', 'question', 'news'].includes(postType.format)
+    || (postType.prompt !== undefined && postType.prompt !== null
+      && (typeof postType.prompt !== 'string' || !postType.prompt.trim() || postType.prompt.length > 8000))
+    || !optionalSourceId(postType.source_id)
+    || (postType.targets !== undefined && postType.targets !== null && !validTargets(postType.targets))
+    || !optionalSourceId(command.post_type_id)
+    || (command.revision !== undefined && (!Number.isInteger(command.revision) || command.revision < 0))))
+    throw new HttpError(400, 'Give the post type a name, a format and a prompt of up to 8,000 characters.');
+  if (command.action === 'delete_post_type' && !sourceId(command.post_type_id))
+    throw new HttpError(400, 'Choose a post type to delete.');
   if ((command.action === 'generate' && !optionalSourceId(command.source_id))
     || (command.action === 'save_schedule' && command.schedule && typeof command.schedule === 'object'
       && !optionalSourceId(command.schedule.source_id)))

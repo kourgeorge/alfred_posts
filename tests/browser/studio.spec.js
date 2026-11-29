@@ -517,48 +517,109 @@ test('prompt editing, format switching, demo saves and restore default preserve 
   await expect(page.locator('#caption')).toHaveValue(demoState().drafts[0].text);
 });
 
-test('saved prompts survive login and stale edits cannot replace newer prompts',async({page})=> {
-  const remote=demoState();let sent;
-  await page.clock.install();
-  await page.route('https://alfred-studio-gateway.kourgeorge.workers.dev/**',async route=> {
+// A pretend gateway: commands run through the demo's copy of the server rules
+// (server/post_types.js, server/sources.js) and failures are recorded like the worker does.
+function mockGateway(page, remote, onCommand = () => {}) {
+  return page.route('https://alfred-studio-gateway.kourgeorge.workers.dev/**',async route=> {
     const req=route.request();const path=new URL(req.url()).pathname;
     let body={secrets:[]};
     if(path==='/api/login')body={token:'test-session',repository:'kourgeorge/alfred_posts_automation'};
     if(path==='/api/state')body=remote;
     if(path==='/api/commands') {
-      sent=req.postDataJSON();
-      remote.prompts??={};remote.prompt_revisions??={};
-      const stale=sent.revision!==(remote.prompt_revisions[sent.type]??0);
-      if(!stale){remote.prompts[sent.type]=sent.prompt;remote.prompt_revisions[sent.type]=sent.revision+1;}
-      remote.operations.unshift({id:sent.id,status:stale?'failed':'complete',error:stale?'This prompt changed in another session.':null});
+      const sent=req.postDataJSON();onCommand(sent);
+      try { demoCommand(remote,sent); }
+      catch(error) { remote.operations.unshift({id:sent.id,status:'failed',error:error.message}); }
       return route.fulfill({status:204,body:''});
     }
     await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
-  async function signIn() {
-    await page.getByLabel('Password',{exact:true}).fill('test-password');
-    await page.getByRole('button',{name:'Open studio'}).click();
-    await page.getByRole('link',{name:'Settings',exact:true}).click();
-    await page.getByRole('button',{name:'AI prompts',exact:true}).click();
-  }
-  await page.goto('/');await signIn();
+}
+async function openPrompts(page) {
+  await page.getByLabel('Password',{exact:true}).fill('test-password');
+  await page.getByRole('button',{name:'Open studio'}).click();
+  await page.getByRole('link',{name:'Settings',exact:true}).click();
+  await page.getByRole('button',{name:'AI prompts',exact:true}).click();
+}
+
+test('saved prompts survive login and stale edits cannot replace newer prompts',async({page})=> {
+  // An owner from before post types: saved prompts only. The first save stores the four post types.
+  const remote=demoState();delete remote.post_types;let sent;
+  remote.prompts={video:'My saved video voice'};
+  await page.clock.install();
+  await mockGateway(page,remote,command=>{sent=command;});
+  await page.goto('/');await openPrompts(page);
+  await expect(page.locator('.post-type-picker .format-option')).toHaveText(['Photo','Video','Question','News']);
+  await page.getByRole('button',{name:'Video',exact:true}).click();
+  await expect(page.getByLabel('Video prompt')).toHaveValue('My saved video voice');
+  await page.getByRole('button',{name:'Photo',exact:true}).click();
   await page.getByLabel('Photo prompt').fill('Persisted instructions');
   await page.getByRole('button',{name:'Save prompt',exact:true}).click();
   await expect(page.locator('#prompt-state')).toHaveText('Saved custom prompt');
-  expect(sent).toMatchObject({action:'save_prompt',type:'image',prompt:'Persisted instructions',revision:0});
-  await page.reload();await signIn();
+  expect(sent).toMatchObject({action:'save_post_type',post_type_id:'type-image',revision:0,
+    post_type:{name:'Photo',format:'image',prompt:'Persisted instructions',source_id:'drive-image'}});
+  expect(remote.post_types.map(t=>[t.id,t.prompt.slice(0,22)])).toEqual([['type-image','Persisted instructions'],
+    ['type-video','My saved video voice'],['type-question',defaultPrompts.question.slice(0,22)],['type-news',defaultPrompts.news.slice(0,22)]]);
+  await page.reload();await openPrompts(page);
   await expect(page.getByLabel('Photo prompt')).toHaveValue('Persisted instructions');
   await page.getByLabel('Photo prompt').fill('Unsaved local edit');
-  remote.prompts.image='Updated elsewhere';remote.prompt_revisions.image=2;
+  Object.assign(remote.post_types[0],{prompt:'Updated elsewhere',revision:2});
   await page.clock.fastForward(9000);
   await expect(page.getByLabel('Photo prompt')).toHaveValue('Unsaved local edit');
   await page.getByRole('button',{name:'Save prompt',exact:true}).click();
   await expect(page.locator('#toast')).toContainText('another session');
   expect(sent.revision).toBe(1);
-  expect(remote.prompts.image).toBe('Updated elsewhere');
+  expect(remote.post_types[0].prompt).toBe('Updated elsewhere');
   await expect(page.getByLabel('Photo prompt')).toHaveValue('Unsaved local edit');
   await page.getByRole('button',{name:'Discard changes',exact:true}).click();
   await expect(page.getByLabel('Photo prompt')).toHaveValue('Updated elsewhere');
+});
+
+test('a new post type gets its own prompt and source, saves and loads back; one in use cannot be deleted',async({page})=> {
+  const remote=demoState();
+  remote.sources=[{id:'lessons',name:'Lesson photos',kind:'image',folder_id:'1AbC-dEf_GhIjKlMn',link:'https://drive.google.com/drive/folders/1AbC-dEf_GhIjKlMn'},
+    {id:'simulator',name:'Simulator photos',kind:'image',folder_id:'9ZyXwVuTsRqPoNm',link:'https://drive.google.com/drive/folders/9ZyXwVuTsRqPoNm'}];
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await mockGateway(page,remote);
+  await page.goto('/');await openPrompts(page);
+  await expect(page.locator('.post-type-picker .format-option')).toHaveText(['Photo','Video','Question','News','Arabic videos']);
+  await page.getByRole('button',{name:'Add a post type',exact:true}).click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByLabel('Post type name').fill('Arabic videos');
+  await dialog.getByLabel('Format',{exact:true}).selectOption('image');
+  await page.getByRole('dialog').getByRole('button',{name:'Add post type',exact:true}).click();
+  await expect(page.locator('#post-type-error')).toHaveText('Another post type already has this name.');
+  await dialog.getByLabel('Post type name').fill('Simulator posts');
+  await page.getByRole('dialog').getByRole('button',{name:'Add post type',exact:true}).click();
+  await expect(page.locator('#toast')).toContainText('Post type added');
+  // It starts with a copy of the built-in photo prompt and the first photo source.
+  await expect(page.getByRole('button',{name:'Simulator posts',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByLabel('Prompt for Simulator posts')).toHaveValue(defaultPrompts.image);
+  await expect(page.locator('#post-type-source')).toHaveValue('lessons');
+  await page.getByLabel('Prompt for Simulator posts').fill('Write about practising on the driving simulator.');
+  await page.locator('#post-type-source').selectOption('simulator');
+  await page.getByRole('button',{name:'Save prompt',exact:true}).click();
+  await expect(page.locator('#prompt-state')).toHaveText('Saved custom prompt');
+  expect(remote.post_types.at(-1)).toMatchObject({name:'Simulator posts',format:'image',
+    prompt:'Write about practising on the driving simulator.',source_id:'simulator',revision:1});
+  await page.reload();await openPrompts(page);
+  await page.getByRole('button',{name:'Simulator posts',exact:true}).click();
+  await expect(page.getByLabel('Prompt for Simulator posts')).toHaveValue('Write about practising on the driving simulator.');
+  await expect(page.locator('#post-type-source')).toHaveValue('simulator');
+  await expect(page.getByLabel('Post type name')).toHaveValue('Simulator posts');
+  // Rename it, then delete it; the photo post type is still used by a schedule.
+  await page.getByLabel('Post type name').fill('Simulator');
+  await page.getByRole('button',{name:'Save prompt',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Simulator',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Photo',exact:true}).click();
+  await page.getByRole('button',{name:'Delete post type',exact:true}).click();
+  await expect(page.getByRole('dialog')).toContainText('This post type is used by: Morning driving tips.');
+  await page.getByRole('button',{name:'Got it',exact:true}).click();
+  await page.getByRole('button',{name:'Simulator',exact:true}).click();
+  await page.getByRole('button',{name:'Delete post type',exact:true}).click();
+  await page.getByRole('dialog').getByRole('button',{name:'Delete post type',exact:true}).click();
+  await expect(page.locator('#toast')).toContainText('Post type deleted');
+  await expect(page.locator('.post-type-picker .format-option')).toHaveText(['Photo','Video','Question','News','Arabic videos']);
+  expect(errors).toEqual([]);
 });
 
 

@@ -12,6 +12,7 @@ import { captureMissed, findMissed, remember, runId } from './missed.js';
 import { fetchModels, saveModel } from './models.js';
 import { SOURCE_ERROR, TYPES, dueSlot, parseFuture, validateSchedule } from './scheduler.js';
 import { deleteSource, folderFor, resolveSource, saveSource, sourceList } from './sources.js';
+import { deletePostType, postTypePrompt, savePostType, syncFormatPrompt } from './post_types.js';
 import { nowIso } from './store.js';
 import { validateDescription, validateId } from './uploads.js';
 import { UserError, clone, isInt, isoUtc, parseIso, pyLen, pyStr, pyStrip } from './util.js';
@@ -104,7 +105,8 @@ export class Studio {
         throw new UserError('You have 30 unfinished drafts. Publish or delete some before creating more.');
       const used = [...(state.posted[postType] ?? []), ...state.drafts
         .filter(d => d.type === postType && d.status !== 'deleted').map(d => d.source.key)];
-      let prompt = captionPrompt(postType, state.prompts?.[postType], captionStyle);
+      // The post type's own prompt (until schedules pick one: the first of this format).
+      let prompt = captionPrompt(postType, postTypePrompt(state, postType), captionStyle);
       // A schedule run adds that schedule's own instructions for this post only.
       const schedule = scheduleId ? (state.schedules ?? []).find(s => s.id === scheduleId) : null;
       if (schedule) prompt = schedulePrompt(postType, prompt, schedule.instructions);
@@ -305,6 +307,7 @@ export class Studio {
           throw new UserError('This prompt changed in another session. Discard your changes to load the saved prompt before editing again.');
         (state.prompts ??= {})[kind] = pyStrip(prompt);
         revisions[kind] = (revisions[kind] ?? 0) + 1;
+        if (POST_TYPES.includes(kind)) syncFormatPrompt(state, kind, pyStrip(prompt));
       }));
     }
     if (action === 'generate')
@@ -356,6 +359,8 @@ export class Studio {
       });
     }
     if (action === 'save_source') return this.step('save source', () => this.store.change(state => saveSource(state, command)));
+    if (action === 'save_post_type') return this.step('save post type', () => this.store.change(state => savePostType(state, command)));
+    if (action === 'delete_post_type') return this.step('delete post type', () => this.store.change(state => { deletePostType(state, command); }));
     if (action === 'delete_source') return this.step('delete source', () => this.store.change(state => { deleteSource(state, command); }));
     if (['toggle_schedule', 'delete_schedule'].includes(action)) {
       return this.step(action.replace('_', ' '), () => {
