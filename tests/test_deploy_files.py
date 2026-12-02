@@ -118,6 +118,20 @@ class InstallScriptTest(unittest.TestCase):
             for path in (Path(tmp) / "gen").iterdir():
                 self.assertNotRegex(path.read_text(), r"(sk-[A-Za-z0-9]{10,}|EAA[A-Za-z0-9]{20,})")
 
+    def test_env_example_lists_every_key_name_the_code_reads(self):
+        import re
+        root = DEPLOY.parent
+        names = set()
+        for folder, suffixes in (("local", {".js"}), ("studio", {".py"})):
+            for path in (root / folder).rglob("*"):
+                if path.suffix in suffixes and "node_modules" not in path.parts:
+                    names |= set(re.findall(r"\b[A-Z][A-Z0-9_]*_KEY\b", path.read_text()))
+        names.add("GOOGLE_SERVICE_ACCOUNT_FILE")
+        listed = {line.split("=")[0] for line in read("studio.env.example").splitlines() if "=" in line}
+        self.assertIn("STUDIO_SETTINGS_KEY", names)
+        self.assertEqual(sorted(names - listed), [])
+        self.assertNotIn("SETTINGS_KEY", listed)
+
 
 if __name__ == "__main__":
     unittest.main()
