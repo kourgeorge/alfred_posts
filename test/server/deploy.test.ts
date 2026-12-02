@@ -46,11 +46,52 @@ describe('deploy files', () => {
 
   it('deploy.sh builds the TypeScript server, with no Python, venv or local-config step', () => {
     const text = read('deploy.sh');
-    const code = codeLines(text).filter((l) => !l.trim().startsWith('echo'));
+    const code = codeLines(text).map((l) => l.trim()).filter((l) => !l.startsWith('echo'));
     expect(code).toContain('npm ci && npm run build');
     expect(code.filter((l) => /pyth\w+|venv|\bpip\b|use-local-config/i.test(l))).toEqual([]);
     expect(code.filter((l) => l.includes('sudo'))).toEqual([]);
     expect(text).toContain('sudo systemctl restart alfred-web.service');
+  });
+
+  it('deploy.sh is fully read before it runs, so git pull cannot change it mid-run', () => {
+    const code = codeLines(read('deploy.sh')).map((l) => l.trim());
+    const pull = code.findIndex((l) => l.startsWith('git pull'));
+    const open = code.findIndex((l) => /^(function\s+)?main\s*(\(\))?\s*\{$/.test(l));
+    const call = code.findIndex((l) => /^main\b.*$/.test(l) && !l.endsWith('{'));
+    expect(open).toBeGreaterThanOrEqual(0);
+    expect(pull).toBeGreaterThan(open);
+    expect(call).toBeGreaterThan(pull);
+    // Only "exit" may follow the call.
+    expect(code.slice(call + 1).every((l) => l === 'exit')).toBe(true);
+  });
+
+  it('every bare package imported under src/server is in package.json dependencies', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const deps = new Set(Object.keys(pkg.dependencies ?? {}));
+    const used = new Set<string>();
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (p.endsWith('.ts')) {
+          const text = fs.readFileSync(p, 'utf8');
+          for (const m of text.matchAll(/^\s*(?:import|export)\b[^'";]*?\bfrom\s+['"]([^'"]+)['"]|^\s*import\s+['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/gm)) {
+            const spec = m[1] ?? m[2] ?? m[3] ?? '.';
+            if (spec.startsWith('.') || spec.startsWith('/') || spec.startsWith('node:')) continue;
+            const parts = spec.split('/');
+            used.add(spec.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0] ?? spec);
+          }
+        }
+      }
+    };
+    walk(path.join(root, 'src', 'server'));
+    expect(used.has('undici')).toBe(true);
+    expect([...used].filter((n) => !deps.has(n))).toEqual([]);
+  });
+
+  it('server build stops on type errors', () => {
+    const cfg = fs.readFileSync(path.join(root, 'tsconfig.server.json'), 'utf8');
+    expect(cfg).toMatch(/"noEmitOnError":\s*true/);
   });
 
   it('nginx sends everything to 127.0.0.1:8787', () => {
