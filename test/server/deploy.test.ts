@@ -61,8 +61,10 @@ describe('deploy files', () => {
     expect(open).toBeGreaterThanOrEqual(0);
     expect(pull).toBeGreaterThan(open);
     expect(call).toBeGreaterThan(pull);
-    // Only "exit" may follow the call.
-    expect(code.slice(call + 1).every((l) => l === 'exit')).toBe(true);
+    // The call and "exit" must be on the same line, and nothing may follow,
+    // so bash never reads another line from the replaced file.
+    expect(code[call]).toMatch(/^main\b[^;]*;\s*exit$/);
+    expect(code.slice(call + 1)).toEqual([]);
   });
 
   it('every bare package imported under src/server is in package.json dependencies', () => {

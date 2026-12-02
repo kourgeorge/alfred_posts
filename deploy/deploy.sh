@@ -28,5 +28,4 @@ main() {
   echo "  sudo systemctl restart alfred-web.service && sudo systemctl reload nginx"
 }
 
-main "$@"
-exit
+main "$@"; exit
