@@ -3,9 +3,9 @@
 # It does NOT run sudo. It prints the sudo commands for you to run.
 #
 # Run it as the user who will run Alfred. Everything lives inside the code
-# folder by default (venv/, secrets/, data/). Set any of these in the
+# folder by default (secrets/, data/). Set any of these in the
 # environment to change it:
-#   ALFRED_USER  ALFRED_APP_DIR  ALFRED_VENV_DIR  ALFRED_STATE_DIR
+#   ALFRED_USER  ALFRED_APP_DIR  ALFRED_STATE_DIR
 #   ALFRED_ENV_FILE  ALFRED_BACKUP_DIR  ALFRED_LOCK_FILE  ALFRED_OUT_DIR
 #
 # Optional: ALFRED_GATEWAY_IP, the LAN IP of a gateway machine in front of
@@ -18,7 +18,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ALFRED_GATEWAY_IP="${ALFRED_GATEWAY_IP:-}"
 ALFRED_USER="${ALFRED_USER:-$(id -un)}"
 ALFRED_APP_DIR="${ALFRED_APP_DIR:-$(dirname "$SCRIPT_DIR")}"
-ALFRED_VENV_DIR="${ALFRED_VENV_DIR:-$ALFRED_APP_DIR/venv}"
 ALFRED_STATE_DIR="${ALFRED_STATE_DIR:-$ALFRED_APP_DIR/data}"
 ALFRED_ENV_FILE="${ALFRED_ENV_FILE:-$ALFRED_APP_DIR/secrets/studio.env}"
 ALFRED_BACKUP_DIR="${ALFRED_BACKUP_DIR:-$ALFRED_APP_DIR/data/backups}"
@@ -37,7 +36,6 @@ render() {
   text="${text//@USER@/$ALFRED_USER}"
   text="${text//@GATEWAY_IP@/$ALFRED_GATEWAY_IP}"
   text="${text//@APP_DIR@/$ALFRED_APP_DIR}"
-  text="${text//@VENV_DIR@/$ALFRED_VENV_DIR}"
   text="${text//@STATE_DIR@/$ALFRED_STATE_DIR}"
   text="${text//@ENV_FILE@/$ALFRED_ENV_FILE}"
   text="${text//@BACKUP_DIR@/$ALFRED_BACKUP_DIR}"
@@ -67,6 +65,3 @@ echo "  sudo systemctl enable --now alfred-web.service alfred-backup.timer"
 echo "  sudo cp $ALFRED_OUT_DIR/nginx-alfred.conf /etc/nginx/sites-available/alfred"
 echo "  sudo ln -sf /etc/nginx/sites-available/alfred /etc/nginx/sites-enabled/alfred"
 echo "  sudo nginx -t && sudo systemctl reload nginx"
-echo
-echo "If nginx cannot read $ALFRED_APP_DIR/dist, let it pass through your home folder:"
-echo "  sudo chmod o+x $(dirname "$ALFRED_APP_DIR")  # and each folder above it"
