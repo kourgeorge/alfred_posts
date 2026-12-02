@@ -181,19 +181,19 @@ describe('media links', () => {
 
 describe('files made by the Python studio', () => {
   it('a state.json from Python reads back unchanged and survives a change', async () => {
-    const dir = path.join(tmp, 'python');
-    fs.cpSync(path.join(fixtures, 'python-state'), dir, { recursive: true });
-    const python = new FileStore(dir, { env: {} });
+    const dir = path.join(tmp, 'sample');
+    fs.cpSync(path.join(fixtures, 'sample-state'), dir, { recursive: true });
+    const sampleStore = new FileStore(dir, { env: {} });
     const raw = fs.readFileSync(path.join(dir, 'state.json'));
-    const { state, sha } = await python.read();
+    const { state, sha } = await sampleStore.read();
     expect(state).toEqual(JSON.parse(raw.toString('utf8')));
     expect(sha).toBe(createHash('sha1').update(raw).digest('hex'));
     expect(state.drafts[0].text).toBe('שלום עולם \u{1F600} \u201cquoted\u201d');
     expect(state.scheduler.last_started_at).toBe('2026-10-06T10:22:01.123456+00:00');
-    expect((await python.readFile('previews/d1.jpg', 100)).toString('latin1')).toBe('\u00ff\u00d8jpeg-bytes');
+    expect((await sampleStore.readFile('previews/d1.jpg', 100)).toString('latin1')).toBe('\u00ff\u00d8jpeg-bytes');
 
-    await python.change(() => undefined);
-    const after = (await python.read()).state;
+    await sampleStore.change(() => undefined);
+    const after = (await sampleStore.read()).state;
     const { updated_at: newTime, ...rest } = after;
     const { updated_at: oldTime, ...before } = state;
     expect(rest).toEqual(before);

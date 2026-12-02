@@ -1,5 +1,5 @@
 // Checks the TypeScript studio rules against the Python worker's answers in
-// tests/parity/cases.json (verified on the Python side by tests/test_parity.py).
+// test/fixtures/parity-cases.json (verified on the Python side by tests/test_parity.py).
 // The "urls" and "safe_error" cases belong to later steps (news and the service).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -20,7 +20,7 @@ interface Cases {
   seed_post_types: { state: Parameters<typeof seedPostTypes>[0]; post_types: unknown }[];
   openai_base_url: ({ input: string; value: string } | { input: string; error: string })[];
 }
-const CASES = JSON.parse(readFileSync('tests/parity/cases.json', 'utf8')) as Cases;
+const CASES = JSON.parse(readFileSync('test/fixtures/parity-cases.json', 'utf8')) as Cases;
 
 describe('cases.json', () => {
   it('schedule slots and due slots match Python, including daylight-saving changes', () => {

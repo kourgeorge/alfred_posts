@@ -8,7 +8,7 @@ interface Cases {
   seed_sources: { sources: Source[] }[];
   seed_post_types: { state: Partial<State>; post_types: PostType[] }[];
 }
-const cases = JSON.parse(readFileSync('tests/parity/cases.json', 'utf8')) as Cases;
+const cases = JSON.parse(readFileSync('test/fixtures/parity-cases.json', 'utf8')) as Cases;
 
 describe('state types', () => {
   it('makes an empty state the way studio/store.py does', () => {

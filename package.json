@@ -4,23 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
-    "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1",
-    "test:browser": "npm run build && playwright test",
-    "test:gateway": "node --test tests/gateway.test.js tests/models.test.js tests/telegram.test.js",
-    "telegram:setup": "node scripts/telegram_setup.mjs",
-    "build:cloudflare": "vite build && node scripts/cloudflare-config.mjs",
-    "test:server": "node --test tests/server/*.test.js",
-    "build:ts": "tsc -p tsconfig.server.json",
-    "test:ts": "tsc --noEmit && vitest run",
-    "start:ts": "tsx src/server/index.ts",
-    "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy"
+    "build": "tsc -p tsconfig.server.json && vite build --config src/web/vite.config.ts",
+    "test": "tsc --noEmit && vitest run",
+    "start": "node dist/server/index.js",
+    "dev": "tsx src/server/index.ts",
+    "dev:web": "vite --config src/web/vite.config.ts --host 127.0.0.1",
+    "test:browser": "playwright test",
+    "telegram:setup": "node scripts/telegram_setup.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",
-    "libsodium-wrappers": "^0.8.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "sharp": "^0.35.6"
@@ -36,7 +30,6 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^7.3.1",
-    "vitest": "^5.1.2",
-    "wrangler": "^4.147.0"
+    "vitest": "^5.1.2"
   }
 }

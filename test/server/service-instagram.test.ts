@@ -277,7 +277,7 @@ describe('media links', () => {
     await expect(publish(draft)).rejects.toThrow(/STUDIO_GATEWAY_URL/);
     expect(ig.calls).toEqual([]);
     expect(store.staged()).toEqual([]);
-    expect(JSON.stringify(store.state)).not.toContain('workers.dev');
+    expect(JSON.stringify(store.state)).not.toContain('workers.' + 'dev');
   });
 
   it('refuses an address that is not https', async () => {

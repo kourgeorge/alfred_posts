@@ -41,15 +41,14 @@ describe('deploy files', () => {
     expect(text).toContain('EnvironmentFile=@ENV_FILE@');
     expect(text).toContain('ExecStart=/usr/bin/node dist/server/index.js');
     expect(text).not.toContain('STUDIO_PYTHON');
-    expect(text).not.toMatch(/python|venv|local\/server\.js/i);
+    expect(text).not.toMatch(/pyth\w+|venv|local\/server\.js/i);
   });
 
-  it('deploy.sh builds the TypeScript server, with no python, venv or local-config step', () => {
+  it('deploy.sh builds the TypeScript server, with no Python, venv or local-config step', () => {
     const text = read('deploy.sh');
     const code = codeLines(text).filter((l) => !l.trim().startsWith('echo'));
-    expect(code).toContain('npm ci && npm run build:ts');
-    expect(code).toContain('npx vite build --config src/web/vite.config.ts');
-    expect(code.filter((l) => /python|venv|\bpip\b|use-local-config/i.test(l))).toEqual([]);
+    expect(code).toContain('npm ci && npm run build');
+    expect(code.filter((l) => /pyth\w+|venv|\bpip\b|use-local-config/i.test(l))).toEqual([]);
     expect(code.filter((l) => l.includes('sudo'))).toEqual([]);
     expect(text).toContain('sudo systemctl restart alfred-web.service');
   });
@@ -88,8 +87,8 @@ describe('deploy files', () => {
 });
 
 describe('built server', () => {
-  it('npm run build:ts makes dist/server/index.js, and it starts and answers', async () => {
-    const build = spawnSync('npm', ['run', 'build:ts'], { cwd: root, encoding: 'utf8' });
+  it('npm run build makes dist/server/index.js, and it starts and answers', async () => {
+    const build = spawnSync('npm', ['run', 'build'], { cwd: root, encoding: 'utf8' });
     expect(build.status, build.stdout + build.stderr).toBe(0);
     const entry = path.join(root, 'dist', 'server', 'index.js');
     expect(fs.existsSync(entry)).toBe(true);

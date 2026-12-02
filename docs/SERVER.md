@@ -25,7 +25,7 @@ On a server that still has the old timer, turn it off: `sudo systemctl disable -
 
 ## Updating
 
-Run `deploy/deploy.sh`. It pulls the code and runs `npm ci && npm run build:ts`. At the end it prints the one command to restart the web service.
+Run `deploy/deploy.sh`. It pulls the code and runs `npm ci && npm run build`. At the end it prints the one command to restart the web service.
 
 ## Day to day
 

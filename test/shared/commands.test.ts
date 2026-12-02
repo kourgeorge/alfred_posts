@@ -4,16 +4,11 @@ import { ACTIONS, CommandError, validateCommand } from '../../src/shared/command
 import type { PostType } from '../../src/shared/state.js';
 
 const UPLOAD = '123e4567-e89b-12d3-a456-426614174000';
-const oldCore = '../../gateway/core.js';
-const { validateCommand: oldValidate } = (await import(oldCore)) as {
-  validateCommand: (command: unknown) => unknown;
-};
-
 const outcome = (check: (command: unknown) => unknown, command: unknown) => {
   try { check(command); return 'ok'; } catch (error) { return (error as Error).message; }
 };
 
-// Good and bad commands, one or more per rule in gateway/core.js validateCommand.
+// Good and bad commands, one or more per rule of validateCommand.
 const samples: unknown[] = [
   null, 'x', {}, { id: 'a', action: 'nope' }, { id: 'bad id!', action: 'refresh' }, { id: 'x'.repeat(101), action: 'refresh' },
   { id: 'ok-1', action: 'refresh' }, { id: 'ok-1', action: 'run_due', notify_chat_id: '-100123', notify_language: 'he' },
@@ -58,14 +53,70 @@ const samples: unknown[] = [
   { id: 'm1', action: 'save_model', model: 'gpt-5', revision: 'x' },
 ];
 
+// The answer for each sample above, in the same order ("ok" means the command is accepted).
+const expected: string[] = [
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "ok",
+  "ok",
+  "Invalid studio command.",
+  "Invalid studio command.",
+  "ok",
+  "Choose an uploaded photo or video and add a description of 1–2,000 characters.",
+  "Choose an uploaded photo or video and add a description of 1–2,000 characters.",
+  "Choose an uploaded photo or video and add a description of 1–2,000 characters.",
+  "Choose an uploaded photo or video and add a description of 1–2,000 characters.",
+  "Choose a post type.",
+  "ok",
+  "Invalid post from the Telegram bot.",
+  "Invalid post from the Telegram bot.",
+  "Choose Facebook, Instagram, or both.",
+  "ok",
+  "Choose Facebook, Instagram, or both.",
+  "ok",
+  "Choose an uploaded photo or video for this draft.",
+  "ok",
+  "Choose a post format and enter a prompt of 1–8,000 characters.",
+  "Choose a post format and enter a prompt of 1–8,000 characters.",
+  "Choose a post format and enter a prompt of 1–8,000 characters.",
+  "ok",
+  "Choose Facebook, Instagram, or both.",
+  "Choose Facebook, Instagram, or both.",
+  "Choose a source for this post format.",
+  "ok",
+  "Choose a post type.",
+  "ok",
+  "Give the source a name, a Google Drive folder link and a post format.",
+  "Give the source a name, a Google Drive folder link and a post format.",
+  "Give the source a name, a Google Drive folder link and a post format.",
+  "ok",
+  "Choose a source to delete.",
+  "ok",
+  "Give the post type a name, a format and a prompt of up to 8,000 characters.",
+  "Give the post type a name, a format and a prompt of up to 8,000 characters.",
+  "ok",
+  "Give the post type a name, a format and a prompt of up to 8,000 characters.",
+  "Give the post type a name, a format and a prompt of up to 8,000 characters.",
+  "ok",
+  "Choose a post type to delete.",
+  "Choose a source for this post format.",
+  "ok",
+  "ok",
+  "Invalid model setting.",
+  "Invalid model setting."
+];
+
 describe('validateCommand', () => {
-  it('knows the same actions as gateway/core.js', () => {
-    for (const action of ACTIONS) expect(outcome(oldValidate, { id: 'check-1', action })).not.toBe('Invalid studio command.');
+  it('accepts every action it lists', () => {
+    for (const action of ACTIONS) expect(outcome(validateCommand, { id: 'check-1', action })).not.toBe('Invalid studio command.');
   });
 
-  it('gives the same answer and message as gateway/core.js for every sample', () => {
-    for (const sample of samples) expect(outcome(validateCommand, sample), JSON.stringify(sample))
-      .toBe(outcome(oldValidate, sample));
+  it('gives the expected answer and message for every sample', () => {
+    samples.forEach((sample, i) => expect(outcome(validateCommand, sample), JSON.stringify(sample)).toBe(expected[i]));
   });
 
   it('returns the command it was given, and throws CommandError with status 400', () => {
@@ -75,8 +126,8 @@ describe('validateCommand', () => {
     try { validateCommand(null); } catch (error) { expect((error as CommandError).status).toBe(400); }
   });
 
-  it('accepts the post types in tests/parity/cases.json when they are saved', () => {
-    const cases = JSON.parse(readFileSync('tests/parity/cases.json', 'utf8')) as {
+  it('accepts the post types in test/fixtures/parity-cases.json when they are saved', () => {
+    const cases = JSON.parse(readFileSync('test/fixtures/parity-cases.json', 'utf8')) as {
       seed_post_types: { post_types: PostType[] }[];
       validate_post_type: { input: Record<string, unknown>; value?: unknown }[];
     };
@@ -88,6 +139,6 @@ describe('validateCommand', () => {
     // Inputs the post type rules accept must also pass the command check (it is the weaker check).
     for (const { input, value } of cases.validate_post_type)
       if (value) expect(outcome(validateCommand, { id: 'seed-2', action: 'save_post_type', post_type: input }),
-        JSON.stringify(input)).toBe(outcome(oldValidate, { id: 'seed-2', action: 'save_post_type', post_type: input }));
+        JSON.stringify(input)).toBe('ok');
   });
 });

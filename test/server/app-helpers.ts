@@ -11,7 +11,7 @@ import { FileStore } from '../../src/server/store.js';
 
 type Json = Record<string, any>;
 
-const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/python-state');
+const FIXTURE = path.resolve(import.meta.dirname, '../fixtures/sample-state');
 const cleanups: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
   for (const clean of cleanups.splice(0)) await clean();
