@@ -14,7 +14,7 @@ Everything lives in one folder: the code folder (`~/repositories/alfred_posts`).
 The server runs one service, `alfred-web`, which does both jobs:
 
 - **The website**: `alfred-web.service` (a small Node program on 127.0.0.1:8787) plus nginx, which serves `dist/` and passes `/api/`, `/media/` and `/telegram/webhook` to it.
-- **The poster**: the same service runs `python -m studio.runner` as a child process at 07 and 37 minutes past each hour. It skips a run if the last one is still going, and a failed run never stops the website. Set `STUDIO_RUNNER=off` to turn it off.
+- **The poster**: the same service runs `python -m studio.runner` as a child process whenever a schedule or an approved post is due. Once a minute it asks `python -m studio.runner --due` (prints yes or no, changes nothing); missed times are caught up by the runner as before. It never starts a run while another one (including a dashboard command) is going, and a failed run never stops the website. Set `STUDIO_RUNNER=off` to turn it off.
 
 ## Setup (one time)
 

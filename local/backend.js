@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError, base64 } from '../gateway/core.js';
+import { activeCommands } from './scheduler.js';
 import { readSecrets, writeSecret } from './secrets.js';
 
 const UPLOAD_CHUNK = 2 * 1024 * 1024;
@@ -112,6 +113,11 @@ export const localBackend = {
       child.once('error', () => reject(new HttpError(502, 'The studio could not start this request. Please try again shortly.')));
       child.once('spawn', resolveStart);
     });
+    activeCommands.count += 1;
+    let counted = true;
+    const release = () => { if (counted) { counted = false; activeCommands.count -= 1; } };
+    child.once('exit', release);
+    child.once('error', release);
     child.unref();
   },
   // Credentials from the server's environment file, plus those saved in the page
