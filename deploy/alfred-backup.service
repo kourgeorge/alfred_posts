@@ -1,0 +1,8 @@
+[Unit]
+Description=Alfred Studio nightly state backup
+
+[Service]
+Type=oneshot
+User=alfred
+EnvironmentFile=/etc/alfred/studio.env
+ExecStart=/opt/alfred/app/deploy/backup.sh

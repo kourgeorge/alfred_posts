@@ -1,0 +1,10 @@
+[Unit]
+Description=Run the Alfred Studio runner at 07 and 37 minutes past each hour
+
+[Timer]
+OnCalendar=*:07,37
+Persistent=false
+Unit=alfred-runner.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Alfred Studio runner (one check)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=alfred
+WorkingDirectory=/opt/alfred/app
+EnvironmentFile=/etc/alfred/studio.env
+TimeoutStartSec=15min
+ExecStart=/usr/bin/flock -n /var/lib/alfred/runner.lock /opt/alfred/venv/bin/python -m studio.runner
