@@ -21,7 +21,7 @@ def make_store():
 
 def main():
     apply_local_secrets()  # keys saved in the local dashboard
-    key =os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+    key = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
     key_path = None
     try:
         if key:

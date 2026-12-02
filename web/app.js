@@ -1296,4 +1296,6 @@ bindLanguagePicker(changeLanguage, () => setMobileNav(false, false));
 setInterval(sync,8000);
 setInterval(updatePending,1000);
 try {config=await fetch('./config.json',{cache:'no-store'}).then(r=>r.json());}catch{/* login reports a missing connection configuration */}
+// The home-server build ships the old config.json; off GitHub Pages use the same-origin local settings.
+if(!config.backend&&!location.hostname.endsWith('github.io')){try{const c=await fetch('./config.local.json',{cache:'no-store'});if(c.ok)config=await c.json();}catch{/* keep config.json */}}
 render();
