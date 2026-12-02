@@ -16,7 +16,7 @@ import type { Page } from './Layout.js';
 import { Login } from './Login.js';
 import { Overview } from './Overview.js';
 import { StudioContext } from './studio.js';
-import type { DraftEdit, ModalContent, Pending, SettingsIntent, Studio, UploadJob } from './studio.js';
+import type { DraftEdit, SettingsMemory, ModalContent, Pending, SettingsIntent, Studio, UploadJob } from './studio.js';
 import { downloadUpload } from './uploads.js';
 import { sourceUrl } from './utils.js';
 
@@ -71,6 +71,7 @@ export function App(): ReactElement {
   const stateRef = useRef(state);
   stateRef.current = state;
   const intent = useRef<SettingsIntent | null>(null);
+  const settingsMemory = useRef<SettingsMemory>({});
   const polling = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mediaRequest = useRef<AbortController | null>(null);
@@ -97,6 +98,7 @@ export function App(): ReactElement {
     for (const url of uploadedMedia.values()) URL.revokeObjectURL(url);
     uploadedMedia.clear();
     disconnect();
+    settingsMemory.current = {};
     signedInRef.current = false; demoRef.current = false;
     setSignedIn(false); setDemo(false); setModal(null); setPending(null); setUploading(null);
     setState(emptyState()); setEdits({}); selectDraft(null);
@@ -225,6 +227,7 @@ export function App(): ReactElement {
     openModal, closeModal, watchVideo, sync,
     demo, patchState: change => setState(change), lock,
     editNewsPrompts: () => { intent.current = { view: 'prompts', format: 'news', stage: 'news_selection' }; location.hash = 'settings'; },
+    settingsMemory: settingsMemory.current,
     takeIntent: () => { const taken = intent.current; intent.current = null; return taken; },
   }), [state, demo, pending, uploading, setUploading, command, toast, selectedDraft, seed, edits, openModal, closeModal, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -17,19 +17,20 @@ type View = 'connections' | 'prompts' | 'model' | 'telegram';
 
 /** The Settings page: connections, AI prompts, AI model and the Telegram bot. Unsaved edits stay while the tabs change. */
 export function Settings(): ReactElement {
-  const { state, demo, pending, blocked, takeIntent } = useStudio();
+  const { state, demo, pending, blocked, takeIntent, settingsMemory: memory } = useStudio();
   const [intent] = useState(takeIntent);
-  const [view, setView] = useState<View>(intent?.view ?? 'connections');
-  const [promptEdits, setPromptEdits] = useState<PromptEdits>({});
-  const [promptType, setPromptType] = useState<string | null>(intent ? postTypeList(state).find(type => type.format === intent.format)?.id ?? null : null);
-  const [newsStage, setNewsStage] = useState<NewsStage>(intent?.stage ?? 'caption');
-  const [modelEdit, setModelEdit] = useState<ModelEdit | null>(null);
+  const [view, setView] = useState<View>(intent?.view ?? memory.view ?? 'connections');
+  const [promptEdits, setPromptEdits] = useState<PromptEdits>(memory.promptEdits ?? {});
+  const [promptType, setPromptType] = useState<string | null>(intent ? postTypeList(state).find(type => type.format === intent.format)?.id ?? null : memory.promptType ?? null);
+  const [newsStage, setNewsStage] = useState<NewsStage>(intent?.stage ?? memory.newsStage ?? 'caption');
+  const [modelEdit, setModelEdit] = useState<ModelEdit | null>(memory.modelEdit ?? null);
   const [secretNames, setSecretNames] = useState<Set<string>>(new Set());
   const [secretsLoaded, setSecretsLoaded] = useState(false);
   const [secretsError, setSecretsError] = useState('');
   const [bot, setBot] = useState<BotStatus | null>(null);
   const [botError, setBotError] = useState('');
   const [botBusy, setBotBusy] = useState(false);
+  Object.assign(memory, { view, promptEdits, promptType, newsStage, modelEdit });
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 

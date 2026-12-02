@@ -15,7 +15,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function fakeStudio(state: State, patch: Partial<Studio> = {}): Studio {
   return {
-    state, demo: true, patchState: vi.fn(), editNewsPrompts: vi.fn(), takeIntent: () => null, lock: vi.fn(),
+    state, demo: true, patchState: vi.fn(), editNewsPrompts: vi.fn(), takeIntent: () => null, settingsMemory: {}, lock: vi.fn(),
     pending: null, uploading: null, setUploading: vi.fn(), blocked: false, command: vi.fn(async () => {}), toast: vi.fn(),
     selectedDraft: null, selectDraft: vi.fn(), openDraft: vi.fn(), newPost: vi.fn(), seed: { type: 'image', nonce: 0 }, edits: {},
     setEdit: vi.fn(), clearEdit: vi.fn(), openModal: vi.fn(), closeModal: vi.fn(), watchVideo: vi.fn(), sync: vi.fn(async () => {}),
@@ -150,6 +150,16 @@ describe('Settings page', () => {
     fireEvent.click(save());
     expect(studio.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'save_post_type', post_type_id: 'type-image', revision: 0,
       post_type: expect.objectContaining({ name: 'Photo', format: 'image', prompt: 'Write a short caption.' }) }), 'Saving your prompt…', expect.any(String));
+  });
+
+  it('keeps the tab and unsaved prompt when Settings is left and opened again', () => {
+    const studio = fakeStudio(demoState());
+    const first = inStudio(studio, <Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.change(screen.getByLabelText('Photo prompt'), { target: { value: 'MY UNSAVED PROMPT' } });
+    first.unmount();
+    inStudio(studio, <Settings />);
+    expect((screen.getByLabelText('Photo prompt') as HTMLTextAreaElement).value).toBe('MY UNSAVED PROMPT');
   });
 
   it('refuses a post type name another one already has', () => {
