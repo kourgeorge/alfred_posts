@@ -1,12 +1,15 @@
 """Entrypoint for GitHub Actions; reads commands as data, never shell code."""
 import json
 import os
+from datetime import datetime, timezone
 from pathlib import Path
+import sys
 import tempfile
 
 from config import Config
 from studio.media import MediaService
 from studio.models import apply_model
+from studio.scheduler import due_slot, missed_slot
 from studio.service import Studio
 from studio.settings import apply_local_secrets, capture_settings
 from studio.store import FileStore, GitHubStore
@@ -17,6 +20,26 @@ def make_store():
     """A local directory store when STUDIO_STATE_DIR is set, GitHub otherwise."""
     state_dir = os.environ.get("STUDIO_STATE_DIR", "").strip()
     return FileStore(state_dir) if state_dir else GitHubStore()
+
+
+def is_due(state, now=None):
+    """True when a schedule or an approved draft with a time is due, or a missed time needs catching up."""
+    now = now or datetime.now(timezone.utc)
+    for item in state.get("drafts", []):
+        if item.get("status") == "scheduled" and datetime.fromisoformat(item["scheduled_at"]) <= now:
+            return True
+    return any(due_slot(s, now) or missed_slot(s, now) for s in state.get("schedules", []))
+
+
+def check_due():
+    """Print yes or no. Changes nothing. Any trouble reading the state counts as no."""
+    state_dir = os.environ.get("STUDIO_STATE_DIR", "").strip()
+    try:
+        state = FileStore(state_dir).read()[0] if state_dir else {}
+        due = is_due(state)
+    except Exception:
+        due = False
+    print("yes" if due else "no")
 
 
 def main():
@@ -53,6 +76,9 @@ def main():
 
 
 if __name__ == "__main__":
+    if "--due" in sys.argv[1:]:
+        check_due()
+        raise SystemExit(0)
     try:
         main()
     except Exception as error:
