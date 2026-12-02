@@ -139,8 +139,13 @@ export function publicUrl(value: unknown): string | null {
   try {
     if (typeof value !== 'string') return null;
     const u = urlsplit(value);
-    const host = u.hostname;
+    // A dot at the end (127.0.0.1.) is dropped by real URL parsers, so check the name without it.
+    const host = u.hostname?.replace(/\.+$/, '') ?? null;
     if (u.scheme !== 'https' || !host || u.username || u.password || (u.port !== null && u.port !== 443)) return null;
+    // The host the connection will really use: if it is an IP, undici skips connect.lookup, so it must be public.
+    const real = new URL(value.trim()).hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
+    if (isGlobalIp(real) === false) return null;
+    if (/^(\d+|0x[0-9a-f]*)$/i.test(real.split('.').pop() ?? '') && isGlobalIp(real) !== true) return null;
     if (!host.includes('.') || ['.local', '.localhost', '.internal'].some(s => host.endsWith(s))) return null;
     if (isGlobalIp(host) === false) return null;
     // A last label that is a number (127.1, 0x7f.1, 0177.0.0.1) is read by URL parsers as an IPv4 address.
