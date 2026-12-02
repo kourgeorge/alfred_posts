@@ -1,0 +1,132 @@
+// Runs the studio inside the server process. There is no timer at fixed minutes: once a minute it
+// checks whether something is due (a schedule, an approved post with a time, a missed time) and runs
+// the poster only then. Dashboard commands start without the caller waiting for them.
+// Never two runs at once: commands and the poster wait their turn in one line.
+// A run that fails is logged and never stops the clock. STUDIO_RUNNER=off turns the clock off.
+import type { Env } from './secrets.js';
+import { effectiveEnv, captureSettings } from './studio/settings.js';
+import { isDue } from './studio/scheduler.js';
+import { RunError } from './studio/errors.js';
+import { notify as telegramNotify } from './studio/telegram.js';
+import type { Studio } from './studio/service.js';
+
+type Json = Record<string, any>;
+
+export const CHECK_EVERY_MS = 60_000;
+
+export interface RunnerStore {
+  read(): Promise<{ state: Json }>;
+  change<T>(mutate: (state: any) => T | Promise<T>): Promise<T>;
+}
+
+export interface RunnerOptions {
+  /** The server's environment (STUDIO_RUNNER, TELEGRAM_BOT_TOKEN, saved keys). */
+  env?: () => Env;
+  /** Where saved keys come from. Defaults to the dashboard's encrypted file. */
+  settingsEnv?: () => Env;
+  now?: () => Date;
+  log?: (text: string) => void;
+  /** Tell the Telegram chat how a command ended. */
+  notify?: (command: Json, error?: string | null) => Promise<void>;
+  checkEveryMs?: number;
+}
+
+export class Runner {
+  private env: () => Env;
+  private settingsEnv: () => Env;
+  private now: () => Date;
+  private log: (text: string) => void;
+  private notifyChat: (command: Json, error?: string | null) => Promise<void>;
+  private every: number;
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private tail: Promise<void> = Promise.resolve();
+  private waiting = 0;
+
+  constructor(private studio: Pick<Studio, 'command' | 'tick'>, private store: RunnerStore, options: RunnerOptions = {}) {
+    this.env = options.env ?? (() => process.env);
+    this.settingsEnv = options.settingsEnv ?? (() => effectiveEnv(this.env()));
+    this.now = options.now ?? (() => new Date());
+    this.log = options.log ?? ((text: string) => console.log(text));
+    this.every = options.checkEveryMs ?? CHECK_EVERY_MS;
+    this.notifyChat = options.notify ?? ((command, error) =>
+      telegramNotify(command, this.store, { env: this.env(), log: this.log }, error));
+  }
+
+  /** True while a run is going or waiting. */
+  get busy(): boolean {
+    return this.waiting > 0;
+  }
+
+  /** Resolves when everything started so far has finished. */
+  idle(): Promise<void> {
+    return this.tail;
+  }
+
+  /** Put one run in line. The returned promise never fails, and nobody has to wait for it. */
+  private enqueue(work: () => Promise<void>): Promise<void> {
+    this.waiting++;
+    const run = this.tail.then(work).catch(error => {
+      this.log(`Studio run failed (${error instanceof Error ? error.name : typeof error}).`);
+    }).finally(() => { this.waiting--; });
+    this.tail = run;
+    return run;
+  }
+
+  /** The non-secret settings for the dashboard, taken before each run. A problem here never blocks the run. */
+  private async captureSettings(): Promise<void> {
+    try {
+      const env = this.settingsEnv();
+      await this.store.change((state: Json) => captureSettings(state, env));
+    } catch {
+      this.log('Could not save the settings snapshot.');
+    }
+  }
+
+  /** Start a dashboard command. Returns at once; the command runs when the line is free. */
+  command(command: Json): Promise<void> {
+    return this.enqueue(async () => {
+      await this.captureSettings();
+      try {
+        await this.studio.command(command);
+      } catch (error) {
+        const message = error instanceof RunError ? error.message : null;
+        if (message === null) this.log(`Command was not run (${error instanceof Error ? error.message : 'error'}).`);
+        await this.notifyChat(command, message);
+        return;
+      }
+      await this.notifyChat(command);
+    });
+  }
+
+  /** One look at the clock: run the poster if something is due and nothing else is running. */
+  check(): Promise<void> {
+    if (this.busy) return this.tail; // Never two runs at once; the next minute looks again.
+    return this.enqueue(async () => {
+      const now = this.now();
+      let due = false;
+      try {
+        due = isDue((await this.store.read()).state as any, now);
+      } catch {
+        due = false; // Trouble reading the state counts as nothing due.
+      }
+      if (!due) return;
+      await this.captureSettings();
+      await this.studio.tick(now);
+    });
+  }
+
+  /** Start the clock. Returns false when STUDIO_RUNNER=off. */
+  start(): boolean {
+    if (String(this.env().STUDIO_RUNNER ?? '').trim().toLowerCase() === 'off') return false;
+    if (this.timer) return true;
+    this.timer = setInterval(() => { void this.check(); }, this.every);
+    this.timer.unref?.();
+    void this.check(); // Catch up at start-up.
+    return true;
+  }
+
+  stop(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+}
