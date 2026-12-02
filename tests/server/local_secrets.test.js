@@ -50,6 +50,9 @@ test('the dashboard shows Instagram and Telegram in local mode', () => {
   assert.match(app, /\.\.\.\(cloud\(\)\?\[\]:\[\['telegram'/);
   const config = JSON.parse(readFileSync(new URL('../../web/public/config.local.json', import.meta.url), 'utf8'));
   assert.deepEqual(config, { gateway: 'same-origin', backend: 'local' });
-  // The app actually loads it when config.json names no backend (the server build).
-  assert.match(app, /fetch\('\.\/config\.local\.json'/);
+  // The shipped config.json is untouched; the server build step copies the local one over it.
+  const shipped = JSON.parse(readFileSync(new URL('../../web/public/config.json', import.meta.url), 'utf8'));
+  assert.equal(shipped.backend, undefined);
+  assert.doesNotMatch(app, /config\.local\.json/);
+  assert.match(readFileSync(new URL('../../web/use-local-config.mjs', import.meta.url), 'utf8'), /config\.local\.json/);
 });
