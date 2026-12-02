@@ -146,3 +146,15 @@ class MediaLinkTest(TestCase):
                      ("https://g", token, "image/png")]:
             with self.assertRaises(ValueError):
                 media_url(*args)
+
+    def test_instagram_link_uses_env_gateway_with_fallback(self):
+        from studio.media import DEFAULT_GATEWAY, MediaService
+        service = object.__new__(MediaService)
+        service.store = MemoryStore()
+        with patch.dict("os.environ", {"STUDIO_GATEWAY_URL": "https://new.example"}):
+            token, url = service._link(b"x", "image/jpeg", 3600)
+        self.assertEqual(url, f"https://new.example/media/{token}.jpg")
+        with patch.dict("os.environ", {}, clear=False) as env:
+            env.pop("STUDIO_GATEWAY_URL", None)
+            token, url = service._link(b"x", "image/jpeg", 3600)
+        self.assertEqual(url, f"{DEFAULT_GATEWAY}/media/{token}.jpg")
