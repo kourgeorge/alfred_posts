@@ -1,0 +1,8 @@
+{"id":"39372418-bed0-4ea5-8cf1-431e25ae2ecf","ts":"2026-12-02T20:27:26.515Z","path":"/home/george/repositories/alfred_posts/docs/routing-plan.md","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"8d02e280-fde3-474d-b691-980bc3ff3db9","ts":"2026-12-02T20:27:53.371Z","path":"/home/george/repositories/alfred_posts/deploy/Caddyfile.new","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"ba1ce0d8-a7d2-4816-b4b0-0e0177aad19e","ts":"2026-12-02T20:28:00.171Z","path":"/home/george/repositories/alfred_posts/deploy/nginx-alfred.conf","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"a6966a5a-1614-4554-9837-0021f6e0b180","ts":"2026-12-02T20:28:07.046Z","path":"/home/george/repositories/alfred_posts/deploy/nginx-alfstudio.conf","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"c66bbf8c-6df6-4f77-b3ec-12d449ea7034","ts":"2026-12-02T20:28:12.162Z","path":"/home/george/repositories/alfred_posts/deploy/nginx-autotrade.conf","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"7f73a663-5ce7-430a-ac5b-3c7e8d70c9dd","ts":"2026-12-02T20:28:19.345Z","path":"/home/george/repositories/alfred_posts/deploy/alfred-web.service","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"546086d6-b486-4148-80fd-709a3495e810","ts":"2026-12-02T20:28:30.839Z","path":"/home/george/repositories/alfred_posts/deploy/deploy-routing.sh","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
+{"id":"913e0b33-fad6-40a9-aeb7-74da8b480b74","ts":"2026-12-02T20:30:01.071Z","path":"/home/george/repositories/alfred_posts/deploy/ROUTING_DEPLOYMENT.md","version":"1.0.0","taskID":"16dc6b31-3171-4291-8713-fa518e84d623"}
