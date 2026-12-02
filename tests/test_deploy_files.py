@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -64,18 +66,49 @@ class InstallScriptTest(unittest.TestCase):
             "ALFRED_USER": "george",
             "ALFRED_OUT_DIR": str(home / "gen"),
             "ALFRED_GATEWAY_IP": "192.168.1.50",
+            # Keep the folders it makes inside the temp folder, not the real repo.
+            "ALFRED_STATE_DIR": str(home / "alfred-state"),
+            "ALFRED_BACKUP_DIR": str(home / "alfred-backups"),
+            "ALFRED_ENV_FILE": str(home / "alfred-config" / "studio.env"),
             **extra,
         }
         result = subprocess.run(["bash", str(DEPLOY / "install.sh")], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
 
-    def test_requires_gateway_ip(self):
+    def test_no_settings_stays_inside_repo(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"PATH": os.environ["PATH"], "HOME": tmp, "ALFRED_OUT_DIR": tmp + "/gen"}
-            result = subprocess.run(["bash", str(DEPLOY / "install.sh")], capture_output=True, text=True, env=env)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("ALFRED_GATEWAY_IP", result.stderr)
+            app = Path(tmp) / "app"
+            shutil.copytree(DEPLOY, app / "deploy")
+            home = Path(tmp) / "home"
+            home.mkdir()
+            env = {"PATH": os.environ["PATH"], "HOME": str(home)}
+            result = subprocess.run(["bash", str(app / "deploy" / "install.sh")], capture_output=True, text=True, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            gen = app / "secrets" / "generated"
+            for name in ("alfred-web.service", "alfred-runner.service", "alfred-backup.service"):
+                text = (gen / name).read_text()
+                paths = re.findall(r"(?<![\w.])/(?:[\w.-]+/)*[\w.-]+", text)
+                for p in paths:
+                    if p.startswith(("/usr/bin/", "/bin/")) or p == "/usr/bin/flock":
+                        continue
+                    self.assertTrue(p.startswith(str(app)), f"{name}: {p} is outside the repo")
+            web = (gen / "alfred-web.service").read_text()
+            runner = (gen / "alfred-runner.service").read_text()
+            self.assertIn(f"EnvironmentFile={app}/secrets/studio.env", web)
+            self.assertIn(f"STUDIO_STATE_DIR={app}/data", web)
+            self.assertIn(f"flock -n {app}/data/runner.lock {app}/venv/bin/python", runner)
+            self.assertIn(f"BACKUP_DIR={app}/data/backups", (gen / "alfred-backup.service").read_text())
+            nginx = (gen / "nginx-alfred.conf").read_text()
+            self.assertNotIn("real_ip", nginx)
+            self.assertNotIn("set_real_ip_from", nginx)
+            self.assertNotIn("@", nginx)
+            self.assertEqual(list(home.iterdir()), [])
+
+    def test_gitignore_lists_local_folders(self):
+        lines = (DEPLOY.parent / ".gitignore").read_text().splitlines()
+        for entry in ("secrets/", "data/", "venv/"):
+            self.assertIn(entry, lines)
 
     def test_nginx_trusts_only_gateway(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -90,7 +123,14 @@ class InstallScriptTest(unittest.TestCase):
     def test_default_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
-            stdout = self.run_install(home)
+            stdout = self.run_install(
+                home,
+                ALFRED_VENV_DIR=f"{home}/alfred-venv",
+                ALFRED_STATE_DIR=f"{home}/alfred-state",
+                ALFRED_ENV_FILE=f"{home}/alfred-config/studio.env",
+                ALFRED_BACKUP_DIR=f"{home}/alfred-backups",
+                ALFRED_LOCK_FILE=f"{home}/alfred-runner.lock",
+            )
             gen = home / "gen"
             web = (gen / "alfred-web.service").read_text()
             runner = (gen / "alfred-runner.service").read_text()

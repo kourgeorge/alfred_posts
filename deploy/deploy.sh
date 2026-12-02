@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Update the server to the latest code. Run as your normal user (george).
-# Needs Node 22 and the Python venv (default ~/alfred-venv, made with uv).
+# Needs Node 22 and the Python venv (default venv/ in the code folder, made with uv).
 # It never calls sudo; it prints the one command to run at the end.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DIR="${ALFRED_APP_DIR:-$(dirname "$SCRIPT_DIR")}"
-VENV_DIR="${ALFRED_VENV_DIR:-$HOME/alfred-venv}"
+VENV_DIR="${ALFRED_VENV_DIR:-$APP_DIR/venv}"
 
 cd "$APP_DIR"
 

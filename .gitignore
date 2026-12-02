@@ -2,6 +2,9 @@
 service-account*.json
 __pycache__/
 .venv/
+venv/
+secrets/
+data/
 *.pyc
 posted_history.json
 .DS_Store
