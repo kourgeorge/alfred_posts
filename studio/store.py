@@ -1,14 +1,19 @@
 """Private GitHub branch storage with optimistic, atomic state updates."""
 import base64
+import contextlib
 import copy
+import fcntl
 import json
 import hashlib
 import math
 import os
 import re
 import secrets
+import tempfile
+import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
@@ -258,6 +263,137 @@ class GitHubStore(MediaLinks):
             response.raise_for_status()
             return result
         raise RuntimeError("State is busy. Please try again after the current operation finishes.")
+
+
+class FileStore(MediaLinks):
+    """State kept in a local directory (state.json plus previews/, uploads/, media/).
+
+    change() holds an exclusive flock for the whole read-modify-write and
+    writes through a temporary file and an atomic rename, so concurrent
+    processes never lose updates or act on the same draft twice.
+    """
+
+    def __init__(self, root=None):
+        self.root = Path(root or os.environ["STUDIO_STATE_DIR"])
+        self._local = threading.local()
+        self._thread_lock = threading.RLock()
+
+    def _path(self, path):
+        parts = str(path).split("/")
+        if not path or any(p in ("", ".", "..") for p in parts) or str(path).startswith("/"):
+            raise ValueError("Invalid file path.")
+        return self.root.joinpath(*parts)
+
+    @contextlib.contextmanager
+    def _lock(self):
+        """Exclusive lock across processes; re-entrant within one thread."""
+        with self._thread_lock:
+            depth = getattr(self._local, "depth", 0)
+            if depth:
+                self._local.depth = depth + 1
+                try:
+                    yield
+                finally:
+                    self._local.depth -= 1
+                return
+            self.root.mkdir(parents=True, exist_ok=True)
+            fd = os.open(self.root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                self._local.depth = 1
+                try:
+                    yield
+                finally:
+                    self._local.depth = 0
+            finally:
+                os.close(fd)  # Closing releases the flock.
+
+    def _write_atomic(self, target, data):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, target)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+
+    def initialize(self):
+        with self._lock():
+            self.root.mkdir(parents=True, exist_ok=True)
+            os.chmod(self.root, 0o700)
+            target = self.root / FILE
+            if target.exists():
+                return
+            state = empty_state()
+            if os.environ.get("INITIAL_POSTED_HISTORY"):
+                state["posted"] = json.loads(os.environ["INITIAL_POSTED_HISTORY"])
+            self._write_atomic(target, json.dumps(state, ensure_ascii=False).encode())
+
+    def _read_state(self):
+        target = self.root / FILE
+        raw = target.read_bytes()
+        return json.loads(raw), hashlib.sha1(raw).hexdigest()
+
+    def read(self):
+        # Writers replace the file atomically, so a reader needs no lock.
+        return self._read_state()
+
+    def read_file(self, path, limit):
+        target = self._path(path)
+        try:
+            size = target.stat().st_size
+            if size > limit:
+                raise ValueError("The uploaded file is too large.")
+            data = target.read_bytes()
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            raise ValueError("The uploaded file is incomplete or unavailable. Upload it again.")
+        if len(data) > limit:
+            raise ValueError("The uploaded file is too large.")
+        return data
+
+    def _list(self, path):
+        folder = self._path(path.rstrip("/"))
+        if not folder.is_dir():
+            return None
+        names = sorted(p.name for p in folder.iterdir() if not p.name.startswith(".tmp-"))
+        return names or None
+
+    def _save(self, writes, deletes, message):
+        with self._lock():
+            for path in deletes:
+                target = self._path(path)
+                try:
+                    target.unlink()
+                except (FileNotFoundError, IsADirectoryError):
+                    continue
+                parent = target.parent
+                while parent != self.root:  # Drop folders left empty, like git does.
+                    try:
+                        parent.rmdir()
+                    except OSError:
+                        break
+                    parent = parent.parent
+            for path, data in writes.items():
+                self._write_atomic(self._path(path), bytes(data))
+
+    def change(self, mutate):
+        with self._lock():
+            state, _ = self._read_state()
+            result = mutate(state)
+            state["updated_at"] = now_iso()
+            previews = split_previews(state)
+            if previews:
+                self._save(previews, [], "Save draft previews")
+            self._write_atomic(self.root / FILE, json.dumps(state, ensure_ascii=False).encode())
+            return result
 
 
 class MemoryStore(MediaLinks):

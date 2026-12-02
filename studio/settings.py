@@ -19,6 +19,7 @@ def capture_settings(state, environ=None):
             values[name] = "gpt-4.1-mini"
     run_number = int(environ.get("GITHUB_RUN_NUMBER") or 0)
     previous = state.get("connection_settings", {})
-    if run_number < previous.get("run_number", 0):
+    # Without a GitHub run number (local server) there is nothing to compare: always update.
+    if run_number > 0 and run_number < previous.get("run_number", 0):
         return  # A delayed older job must not replace a newer settings snapshot.
     state["connection_settings"] = {"values": values, "updated_at": now_iso(), "run_number": run_number}

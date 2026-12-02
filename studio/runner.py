@@ -9,8 +9,14 @@ from studio.media import MediaService
 from studio.models import apply_model
 from studio.service import Studio
 from studio.settings import capture_settings
-from studio.store import GitHubStore
+from studio.store import FileStore, GitHubStore
 from studio.telegram import notify
+
+
+def make_store():
+    """A local directory store when STUDIO_STATE_DIR is set, GitHub otherwise."""
+    state_dir = os.environ.get("STUDIO_STATE_DIR", "").strip()
+    return FileStore(state_dir) if state_dir else GitHubStore()
 
 
 def main():
@@ -24,7 +30,7 @@ def main():
                 key_path = f.name
             os.chmod(key_path, 0o600)
             os.environ["GOOGLE_SERVICE_ACCOUNT_FILE"] = key_path
-        store = GitHubStore()
+        store = make_store()
         store.initialize()
         store.change(capture_settings)
         app = Studio(store, lambda: MediaService(
