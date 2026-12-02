@@ -580,6 +580,7 @@ export class Studio {
 
   /** Run one command. Its id is saved first, so the same id never runs twice. Failures are saved as safe text. */
   async command(command: Json): Promise<unknown> {
+    this.media = null; // Saved keys and the saved model are read again for every command.
     const requestId = command.id ?? '';
     if (typeof requestId !== 'string' || pyLen(requestId) < 8 || pyLen(requestId) > 150)
       throw new UserError('A unique request ID is required.');
@@ -609,6 +610,7 @@ export class Studio {
 
   /** The scheduled check: refresh statuses, publish what is due, make due schedules' posts. */
   async tick(now: Date = this.clock()): Promise<void> {
+    this.media = null; // Read the saved keys again for every run.
     await this.store.change((s: Json) => { (s.scheduler ??= {}).last_started_at = nowIso(now); });
     await this.store.change((s: Json) => captureMissed(s as any, now));
     await this.refreshVideos();

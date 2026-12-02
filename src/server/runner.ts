@@ -89,9 +89,12 @@ export class Runner {
       try {
         await this.studio.command(command);
       } catch (error) {
-        const message = error instanceof RunError ? error.message : null;
-        if (message === null) this.log(`Command was not run (${error instanceof Error ? error.message : 'error'}).`);
-        await this.notifyChat(command, message);
+        if (error instanceof RunError) {
+          await this.notifyChat(command, error.message);
+        } else {
+          // The command did not run: tell nobody it worked.
+          this.log(`Command was not run (${error instanceof Error ? error.name : 'error'}).`);
+        }
         return;
       }
       await this.notifyChat(command);

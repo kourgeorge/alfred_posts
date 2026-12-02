@@ -231,12 +231,23 @@ describe('commands', () => {
   it('a request that cannot run is logged and never stops the line', async () => {
     const studio = fakeStudio();
     studio.command.mockImplementationOnce(async () => { throw new Error('bad id'); });
-    const r = runner(studio);
+    const notices: unknown[] = [];
+    const r = runner(studio, { notify: async (command: Json) => { notices.push(command.id); } });
     void r.command({ id: 'x', action: 'refresh' });
     void r.command({ id: 'next-command-1', action: 'refresh' });
     await r.idle();
     expect(studio.command).toHaveBeenCalledTimes(2);
     expect(logs.join('\n')).toContain('Command was not run');
+    expect(notices).toEqual(['next-command-1']); // the chat is not told the failed request worked
+  });
+
+  it('the posting services are built again for every command, so new keys and models are used', async () => {
+    let built = 0;
+    const media = { config: {} } as any;
+    const s = new Studio(store, () => { built++; return media; }, { log: () => {}, checkConnection: (async () => ({})) as any });
+    await s.command({ id: 'check-0001', action: 'check_connection' }).catch(() => {});
+    await s.command({ id: 'check-0002', action: 'check_connection' }).catch(() => {});
+    expect(built).toBe(2);
   });
 
   it('records the saved settings before a command, without starting the posting services', async () => {
