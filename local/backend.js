@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError, base64 } from '../gateway/core.js';
+import { readSecrets, writeSecret } from './secrets.js';
 
 const UPLOAD_CHUNK = 2 * 1024 * 1024;
 const CODE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -113,7 +114,13 @@ export const localBackend = {
     });
     child.unref();
   },
-  // Credentials come from the server's environment file; changing them in the page is not available yet.
-  secretNames: env => Object.keys(env).filter(name => env[name]),
-  async putSecret() { throw new HttpError(501, 'Credentials are set in the server settings file.'); },
+  // Credentials from the server's environment file, plus those saved in the page
+  // (encrypted in secrets.enc; the runner reads them when it starts).
+  secretNames: env => [...new Set([...Object.keys(env).filter(name => env[name]),
+    ...(env.STUDIO_SETTINGS_KEY ? Object.keys(readSecrets(env)) : [])])],
+  async putSecret(env, name, value) {
+    const text = typeof value?.value === 'string' ? value.value : '';
+    if (!text.trim() || text.length > 100000) throw new HttpError(400, 'Enter a value to save.');
+    writeSecret(env, name, text);
+  },
 };

@@ -8,7 +8,7 @@ from config import Config
 from studio.media import MediaService
 from studio.models import apply_model
 from studio.service import Studio
-from studio.settings import capture_settings
+from studio.settings import apply_local_secrets, capture_settings
 from studio.store import FileStore, GitHubStore
 from studio.telegram import notify
 
@@ -20,7 +20,8 @@ def make_store():
 
 
 def main():
-    key = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
+    apply_local_secrets()  # keys saved in the local dashboard
+    key =os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON")
     key_path = None
     try:
         if key:

@@ -48,7 +48,7 @@ export async function connect(endpoint, password) {
   try {
     const info = await api('/login', { method: 'POST', body: JSON.stringify({ password }) });
     const kind = info?.backend ?? 'github';
-    if (!info?.token || !['github', 'cloudflare'].includes(kind)
+    if (!info?.token || !['github', 'cloudflare', 'local'].includes(kind)
       || (kind === 'github' && !/^[\w.-]+\/[\w.-]+$/.test(info.repository)))
       throw new Error(t("The studio connection returned an invalid session."));
     sessionToken = info.token;
@@ -93,7 +93,7 @@ export async function secretsStatus() {
 
 export async function saveSecrets(values) {
   // Cloudflare encrypts each value on the server before storing it; GitHub needs a sealed box.
-  if (backend === 'cloudflare') return putEach(values, value => ({ value }));
+  if (backend === 'cloudflare' || backend === 'local') return putEach(values, value => ({ value }));
   const publicKey = await api('/secrets/public-key');
   await sodium.ready;
   return putEach(values, value => ({
