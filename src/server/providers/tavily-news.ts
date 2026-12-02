@@ -143,6 +143,8 @@ export function publicUrl(value: unknown): string | null {
     if (u.scheme !== 'https' || !host || u.username || u.password || (u.port !== null && u.port !== 443)) return null;
     if (!host.includes('.') || ['.local', '.localhost', '.internal'].some(s => host.endsWith(s))) return null;
     if (isGlobalIp(host) === false) return null;
+    // A last label that is a number (127.1, 0x7f.1, 0177.0.0.1) is read by URL parsers as an IPv4 address.
+    if (/^(\d+|0x[0-9a-f]*)$/i.test(host.split('.').pop() ?? '') && isGlobalIp(host) !== true) return null;
     return urlunsplit('https', u.netloc, u.path || '/', u.query, '');
   } catch { return null; }
 }

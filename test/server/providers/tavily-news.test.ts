@@ -141,7 +141,8 @@ describe('preview', () => {
 describe('URL rules', () => {
   it('only ordinary public https URLs are accepted', () => {
     for (const url of ['http://example.com', 'https://localhost', 'https://127.0.0.1/file', 'https://x.local/file',
-      'https://user:password@example.com', 'https://example.com:8000', 'https://169.254.169.254/', 'https://[::1]/', 'https://10.0.0.1/'])
+      'https://user:password@example.com', 'https://example.com:8000', 'https://169.254.169.254/', 'https://[::1]/', 'https://10.0.0.1/',
+      'https://127.1/', 'https://0x7f.1/', 'https://0177.0.0.1/', 'https://10.1/', 'https://192.168.1/', 'https://2130706433/'])
       expect(publicUrl(url), url).toBeNull();
     expect(publicUrl('https://example.com')).toBe('https://example.com/');
   });
