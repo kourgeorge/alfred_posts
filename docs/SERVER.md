@@ -46,6 +46,23 @@ Never let the old and the new system run on the same state at once. Follow the o
 8. Run one check by hand (`sudo systemctl start alfred-runner.service`) and read the activity log on the dashboard.
 9. Watch for a few days with the old repo kept but disabled.
 
+## Moving the old data
+
+Do this once, as the `alfred` user, while the runner timer is still off (cutover step 4). The script copies everything on the `studio-state` branch (state.json, previews, uploads, media and the Telegram file) into the state folder, keeping the same names.
+
+```
+git clone --branch studio-state --single-branch <private repo url> /tmp/state-src
+cd /opt/alfred/app
+export STUDIO_STATE_DIR=/var/lib/alfred/state
+python3 scripts/import_state.py --dry-run /tmp/state-src   # shows what would be copied
+python3 scripts/import_state.py /tmp/state-src             # copies and checks
+rm -rf /tmp/state-src
+```
+
+- If the target already has a `state.json`, the script stops. Add `--force` only if you mean to replace it; a timestamped backup (`state.backup-<time>`) is made first.
+- The check at the end compares every file, loads `state.json` and confirms each draft preview and upload part exists. It prints counts only, never contents.
+- The branch stays on GitHub untouched, so you can run the import again.
+
 ## 4. Rollback
 
 1. Stop the server: `sudo systemctl disable --now alfred-runner.timer alfred-web.service`.
