@@ -1,5 +1,9 @@
 // English message keys map to Hebrew and Arabic, in that order.
 export const translations: Record<string, [string, string]> = {
+  "Credentials travel over a secure connection and are saved encrypted on your own server.": ["פרטי הגישה עוברים בחיבור מאובטח ונשמרים מוצפנים בשרת שלכם.", "تنتقل بيانات الاعتماد عبر اتصال آمن وتُحفظ مشفّرة على خادمك الخاص."],
+  "Your own server": ["השרת שלכם", "خادمك الخاص"],
+  "A new token is checked with Telegram and connected automatically.": ["טוקן חדש נבדק מול טלגרם ומתחבר אוטומטית.", "يُفحص الرمز الجديد لدى تيليغرام ويتصل تلقائيًا."],
+  "The check uses your saved schedules when it starts. Paused, future, and expired recurring tasks are not forced to run.": ["הבדיקה משתמשת בלוחות הזמנים השמורים שלכם כשהיא מתחילה. משימות מושהות, עתידיות או שפג תוקפן לא מופעלות בכוח.", "يستخدم الفحص جداولك المحفوظة عند بدئه. لا تُشغَّل المهام المتوقفة أو المستقبلية أو المنتهية قسرًا."],
   "API base URL (optional)": ["כתובת בסיס ל־API (אופציונלי)", "عنوان API الأساسي (اختياري)"],
   "For LiteLLM or another OpenAI-compatible server. Leave empty to use OpenAI. To go back to OpenAI, enter https://api.openai.com/v1.": ["לשימוש ב־LiteLLM או בשרת אחר התואם ל־OpenAI. השאירו ריק כדי להשתמש ב־OpenAI. כדי לחזור ל־OpenAI, הזינו https://api.openai.com/v1.", "لاستخدام LiteLLM أو خادم آخر متوافق مع OpenAI. اتركه فارغًا لاستخدام OpenAI. للعودة إلى OpenAI أدخل https://api.openai.com/v1."],
   "more": ["עוד", "المزيد"],

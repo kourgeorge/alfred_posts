@@ -59,5 +59,38 @@ export function loadPreview(id: string): Promise<string | null> {
   return preview;
 }
 
-export const dispatch = (command: Record<string, unknown>): Promise<unknown> =>
+/** Settings → Telegram bot. Keys are sent once and never returned: the status only says whether each one is set. */
+export interface BotStatus {
+  revision: number; enabled: boolean; users: string[]; model: string;
+  bot?: { username: string } | null;
+  token_set: boolean; openai_key_set: boolean; settings_key_set: boolean;
+  connected?: boolean; webhook_elsewhere?: boolean; telegram_error?: string;
+  last_error?: string; last_error_at?: string; pending_updates?: number;
+}
+export const telegramStatus = (): Promise<BotStatus> => api<BotStatus>('/telegram');
+export const saveTelegram = (value: Record<string, unknown>): Promise<BotStatus> =>
+  api<BotStatus>('/telegram', { method: 'PUT', body: JSON.stringify(value) });
+export const connectTelegram = (): Promise<BotStatus> => api<BotStatus>('/telegram/connect', { method: 'POST' });
+
+/** The names of the credentials that are saved (never their values). */
+export async function secretsStatus(): Promise<Set<string>> {
+  const result = await api<{ secrets: { name: string }[] }>('/secrets');
+  return new Set(result.secrets.map(secret => secret.name));
+}
+
+/** Saves each credential on its own; the message says which ones were saved before a failure. */
+export async function saveSecrets(values: Record<string, string>): Promise<string[]> {
+  const saved: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    try {
+      await api(`/secrets/${name}`, { method: 'PUT', body: JSON.stringify({ value }) });
+      saved.push(name);
+    } catch (error) {
+      throw new Error(`${saved.length ? `${t('Saved {names}.', { names: saved.join(', ') })} ` : ''}${t('{name} was not saved. {error}', { name, error: t((error as Error).message) })}`);
+    }
+  }
+  return saved;
+}
+
+export const dispatch =(command: Record<string, unknown>): Promise<unknown> =>
   api('/commands', { method: 'POST', body: JSON.stringify(command) });

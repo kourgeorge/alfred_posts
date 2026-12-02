@@ -3,6 +3,8 @@ import { api } from './api.js';
 import { t } from './i18n.js';
 
 export const CHUNK_SIZE = 2 * 1024 * 1024;
+/** Blob addresses of files uploaded in this session, by upload id. */
+export const uploadedMedia = new Map<string, string>();
 const idPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const formats: Record<string, ['image' | 'video', string]> = {
   jpg: ['image', 'image/jpeg'], jpeg: ['image', 'image/jpeg'], png: ['image', 'image/png'],

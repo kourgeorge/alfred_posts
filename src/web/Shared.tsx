@@ -5,6 +5,7 @@ import { loadPreview } from './api.js';
 import { Icon } from './icons.js';
 import { locale, sourceMessage, t } from './i18n.js';
 import { useStudio } from './studio.js';
+import { uploadedMedia } from './uploads.js';
 import { formatDate, instagramProblem, newsUrl, postTargets, sourceUrl } from './utils.js';
 
 export const networkNames: Record<Network, string> = { facebook: 'Facebook', instagram: 'Instagram' };
@@ -118,9 +119,10 @@ export function InstagramResult({ draft, withLink = false }: { draft: Draft; wit
 
 /** The picture of a draft: inline, or fetched once from the server. */
 export function DraftImage({ draft }: { draft: Draft }): ReactElement | null {
+  const { demo } = useStudio();
   const inline = draft.preview;
   const [url, setUrl] = useState('');
-  const fetchable = !inline && draft.has_preview && typeof draft.id === 'string';
+  const fetchable = !demo && !inline && draft.has_preview && typeof draft.id === 'string';
   useEffect(() => {
     if (!fetchable) return;
     let live = true;
@@ -128,24 +130,25 @@ export function DraftImage({ draft }: { draft: Draft }): ReactElement | null {
     return () => { live = false; };
   }, [draft.id, fetchable]);
   if (inline) {
-    return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(inline)
+    return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(inline) || (demo && inline === './road.svg')
       ? <img className="post-image" src={inline} alt={draft.source.name} /> : null;
   }
   if (!fetchable) return null;
   return <img className="post-image" data-preview-id={draft.id} {...(url ? { src: url } : {})} alt={draft.source.name} />;
 }
 
-const hasImage = (draft: Draft): boolean =>
-  Boolean(draft.preview && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(draft.preview)) || Boolean(!draft.preview && draft.has_preview);
+const hasImage = (draft: Draft, demo: boolean): boolean =>
+  Boolean(draft.preview && (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(draft.preview) || (demo && draft.preview === './road.svg')))
+  || Boolean(!demo && !draft.preview && draft.has_preview);
 
 export function MediaPreview({ draft }: { draft: Draft | null | undefined }): ReactElement {
-  const { watchVideo } = useStudio();
+  const { watchVideo, demo } = useStudio();
   if (!draft) return <div className="media-placeholder"><Icon name="image" /><span>{t('Your media will appear here')}</span></div>;
   const src = draft.source;
   if (draft.type === 'news') {
     return (
       <a className="news-link-preview" href={newsUrl(src.url)} target="_blank" rel="noopener noreferrer">
-        {hasImage(draft) && (
+        {hasImage(draft, demo) && (
           <div className="news-preview-image"><DraftImage draft={draft} />
             {src.media_kind === 'video' && <span className="news-video-play"><Icon name="play" /></span>}</div>)}
         <div className="news-link-copy"><span>{src.publisher}</span><strong dir="auto">{src.name}</strong>
@@ -156,13 +159,14 @@ export function MediaPreview({ draft }: { draft: Draft | null | undefined }): Re
   if (draft.type === 'video') {
     return (
       <div className="video-preview"><div className="video-pattern"></div><span className="video-play"><Icon name="play" /></span>
-        <strong dir="auto">{src.name}</strong><span>{src.upload_id ? t('Your uploaded video') : t('Your selected Drive video')}</span>
+        <strong dir="auto">{src.name}</strong><span>{src.upload_id ? t('Your uploaded video') : demo ? t('Sample video preview') : t('Your selected Drive video')}</span>
         {(src.upload_id || sourceUrl(src.url)) && (
           <button className="btn" type="button" data-action="watch-video" onClick={() => watchVideo(draft)}>{t('Watch selected video')} <Icon name="external" /></button>)}
       </div>
     );
   }
-  if (hasImage(draft)) return <DraftImage draft={draft} />;
+  if (demo && src.upload_id && uploadedMedia.has(src.upload_id)) return <img className="post-image" src={uploadedMedia.get(src.upload_id)} alt={src.name} />;
+  if (hasImage(draft, demo)) return <DraftImage draft={draft} />;
   return (
     <div className="media-placeholder"><Icon name={draft.type} /><span>{draft.status === 'published' ? t('No saved image preview') : src.name}</span>
       {sourceUrl(src.url) && <a className="text-link" href={sourceUrl(src.url)} target="_blank" rel="noopener noreferrer">{t('Open original')} <Icon name="external" /></a>}</div>

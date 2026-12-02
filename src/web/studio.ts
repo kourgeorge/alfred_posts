@@ -5,7 +5,12 @@ import type { Draft, Network, State } from '../shared/state.js';
 export interface Pending {
   id: string; action: string; label: string; success: string; started: number;
   phase: 'sending' | 'queued' | 'running'; draftId?: string; openResult: boolean;
+  /** What a save belongs to: a prompt key, a post type id or 'model'. Settings drops its unsaved edit when the save works. */
+  scope?: string | null;
 }
+
+/** What Settings should show when it opens (from "Edit news prompts" on the Create page). */
+export interface SettingsIntent { view: 'prompts'; format: 'news'; stage: 'news_selection' }
 
 export interface UploadJob { controller: AbortController; progress: number; replace?: boolean }
 
@@ -16,6 +21,16 @@ export interface ModalContent { title: string; description: string; body: ReactN
 
 export interface Studio {
   state: State;
+  /** Demo mode: sample content, nothing leaves the browser. */
+  demo: boolean;
+  /** Demo only: change the sample state (the real state is always read from the server). */
+  patchState(change: (state: State) => State): void;
+  /** Lock the studio (or leave the demo). */
+  lock(): void;
+  /** Open Settings on the news selection prompt. */
+  editNewsPrompts(): void;
+  /** Settings reads (and clears) this when it opens. */
+  takeIntent(): SettingsIntent | null;
   pending: Pending | null;
   uploading: UploadJob | null;
   setUploading(job: UploadJob | null): void;

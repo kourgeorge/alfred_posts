@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, ReactElement } from 'react';
 import type { Draft, Network, PostType } from '../shared/state.js';
 import captionStyles from './captionStyles.json' with { type: 'json' };
-import { fileDetails, uploadFile } from './uploads.js';
+import { fileDetails, uploadFile, uploadedMedia } from './uploads.js';
 import type { FileDetails, UploadManifest } from './uploads.js';
 import { Icon } from './icons.js';
 import { number, sourceMessage, t } from './i18n.js';
@@ -17,7 +17,7 @@ const styles = captionStyles as Record<string, { label: string; description: str
 const TOO_LONG = 'The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.';
 const INSTAGRAM_NAME = 'מורה נהיגה - אלפרד קור';
 const MEDIA_TYPES = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov';
-export const uploadedMedia = new Map<string, string>();
+export { uploadedMedia };
 
 function publishSuccess(targets: Network[]): string {
   return targets.includes('instagram') ? targets.includes('facebook') ? 'Facebook and Instagram accepted your post' : 'Instagram accepted your post' : 'Facebook accepted your post';
@@ -85,8 +85,15 @@ function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): Reac
 
 export function Create(): ReactElement {
   const studio = useStudio();
-  const { state, uploading, setUploading, blocked, command, toast, selectedDraft, selectDraft, edits, setEdit, clearEdit, openModal, closeModal, seed } = studio;
-  const draft = state.drafts.find(d => d.id === selectedDraft);
+  const { demo, editNewsPrompts, state, uploading, setUploading, blocked, command, toast, selectedDraft, selectDraft, edits, setEdit, clearEdit, openModal, closeModal, seed } = studio;
+  // The draft is shown as it was when it was opened. A background update does not replace the caption or the
+  // revision being reviewed; it is picked up when another draft is opened or a request finishes.
+  const latest = state.drafts.find(d => d.id === selectedDraft);
+  const frozen = useRef<Draft | undefined>(undefined);
+  const wasPending = useRef(studio.pending);
+  if (latest?.id !== frozen.current?.id || (wasPending.current && !studio.pending) || (frozen.current && !latest)) frozen.current = latest;
+  wasPending.current = studio.pending;
+  const draft = frozen.current;
   const [sourceMode, setSourceMode] = useState<SourceMode>(seed.type === 'news' ? 'news' : draft?.type === 'news' ? 'news' : 'library');
   const [selectedType, setSelectedType] = useState(seed.type || 'image');
   const [postTypeId, setPostTypeId] = useState<string | null>(null);
@@ -99,8 +106,16 @@ export function Create(): ReactElement {
   const cameraPhoto = useRef<HTMLInputElement>(null);
   const cameraVideo = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
+  const uploadInput = useRef<HTMLInputElement>(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+
+  // The file picker always shows the selected file, also when it came from the camera or a drop.
+  useEffect(() => {
+    const input = uploadInput.current;
+    if (!input || !selection || input.files?.[0] === selection.file) return;
+    try { const transfer = new DataTransfer(); transfer.items.add(selection.file); input.files = transfer.files; } catch { /* the preview below still shows the file */ }
+  }, [selection, sourceMode]);
 
   // A new post (from the buttons elsewhere) starts from its format.
   const firstSeed = useRef(seed.nonce);
@@ -165,12 +180,15 @@ export function Create(): ReactElement {
     const job = { controller: new AbortController(), progress: 0 };
     setUploading(job); setUploadError('');
     try {
-      const manifest = selection.manifest ?? await uploadFile(selection.file, selection.id, progress => { job.progress = progress; setUploading({ ...job }); }, job.controller.signal);
+      // The demo keeps the file in the browser and sends nothing.
+      const manifest = selection.manifest ?? (demo ? { id: selection.id, ...selection.details, sha256: '' }
+        : await uploadFile(selection.file, selection.id, progress => { job.progress = progress; setUploading({ ...job }); }, job.controller.signal));
       selection.manifest = manifest;
       if (job.controller.signal.aborted) return;
       uploadedMedia.set(selection.id, selection.url);
       setUploading(null);
-      await command({ action: 'generate_upload', type: selection.details.type, upload_id: selection.id, description: text, caption_style: captionStyle },
+      await command({ action: 'generate_upload', type: selection.details.type, upload_id: selection.id, description: text, caption_style: captionStyle,
+        ...(demo ? { demo_upload: manifest } : {}) },
         t('Writing your caption…'), t('Your uploaded post is ready to review'));
     } catch (failure) {
       setUploading(null);
@@ -185,11 +203,11 @@ export function Create(): ReactElement {
     try { details = fileDetails(file); } catch (failure) { toast((failure as Error).message, true); return; }
     const id = crypto.randomUUID(), url = URL.createObjectURL(file);
     // Taken now, so caption edits made before choosing the file are saved with it.
-    const payload = draftCommand('replace_media', { type: details.type, upload_id: id });
+    const payload = draftCommand('replace_media', { type: details.type, upload_id: id, ...(demo ? { demo_upload: { id, ...details } } : {}) });
     const job = { controller: new AbortController(), progress: 0, replace: true };
     setUploading(job);
     try {
-      await uploadFile(file, id, progress => { job.progress = progress; setUploading({ ...job }); }, job.controller.signal);
+      if (!demo) await uploadFile(file, id, progress => { job.progress = progress; setUploading({ ...job }); }, job.controller.signal);
       uploadedMedia.set(id, url);
       setUploading(null);
       await command(payload, t('Replacing the photo or video…'), t('Photo or video replaced'));
@@ -207,10 +225,11 @@ export function Create(): ReactElement {
     if (!draft) return;
     const both = targets.length === 2, ig = targets.includes('instagram');
     const tooLong = ig && igFinal.length > INSTAGRAM_CAPTION_LIMIT;
-    const description = both ? t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page and Instagram account.')
+    const description = demo ? (ig ? t('This is a demo. Nothing will be sent to Facebook or Instagram.') : t('This is a demo. No post will be sent to Facebook.'))
+      : both ? t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page and Instagram account.')
       : ig ? t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Instagram account.')
         : t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page.');
-    const label = both ? t('Publish to Facebook and Instagram') : ig ? t('Publish to Instagram') : t('Publish to Facebook');
+    const label = demo ? t('Simulate publishing') : both ? t('Publish to Facebook and Instagram') : ig ? t('Publish to Instagram') : t('Publish to Facebook');
     const payload = draftCommand('publish');
     openModal({ title: t('Ready for your audience?'), description, body: (
       <>
@@ -260,7 +279,7 @@ export function Create(): ReactElement {
   const sourcePanel = (
     <div className="panel source-panel"><div className="step-title"><span>01</span><h2>{t('Choose your source')}</h2></div>
       <div className="source-picker" role="group" aria-label={t('Post source')}>{modeButtons.map(([mode, label]) => (
-        <button type="button" key={mode} data-action="source-mode" aria-pressed={sourceMode === mode} className={sourceMode === mode ? 'selected' : ''} disabled={dis}
+        <button type="button" key={mode} data-action="source-mode" data-mode={mode} aria-pressed={sourceMode === mode} className={sourceMode === mode ? 'selected' : ''} disabled={dis}
           onClick={() => { setSourceMode(mode); if (mode === 'news') setSelectedType('news'); else if (selectedType === 'news') setSelectedType(mode === 'upload' && selection ? selection.details.type : 'image'); setUploadError(''); }}>{label}</button>))}</div>
       {sourceMode === 'news' && (
         <>
@@ -271,6 +290,7 @@ export function Create(): ReactElement {
             <div className="news-post-type"><label htmlFor="news-post-type">{t('Post type')}</label>
               <select id="news-post-type" disabled={dis} value={newsType?.id ?? ''} onChange={e => setNewsTypeId(e.target.value || null)}>
                 {newsTypes.map(item => <option key={item.id} value={item.id}>{postTypeLabel(item)}</option>)}</select></div>)}
+          <button className="text-link" type="button" data-action="edit-news-prompts" disabled={dis} onClick={editNewsPrompts}><Icon name="edit" /> {t('Edit news prompts')}</button>
           {stylePicker}{generate}
           <p className="field-hint">{t('Searches the past week. Review the story, source date, and caption before publishing.')}</p>
         </>)}
@@ -279,7 +299,7 @@ export function Create(): ReactElement {
           <div className="format-picker post-type-choice" role="group" aria-label={t('Post type')}>{mediaTypes.map(item => {
             const on = item.id === current?.id;
             return (
-              <button className={`format-option ${on ? 'selected' : ''}`} key={item.id} data-action="type" aria-pressed={on} disabled={dis}
+              <button className={`format-option ${on ? 'selected' : ''}`} key={item.id} data-action="type" data-type={item.format} data-id={item.id} aria-pressed={on} disabled={dis}
                 onClick={() => { setSelectedType(item.format); setPostTypeId(item.id); selectDraft(null); }}>
                 <Icon name={item.format} /><span dir="auto">{postTypeLabel(item)}</span>{on && <span className="selected-dot"></span>}</button>);
           })}</div>
@@ -297,7 +317,7 @@ export function Create(): ReactElement {
         <form id="upload-form" onSubmit={e => void generateUpload(e)}>
           <div className="upload-dropzone" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); selectUpload(e.dataTransfer.files[0]); }}>
             <label htmlFor="media-upload">{t('Choose an image or video')}</label>
-            <input id="media-upload" type="file" accept={MEDIA_TYPES} disabled={dis} onChange={e => selectUpload(e.target.files?.[0])} />
+            <input id="media-upload" ref={uploadInput} type="file" accept={MEDIA_TYPES} disabled={dis} onChange={e => selectUpload(e.target.files?.[0])} />
             <div className="camera-options"><p className="camera-divider">{t('Or use your camera')}</p>
               <div className="camera-actions">
                 <button type="button" className="btn secondary" data-action="capture-photo" aria-controls="camera-photo" disabled={dis} onClick={() => { if (cameraPhoto.current) { cameraPhoto.current.value = ''; cameraPhoto.current.click(); } }}><Icon name="camera" />{t('Take photo')}</button>

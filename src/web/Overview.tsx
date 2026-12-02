@@ -3,6 +3,7 @@ import type { Draft } from '../shared/state.js';
 import { Icon } from './icons.js';
 import { locale, t } from './i18n.js';
 import { postTypeLabel, postTypeList, resolvePostType } from './postTypes.js';
+import { openScheduleModal } from './ScheduleForm.js';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, NetworkBadges, TargetIcons, TypeIcon } from './Shared.js';
 import { useStudio } from './studio.js';
 import { dayNames, formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from './utils.js';
@@ -18,7 +19,7 @@ export function useTypeLabel(): (format: string, id?: string | null) => string {
 export function DraftRow({ draft }: { draft: Draft }): ReactElement {
   const { openDraft } = useStudio();
   return (
-    <button className="draft-row" data-action="open-draft" onClick={() => openDraft(draft.id)}>
+    <button className="draft-row" data-action="open-draft" data-id={draft.id} onClick={() => openDraft(draft.id)}>
       <TypeIcon type={draft.type} />
       <div className="draft-row-main"><strong dir="auto">{draft.source.name}</strong><span>{typeName(draft.type)} <b>·</b> {formatDate(draft.created_at)}</span></div>
       <TargetIcons targets={postTargets(draft)} /><Badge status={draft.status} draft={draft} />
@@ -29,7 +30,8 @@ export function DraftRow({ draft }: { draft: Draft }): ReactElement {
 
 /** The week at a glance: every enabled recurring schedule under its days. */
 export function WeeklyCalendar({ onOverview = false }: { onOverview?: boolean }): ReactElement {
-  const { state } = useStudio();
+  const studio = useStudio();
+  const { state } = studio;
   const typeLabel = useTypeLabel();
   return (
     <section className="panel week-panel">
@@ -41,8 +43,8 @@ export function WeeklyCalendar({ onOverview = false }: { onOverview?: boolean })
           <div className="week-day" key={i}>
             <div className="week-day-label">{day}<span>{events.length || '—'}</span></div>
             {events.map(s => (
-              <div className={`week-event ${s.type}`} key={s.id}><span><Icon name={s.type} />{s.time}</span><strong dir="auto">{s.name}</strong>
-                <small><span className="post-type-name" dir="auto">{typeLabel(s.type, s.post_type_id)}</span> · {s.mode === 'draft' ? t('Draft') : t('Publish')} <TargetIcons targets={postTargets(s)} /></small></div>))}
+              <button className={`week-event ${s.type}`} key={s.id} data-action="edit-schedule" data-id={s.id} disabled={studio.blocked} onClick={() => openScheduleModal(studio, s.id)}><span><Icon name={s.type} />{s.time}</span><strong dir="auto">{s.name}</strong>
+                <small><span className="post-type-name" dir="auto">{typeLabel(s.type, s.post_type_id)}</span> · {s.mode === 'draft' ? t('Draft') : t('Publish')} <TargetIcons targets={postTargets(s)} /></small></button>))}
           </div>);
       })}</div>
     </section>

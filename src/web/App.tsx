@@ -5,7 +5,9 @@ import type { Draft, State } from '../shared/state.js';
 import { ActivityPage } from './ActivityPage.js';
 import { connect, disconnect, dispatch, readState } from './api.js';
 import { Create, publishOutcome, uploadedMedia } from './Create.js';
-import { EmptyState, Heading } from './Shared.js';
+import { demoCommand, demoState } from './demo.js';
+import { SchedulePage } from './SchedulePage.js';
+import { Settings } from './Settings.js';
 import { Icon } from './icons.js';
 import { applyLocale, setLocale, sourceMessage, t } from './i18n.js';
 import type { Language } from './i18n.js';
@@ -14,9 +16,15 @@ import type { Page } from './Layout.js';
 import { Login } from './Login.js';
 import { Overview } from './Overview.js';
 import { StudioContext } from './studio.js';
-import type { DraftEdit, ModalContent, Pending, Studio, UploadJob } from './studio.js';
+import type { DraftEdit, ModalContent, Pending, SettingsIntent, Studio, UploadJob } from './studio.js';
 import { downloadUpload } from './uploads.js';
 import { sourceUrl } from './utils.js';
+
+/** What a save belongs to, so Settings can drop its unsaved edit once the save works. */
+const scopeOf = (payload: Record<string, unknown>): string | null => {
+  const text = (value: unknown) => typeof value === 'string' ? value : null;
+  return payload.action === 'save_prompt' ? text(payload.type) : payload.action === 'save_post_type' || payload.action === 'delete_post_type' ? text(payload.post_type_id) : null;
+};
 
 const readRoute = (): Page => {
   const hash = location.hash.slice(1);
@@ -45,6 +53,7 @@ function Dialog({ modal, onClose }: { modal: ModalContent; onClose: () => void }
 export function App(): ReactElement {
   const [, rerender] = useReducer((n: number) => n + 1, 0);
   const [signedIn, setSignedIn] = useState(false);
+  const [demo, setDemo] = useState(false);
   const [state, setState] = useState<State>(() => emptyState());
   const [page, setPage] = useState<Page>(readRoute);
   const [pending, setPendingState] = useState<Pending | null>(null);
@@ -58,6 +67,10 @@ export function App(): ReactElement {
   const pendingRef = useRef<Pending | null>(null);
   const uploadingRef = useRef<UploadJob | null>(null);
   const signedInRef = useRef(false);
+  const demoRef = useRef(false);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const intent = useRef<SettingsIntent | null>(null);
   const polling = useRef(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mediaRequest = useRef<AbortController | null>(null);
@@ -84,8 +97,8 @@ export function App(): ReactElement {
     for (const url of uploadedMedia.values()) URL.revokeObjectURL(url);
     uploadedMedia.clear();
     disconnect();
-    signedInRef.current = false;
-    setSignedIn(false); setModal(null); setPending(null); setUploading(null);
+    signedInRef.current = false; demoRef.current = false;
+    setSignedIn(false); setDemo(false); setModal(null); setPending(null); setUploading(null);
     setState(emptyState()); setEdits({}); selectDraft(null);
     window.scrollTo?.(0, 0);
   }
@@ -96,7 +109,7 @@ export function App(): ReactElement {
   });
 
   const sync = useCallback(async () => {
-    if (!signedInRef.current || polling.current) return;
+    if (!signedInRef.current || demoRef.current || polling.current) return;
     polling.current = true;
     try {
       const next = await readState();
@@ -107,33 +120,47 @@ export function App(): ReactElement {
       if (p && op && ['complete', 'failed'].includes(op.status)) {
         setPending(null);
         if (op.status === 'failed') toast(op.error ?? '', true);
-        else {
-          const result = typeof op.result === 'string' ? op.result : null;
-          if (result && next.drafts.some(d => d.id === result)) {
-            selectDraft(result);
-            setEdits(prev => { const { [result]: _gone, ...rest } = prev; return rest; });
-            if (p.openResult) location.hash = 'create';
-          }
-          const outcome = p.action === 'publish' ? publishOutcome(next.drafts.find(d => d.id === (result || p.draftId))) : null;
-          toast(outcome ? outcome[0] : p.success, outcome?.[1]);
-        }
+        else finished(p, next, typeof op.result === 'string' ? op.result : null);
       }
     } catch (error) { toast((error as Error).message, true); }
     finally { polling.current = false; }
-  }, [toast]);
+  }, [toast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** A command worked: show the draft it made and say so. The demo says it is only a demo. */
+  function finished(p: Pending, next: State, result: string | null) {
+    if (result && next.drafts.some(d => d.id === result)) {
+      selectDraft(result);
+      setEdits(prev => { const { [result]: _gone, ...rest } = prev; return rest; });
+      if (p.openResult) location.hash = 'create';
+    }
+    const outcome = p.action === 'publish' ? publishOutcome(next.drafts.find(d => d.id === (result || p.draftId))) : null;
+    const message = outcome ? outcome[0] : p.success;
+    toast(demoRef.current ? t('{message} (demo only)', { message: t(sourceMessage(message)) }) : message, outcome?.[1]);
+  }
 
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || demo) return;
     const timer = setInterval(() => void sync(), 8000);
     return () => clearInterval(timer);
-  }, [signedIn, sync]);
+  }, [signedIn, demo, sync]);
 
   const command = useCallback(async (payload: Record<string, unknown>, label: string, success: string) => {
     if (pendingRef.current || uploadingRef.current) { toast(t('Let the current request finish first.')); return; }
     const id = crypto.randomUUID();
     setPending({ id, action: String(payload.action), label: sourceMessage(label), success: sourceMessage(success), started: Date.now(), phase: 'sending',
-      openResult: payload.action === 'recover_missed', ...(typeof payload.draft_id === 'string' ? { draftId: payload.draft_id } : {}) });
+      openResult: payload.action === 'recover_missed', scope: scopeOf(payload), ...(typeof payload.draft_id === 'string' ? { draftId: payload.draft_id } : {}) });
     try {
+      if (demoRef.current) {
+        await new Promise(resolve => setTimeout(resolve, 450));
+        const p = pendingRef.current as Pending | null;
+        if (!signedInRef.current || !demoRef.current || p?.id !== id) return;
+        const next = structuredClone(stateRef.current);
+        const result = demoCommand(next, { ...payload, id, action: String(payload.action) }) ?? null;
+        setState(next);
+        setPending(null);
+        finished(p, next, result);
+        return;
+      }
       await dispatch({ ...payload, id });
       if (!signedInRef.current || (pendingRef.current as Pending | null)?.id !== id) return;
       const now = pendingRef.current as Pending | null;
@@ -148,6 +175,15 @@ export function App(): ReactElement {
     catch (error) { disconnect(); throw error; }
     signedInRef.current = true;
     setSignedIn(true);
+  }
+
+  /** Look around with sample content. Nothing leaves the browser. */
+  function startDemo() {
+    disconnect();
+    signedInRef.current = true; demoRef.current = true;
+    setState(demoState()); setDemo(true); setSignedIn(true); selectDraft(null);
+    setSeed(prev => ({ type: 'image', nonce: prev.nonce + 1 }));
+    if (location.hash === '#overview') setPage('overview'); else location.hash = 'overview';
   }
 
   function changeLanguage(code: Language) { setLocale(code); applyLocale(); rerender(); }
@@ -187,26 +223,26 @@ export function App(): ReactElement {
     setEdit: (id, patch) => setEdits(prev => ({ ...prev, [id]: { ...prev[id], ...patch } })),
     clearEdit: id => setEdits(prev => { const { [id]: _gone, ...rest } = prev; return rest; }),
     openModal, closeModal, watchVideo, sync,
-  }), [state, pending, uploading, setUploading, command, toast, selectedDraft, seed, edits, openModal, closeModal, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+    demo, patchState: change => setState(change), lock,
+    editNewsPrompts: () => { intent.current = { view: 'prompts', format: 'news', stage: 'news_selection' }; location.hash = 'settings'; },
+    takeIntent: () => { const taken = intent.current; intent.current = null; return taken; },
+  }), [state, demo, pending, uploading, setUploading, command, toast, selectedDraft, seed, edits, openModal, closeModal, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toastText = toastState ? t(sourceMessage(toastState.message)) : '';
   return (
     <>
       {signedIn ? (
         <StudioContext.Provider value={studio}>
-          <Layout page={page} pending={pending} onLanguage={changeLanguage} onLock={lock}>
+          <Layout page={page} pending={pending} demo={demo} onLanguage={changeLanguage} onLock={lock}>
             {page === 'overview' && <Overview />}
             {page === 'create' && <Create />}
+            {page === 'schedule' && <SchedulePage />}
             {page === 'activity' && <ActivityPage />}
-            {(page === 'schedule' || page === 'settings') && (
-              <>
-                <Heading kicker={t('COMING SOON')} title={page === 'schedule' ? t('Schedule') : t('Settings')} description={t('This page is being rebuilt and will return soon.')} />
-                <EmptyState icon={page === 'schedule' ? 'calendar' : 'settings'} title={t('Not available yet')} description={t('Use the other pages in the meantime.')} />
-              </>)}
+            {page === 'settings' && <Settings />}
           </Layout>
           {modal && <Dialog modal={modal} onClose={closeModal} />}
         </StudioContext.Provider>
-      ) : <Login onSubmit={login} onLanguage={changeLanguage} />}
+      ) : <Login onSubmit={login} onDemo={startDemo} onLanguage={changeLanguage} />}
       <div id="toast" role="status" aria-live="polite" className={toastState ? `visible ${toastState.error ? 'error' : ''}` : ''}>{toastText}</div>
     </>
   );

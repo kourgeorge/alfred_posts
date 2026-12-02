@@ -49,3 +49,23 @@ export function resolvePostType(types: PostType[], format: string, postTypeId: s
 const builtIn = (type: PostType): boolean =>
   type.id === `type-${type.format}` && BUILT_IN.some(([format, name]) => format === type.format && name === type.name);
 export const postTypeLabel = (type: PostType): string => builtIn(type) ? t(type.name) : type.name;
+export const isBuiltIn = builtIn;
+
+type Used = StateLike & { schedules?: State['schedules'] };
+
+/** The schedules that would read from this Drive source (also old ones that follow their post type). */
+export function schedulesUsingSource(state: Used, sourceId: string): State['schedules'] {
+  const sources = sourceList(state);
+  const types = postTypeList(state);
+  return (state?.schedules ?? []).filter(schedule => {
+    if (schedule.type === 'news') return false;
+    const type = resolvePostType(types, schedule.type, schedule.post_type_id ?? null);
+    return resolveSource(sources, schedule.type, schedule.source_id ?? type?.source_id ?? null)?.id === sourceId;
+  });
+}
+
+/** The schedules that would use this post type. */
+export function schedulesUsingPostType(state: Used, postTypeId: string): State['schedules'] {
+  const types = postTypeList(state);
+  return (state?.schedules ?? []).filter(schedule => resolvePostType(types, schedule.type, schedule.post_type_id ?? null)?.id === postTypeId);
+}
