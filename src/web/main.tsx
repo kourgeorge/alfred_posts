@@ -1,2 +1,11 @@
-// React entry point. Filled in by step 7 of docs/research/ts-rewrite-plan.md.
-export {};
+// React entry point of the dashboard.
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './App.js';
+import './styles/style.css';
+import './styles/mobile.css';
+import './styles/rtl.css';
+import './styles/language-picker.css';
+
+const root = document.querySelector('#app');
+if (root) createRoot(root).render(<StrictMode><App /></StrictMode>);
