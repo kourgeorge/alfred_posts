@@ -6,9 +6,18 @@
 # set any of these in the environment to change it:
 #   ALFRED_USER  ALFRED_APP_DIR  ALFRED_VENV_DIR  ALFRED_STATE_DIR
 #   ALFRED_ENV_FILE  ALFRED_BACKUP_DIR  ALFRED_LOCK_FILE  ALFRED_OUT_DIR
+#
+# Required (no default): ALFRED_GATEWAY_IP, the LAN IP of the gateway machine
+# that runs Caddy. nginx trusts only this address for the visitor's real IP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -z "${ALFRED_GATEWAY_IP:-}" ]; then
+  echo "ALFRED_GATEWAY_IP is not set. Set it to the IP of the gateway machine (the one running Caddy)," >&2
+  echo "for example: ALFRED_GATEWAY_IP=192.168.1.50 $0" >&2
+  exit 1
+fi
 
 ALFRED_USER="${ALFRED_USER:-$(id -un)}"
 ALFRED_HOME="${ALFRED_HOME:-$HOME}"
@@ -25,6 +34,7 @@ render() {
   text="$(cat "$1"; printf x)"
   text="${text%x}"
   text="${text//@USER@/$ALFRED_USER}"
+  text="${text//@GATEWAY_IP@/$ALFRED_GATEWAY_IP}"
   text="${text//@APP_DIR@/$ALFRED_APP_DIR}"
   text="${text//@VENV_DIR@/$ALFRED_VENV_DIR}"
   text="${text//@STATE_DIR@/$ALFRED_STATE_DIR}"

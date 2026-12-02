@@ -63,11 +63,29 @@ class InstallScriptTest(unittest.TestCase):
             "HOME": str(home),
             "ALFRED_USER": "george",
             "ALFRED_OUT_DIR": str(home / "gen"),
+            "ALFRED_GATEWAY_IP": "192.168.1.50",
             **extra,
         }
         result = subprocess.run(["bash", str(DEPLOY / "install.sh")], capture_output=True, text=True, env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout
+
+    def test_requires_gateway_ip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"PATH": os.environ["PATH"], "HOME": tmp, "ALFRED_OUT_DIR": tmp + "/gen"}
+            result = subprocess.run(["bash", str(DEPLOY / "install.sh")], capture_output=True, text=True, env=env)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("ALFRED_GATEWAY_IP", result.stderr)
+
+    def test_nginx_trusts_only_gateway(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.run_install(Path(tmp))
+            nginx = (Path(tmp) / "gen" / "nginx-alfred.conf").read_text()
+            self.assertIn("set_real_ip_from 192.168.1.50;", nginx)
+            self.assertIn("real_ip_header X-Forwarded-For;", nginx)
+            self.assertIn("real_ip_recursive on;", nginx)
+            self.assertNotIn("@GATEWAY_IP@", nginx)
+            self.assertNotIn("certbot", nginx.lower())
 
     def test_default_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
