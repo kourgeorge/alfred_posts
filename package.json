@@ -12,14 +12,31 @@
     "telegram:setup": "node scripts/telegram_setup.mjs",
     "build:cloudflare": "vite build && node scripts/cloudflare-config.mjs",
     "test:server": "node --test tests/server/*.test.js",
+    "build:ts": "tsc -p tsconfig.server.json",
+    "test:ts": "tsc --noEmit && vitest run",
+    "start:ts": "tsx src/server/index.ts",
     "deploy:cloudflare": "npm run build:cloudflare && wrangler deploy"
   },
   "dependencies": {
-    "libsodium-wrappers": "^0.8.2"
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "libsodium-wrappers": "^0.8.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "jsdom": "^31.0.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
     "vite": "^7.3.1",
+    "vitest": "^5.1.2",
     "wrangler": "^4.147.0"
   }
 }
