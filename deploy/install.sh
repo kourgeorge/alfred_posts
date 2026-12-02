@@ -46,10 +46,10 @@ render() {
 }
 
 mkdir -p "$ALFRED_OUT_DIR"
-for name in alfred-web.service alfred-runner.service alfred-backup.service nginx-alfred.conf; do
+for name in alfred-web.service alfred-backup.service nginx-alfred.conf; do
   render "$SCRIPT_DIR/$name" "$ALFRED_OUT_DIR/$name"
 done
-for name in alfred-runner.timer alfred-backup.timer; do
+for name in alfred-backup.timer; do
   cp "$SCRIPT_DIR/$name" "$ALFRED_OUT_DIR/$name"
 done
 
@@ -64,8 +64,6 @@ echo
 echo "  sudo cp $ALFRED_OUT_DIR/alfred-*.service $ALFRED_OUT_DIR/alfred-*.timer /etc/systemd/system/"
 echo "  sudo systemctl daemon-reload"
 echo "  sudo systemctl enable --now alfred-web.service alfred-backup.timer"
-echo "  # Start alfred-runner.timer only at cutover:"
-echo "  #   sudo systemctl enable --now alfred-runner.timer"
 echo "  sudo cp $ALFRED_OUT_DIR/nginx-alfred.conf /etc/nginx/sites-available/alfred"
 echo "  sudo ln -sf /etc/nginx/sites-available/alfred /etc/nginx/sites-enabled/alfred"
 echo "  sudo nginx -t && sudo systemctl reload nginx"

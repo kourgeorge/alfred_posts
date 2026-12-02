@@ -11,10 +11,10 @@ Everything lives in one folder: the code folder (`~/repositories/alfred_posts`).
 
 `venv/`, `secrets/` and `data/` are ignored by git.
 
-The server runs two things:
+The server runs one service, `alfred-web`, which does both jobs:
 
 - **The website**: `alfred-web.service` (a small Node program on 127.0.0.1:8787) plus nginx, which serves `dist/` and passes `/api/`, `/media/` and `/telegram/webhook` to it.
-- **The poster**: `alfred-runner.timer`, which runs `python -m studio.runner` at 07 and 37 minutes past each hour.
+- **The poster**: the same service runs `python -m studio.runner` as a child process at 07 and 37 minutes past each hour. It skips a run if the last one is still going, and a failed run never stops the website. Set `STUDIO_RUNNER=off` to turn it off.
 
 ## Setup (one time)
 
@@ -24,7 +24,9 @@ The server runs two things:
 4. Make the secrets file: `mkdir secrets && cp deploy/studio.env.example secrets/studio.env && chmod 600 secrets/studio.env`. Fill in the values you use (leave `STUDIO_STATE_DIR` out: the services already use `data/`; an empty value would break them). `STUDIO_SETTINGS_KEY` should be a random string of 32 or more characters.
 5. Build: `deploy/deploy.sh`.
 6. Write the service files: `deploy/install.sh`. It uses the paths above, makes `data/`, writes the files to `secrets/generated/`, and prints the `sudo` commands to run. It never runs sudo itself. If a gateway machine sits in front of nginx, set `ALFRED_GATEWAY_IP=<its IP>` before running it; otherwise nginx does not look at forwarded addresses.
-7. Run the printed commands (copy the files to systemd and nginx, `daemon-reload`, enable `alfred-web.service`, reload nginx). Then start the poster: `sudo systemctl enable --now alfred-runner.timer`.
+7. Run the printed commands (copy the files to systemd and nginx, `daemon-reload`, enable `alfred-web.service`, reload nginx). The poster starts with the service.
+
+On a server that still has the old timer, turn it off: `sudo systemctl disable --now alfred-runner.timer`.
 
 ## Updating
 
@@ -32,6 +34,5 @@ Run `deploy/deploy.sh`. It pulls the code, builds, and updates the Python packag
 
 ## Day to day
 
-- Logs: `journalctl -u alfred-runner.service` and `journalctl -u alfred-web.service`.
-- Next runs: `systemctl list-timers alfred-*`.
+- Logs (website and poster runs): `journalctl -u alfred-web.service`.
 - Optional: `deploy/backup.sh` copies `data/` to `data/backups/` (the install step also writes a nightly timer for it, `alfred-backup.timer`).

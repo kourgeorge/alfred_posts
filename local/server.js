@@ -6,6 +6,7 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { createGateway } from '../gateway/core.js';
 import { localBackend } from './backend.js';
+import { createRunnerSchedule } from './scheduler.js';
 
 const MAX_REQUEST = 4 * 1024 * 1024;
 
@@ -46,4 +47,5 @@ export function createServer(env = process.env) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.STUDIO_PORT || 8787);
   createServer().listen(port, '127.0.0.1', () => console.log(`Alfred Studio listening on 127.0.0.1:${port}`));
+  createRunnerSchedule().start();
 }

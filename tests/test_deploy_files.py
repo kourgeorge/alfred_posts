@@ -14,16 +14,9 @@ def read(name):
 
 
 class DeployFilesTest(unittest.TestCase):
-    def test_timer_schedule(self):
-        self.assertIn("OnCalendar=*:07,37", read("alfred-runner.timer"))
-
-    def test_runner_service_template(self):
-        text = read("alfred-runner.service")
-        self.assertIn("Type=oneshot", text)
-        self.assertIn("EnvironmentFile=@ENV_FILE@", text)
-        self.assertIn("TimeoutStartSec=15min", text)
-        self.assertIn("flock -n", text)
-        self.assertIn("-m studio.runner", text)
+    def test_no_runner_timer_files(self):
+        self.assertFalse((DEPLOY / "alfred-runner.timer").exists())
+        self.assertFalse((DEPLOY / "alfred-runner.service").exists())
 
     def test_web_service_template(self):
         text = read("alfred-web.service")
@@ -91,7 +84,7 @@ class InstallScriptTest(unittest.TestCase):
             result = subprocess.run(["bash", str(app / "deploy" / "install.sh")], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stderr)
             gen = app / "secrets" / "generated"
-            for name in ("alfred-web.service", "alfred-runner.service", "alfred-backup.service"):
+            for name in ("alfred-web.service", "alfred-backup.service"):
                 text = (gen / name).read_text()
                 paths = re.findall(r"(?<![\w.])/(?:[\w.-]+/)*[\w.-]+", text)
                 for p in paths:
@@ -99,10 +92,9 @@ class InstallScriptTest(unittest.TestCase):
                         continue
                     self.assertTrue(p.startswith(str(app)), f"{name}: {p} is outside the repo")
             web = (gen / "alfred-web.service").read_text()
-            runner = (gen / "alfred-runner.service").read_text()
             self.assertIn(f"EnvironmentFile={app}/secrets/studio.env", web)
             self.assertIn(f"STUDIO_STATE_DIR={app}/data", web)
-            self.assertIn(f"flock -n {app}/data/runner.lock {app}/venv/bin/python", runner)
+            self.assertFalse((gen / "alfred-runner.service").exists())
             self.assertIn(f"BACKUP_DIR={app}/data/backups", (gen / "alfred-backup.service").read_text())
             nginx = (gen / "nginx-alfred.conf").read_text()
             self.assertNotIn("real_ip", nginx)
@@ -138,11 +130,10 @@ class InstallScriptTest(unittest.TestCase):
             )
             gen = home / "gen"
             web = (gen / "alfred-web.service").read_text()
-            runner = (gen / "alfred-runner.service").read_text()
             backup = (gen / "alfred-backup.service").read_text()
             nginx = (gen / "nginx-alfred.conf").read_text()
             app = str(DEPLOY.parent)
-            for text in (web, runner, backup):
+            for text in (web, backup):
                 self.assertIn("User=george", text)
                 self.assertNotIn("@", text)
                 self.assertIn(f"EnvironmentFile={home}/alfred-config/studio.env", text)
@@ -150,12 +141,11 @@ class InstallScriptTest(unittest.TestCase):
                 self.assertNotIn("/opt/alfred", text)
             self.assertIn(f"WorkingDirectory={app}", web)
             self.assertIn(f"STUDIO_PYTHON={home}/alfred-venv/bin/python", web)
-            self.assertIn(f"flock -n {home}/alfred-runner.lock {home}/alfred-venv/bin/python -m studio.runner", runner)
             self.assertIn(f"BACKUP_DIR={home}/alfred-backups", backup)
             self.assertIn(f"ExecStart={app}/deploy/backup.sh", backup)
             self.assertIn(f"root {app}/dist;", nginx)
             self.assertNotIn("@APP_DIR@", nginx)
-            self.assertIn("OnCalendar=*:07,37", (gen / "alfred-runner.timer").read_text())
+            self.assertFalse((gen / "alfred-runner.timer").exists())
             self.assertIn("sudo systemctl daemon-reload", stdout)
             self.assertTrue((home / "alfred-state").is_dir())
 
@@ -170,10 +160,10 @@ class InstallScriptTest(unittest.TestCase):
                 ALFRED_STATE_DIR=str(home / "st"),
                 ALFRED_LOCK_FILE="/srv/x.lock",
             )
-            runner = (home / "gen" / "alfred-runner.service").read_text()
-            self.assertIn("User=bob", runner)
-            self.assertIn("WorkingDirectory=/srv/app", runner)
-            self.assertIn("flock -n /srv/x.lock /srv/venv/bin/python", runner)
+            web = (home / "gen" / "alfred-web.service").read_text()
+            self.assertIn("User=bob", web)
+            self.assertIn("WorkingDirectory=/srv/app", web)
+            self.assertIn("STUDIO_PYTHON=/srv/venv/bin/python", web)
 
     def test_no_secret_values_in_output(self):
         with tempfile.TemporaryDirectory() as tmp:
