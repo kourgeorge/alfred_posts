@@ -63,7 +63,7 @@ export async function uploadVideo(c: GraphConfig, containerId: string, video: Ui
     `https://rupload.facebook.com/ig-api-upload/${c.fbGraphVersion}/${containerId}`,
     {
       headers: { Authorization: `OAuth ${c.fbPageAccessToken}`, offset: '0', file_size: String(video.byteLength) },
-      body: video as BodyInit,
+      body: Buffer.from(video),
     },
     300_000,
   );

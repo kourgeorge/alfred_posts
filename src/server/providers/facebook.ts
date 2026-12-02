@@ -48,7 +48,7 @@ export function postPhotoToPage(config: GraphConfig, image: Uint8Array, message:
   const form = new FormData();
   form.set('message', message);
   form.set('access_token', config.fbPageAccessToken);
-  form.set('source', new Blob([image as BlobPart]), 'image.jpg');
+  form.set('source', new Blob([Buffer.from(image)]), 'image.jpg');
   return send(
     fetchFn,
     `https://graph.facebook.com/${config.fbGraphVersion}/${config.fbPageId}/photos`,
@@ -73,7 +73,7 @@ export function postVideoToPage(config: GraphConfig, video: Uint8Array, message:
   const form = new FormData();
   form.set('description', message);
   form.set('access_token', config.fbPageAccessToken);
-  form.set('source', new Blob([video as BlobPart]), 'video.mp4');
+  form.set('source', new Blob([Buffer.from(video)]), 'video.mp4');
   return send(
     fetchFn,
     `https://graph-video.facebook.com/${config.fbGraphVersion}/${config.fbPageId}/videos`,

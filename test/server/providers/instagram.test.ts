@@ -51,7 +51,7 @@ describe('instagram client', () => {
     expect(form(create)).not.toHaveProperty('video_url');
     expect(upload?.url).toBe('https://rupload.facebook.com/ig-api-upload/v23.0/C3');
     expect(upload?.init.headers).toEqual({ Authorization: 'OAuth TOKEN', offset: '0', file_size: '5' });
-    expect(upload?.init.body).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
+    expect(upload?.init.body).toEqual(Buffer.from([1, 2, 3, 4, 5]));
   });
 
   it('reads the container status', async () => {
