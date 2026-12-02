@@ -24,6 +24,7 @@ fi
 git pull --ff-only
 npm ci
 npm run build
+node web/use-local-config.mjs
 "$VENV_DIR/bin/python" -m pip install -r requirements.txt
 
 echo "Deployed $(git rev-parse --short HEAD)"

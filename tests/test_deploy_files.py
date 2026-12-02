@@ -50,6 +50,11 @@ class DeployFilesTest(unittest.TestCase):
             result = subprocess.run(["bash", "-n", str(DEPLOY / name)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_deploy_script_points_site_at_local_server_after_build(self):
+        code = [l.strip() for l in read("deploy.sh").splitlines() if not l.strip().startswith("#")]
+        build = code.index("npm run build")
+        self.assertIn("node web/use-local-config.mjs", code[build + 1:])
+
     def test_deploy_script_has_no_sudo_call_or_python313(self):
         text = read("deploy.sh")
         code = [l for l in text.splitlines() if not l.strip().startswith(("#", "echo"))]
