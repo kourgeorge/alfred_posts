@@ -47,7 +47,8 @@ describe('deploy files', () => {
   it('deploy.sh builds the TypeScript server, with no python, venv or local-config step', () => {
     const text = read('deploy.sh');
     const code = codeLines(text).filter((l) => !l.trim().startsWith('echo'));
-    expect(code).toContain('npm ci && npm run build:ts');
+    expect(code).toContain('npm ci && npm run build:ts -- --lib ES2023,DOM');
+    expect(code).toContain('npx vite build --config src/web/vite.config.ts');
     expect(code.filter((l) => /python|venv|\bpip\b|use-local-config/i.test(l))).toEqual([]);
     expect(code.filter((l) => l.includes('sudo'))).toEqual([]);
     expect(text).toContain('sudo systemctl restart alfred-web.service');

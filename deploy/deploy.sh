@@ -16,7 +16,9 @@ if [ "$node_major" != "22" ]; then
 fi
 
 git pull --ff-only
-npm ci && npm run build:ts
+npm ci && npm run build:ts -- --lib ES2023,DOM
+# The dashboard (dist/web) is served by the same server.
+npx vite build --config src/web/vite.config.ts
 
 echo "Deployed $(git rev-parse --short HEAD)"
 echo "Now restart the web service with:"
