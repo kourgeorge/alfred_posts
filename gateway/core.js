@@ -101,7 +101,9 @@ function throttle(request) {
   // Best-effort protection per running Worker instance; no database is required.
   const now = Date.now();
   for (const [key, value] of attempts) if (value.until <= now) attempts.delete(key);
-  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  // Cloudflare sets CF-Connecting-IP; behind nginx it is X-Real-IP or the last (nginx-added) X-Forwarded-For entry.
+  const forwarded = (request.headers.get('X-Forwarded-For') || '').split(',').map(part => part.trim()).filter(Boolean).at(-1);
+  const ip = request.headers.get('CF-Connecting-IP') || request.headers.get('X-Real-IP')?.trim() || forwarded || 'unknown';
   let entry = attempts.get(ip);
   if (!entry) {
     if (attempts.size >= 2048) throw new HttpError(429, 'Please wait a few minutes before trying again.');
