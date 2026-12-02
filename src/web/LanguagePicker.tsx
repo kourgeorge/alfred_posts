@@ -4,7 +4,7 @@ import { Icon } from './icons.js';
 import { languages, locale, t } from './i18n.js';
 import type { Language } from './i18n.js';
 
-export function LanguagePicker({ onChange, disabled = false }: { onChange: (language: Language) => void; disabled?: boolean }): ReactElement {
+export function LanguagePicker({ onChange, onOpen, disabled = false }: { onChange: (language: Language) => void; onOpen?: () => void; disabled?: boolean }): ReactElement {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -23,6 +23,7 @@ export function LanguagePicker({ onChange, disabled = false }: { onChange: (lang
   const options = (): HTMLButtonElement[] => [...(root.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
   const openMenu = (edge?: 'first' | 'last') => {
     if (disabled) return;
+    onOpen?.();
     setOpen(true);
     // The menu is hidden until the next render, so wait for it before moving focus.
     setTimeout(() => {

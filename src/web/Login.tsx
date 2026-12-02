@@ -6,8 +6,9 @@ import type { Language } from './i18n.js';
 import { LanguagePicker } from './LanguagePicker.js';
 import { Brand } from './Shared.js';
 
-export function Login({ onSubmit, onLanguage, message = '' }: {
+export function Login({ onSubmit, onLanguage, onDemo, message = '' }: {
   onSubmit: (password: string) => Promise<void>;
+  onDemo?: () => void;
   onLanguage: (language: Language) => void;
   message?: string;
 }): ReactElement {
@@ -46,6 +47,12 @@ export function Login({ onSubmit, onLanguage, message = '' }: {
           <button className="btn primary login-submit" type="submit" disabled={busy}>{busy ? t('Opening your studio…') : t('Open studio')} <Icon name="arrow" /></button>
         </form>
         <div className="login-note"><Icon name="lock" /><span>{t('One password. Your own private workspace.')}<br />{t('Close or refresh this tab to lock the studio.')}</span></div>
+        {onDemo && (
+          <>
+            <div className="login-divider"><span>{t('just looking around?')}</span></div>
+            <button className="btn demo-btn" type="button" data-action="demo" onClick={onDemo}>{t('Explore the demo')} <Icon name="arrow" /></button>
+            <small className="muted demo-caption">{t('Sample content. No real posts or API calls.')}</small>
+          </>)}
       </div></section>
     </div>
   );
