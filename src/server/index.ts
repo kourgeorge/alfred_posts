@@ -30,11 +30,11 @@ export async function start(env: Env = process.env): Promise<Started> {
     dispatch: command => { void runner.command(command); },
     webDir: env.STUDIO_WEB_DIR || path.resolve(process.cwd(), 'dist/web'),
   });
-  await app.listen({ host: '127.0.0.1', port: Number(env.STUDIO_PORT || 8787) });
+  await app.listen({ host: '0.0.0.0', port: Number(env.STUDIO_PORT || 8787) });
   const address = app.server.address();
   const port = typeof address === 'object' && address ? address.port : Number(env.STUDIO_PORT || 8787);
   runner.start();
-  console.log(`Alfred Studio listening on 127.0.0.1:${port}`);
+  console.log(`Alfred Studio listening on 0.0.0.0:${port}`);
   return {
     app, runner, port,
     async stop() {

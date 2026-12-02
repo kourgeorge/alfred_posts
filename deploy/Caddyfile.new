@@ -87,9 +87,9 @@ alfred.kour.me {
     reverse_proxy 192.168.1.77:80
 }
 
-# Alfred Studio - Social media automation via nginx on port 80
+# Alfred Studio - Social media automation on port 8789
 alfstudio.kour.me {
-    reverse_proxy 192.168.1.77:80
+    reverse_proxy 192.168.1.77:8789
 }
 
 # AutoTrade - Trading automation on port 8787
