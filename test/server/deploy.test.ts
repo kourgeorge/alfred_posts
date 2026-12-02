@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,7 +47,7 @@ describe('deploy files', () => {
   it('deploy.sh builds the TypeScript server, with no python, venv or local-config step', () => {
     const text = read('deploy.sh');
     const code = codeLines(text).filter((l) => !l.trim().startsWith('echo'));
-    expect(code).toContain('npm ci && npm run build:ts -- --lib ES2023,DOM');
+    expect(code).toContain('npm ci && npm run build:ts');
     expect(code).toContain('npx vite build --config src/web/vite.config.ts');
     expect(code.filter((l) => /python|venv|\bpip\b|use-local-config/i.test(l))).toEqual([]);
     expect(code.filter((l) => l.includes('sudo'))).toEqual([]);
@@ -85,6 +85,51 @@ describe('deploy files', () => {
     const lines = fs.readFileSync(path.join(root, '.gitignore'), 'utf8').split('\n');
     for (const entry of ['secrets/', 'data/']) expect(lines).toContain(entry);
   });
+});
+
+describe('built server', () => {
+  it('npm run build:ts makes dist/server/index.js, and it starts and answers', async () => {
+    const build = spawnSync('npm', ['run', 'build:ts'], { cwd: root, encoding: 'utf8' });
+    expect(build.status, build.stdout + build.stderr).toBe(0);
+    const entry = path.join(root, 'dist', 'server', 'index.js');
+    expect(fs.existsSync(entry)).toBe(true);
+
+    const dir = tmp();
+    const web = path.join(dir, 'web');
+    fs.mkdirSync(web);
+    fs.writeFileSync(path.join(web, 'index.html'), '<html></html>');
+    const port = 20000 + Math.floor(Math.random() * 20000);
+    const child = spawn('node', [entry], {
+      cwd: root,
+      env: {
+        PATH: process.env.PATH ?? '',
+        STUDIO_STATE_DIR: path.join(dir, 'state'),
+        STUDIO_RUNNER: 'off',
+        STUDIO_PORT: String(port),
+        STUDIO_WEB_DIR: web,
+        STUDIO_PASSWORD: 'x',
+        SESSION_SECRET: 'y'.repeat(32),
+      },
+    });
+    let log = '';
+    child.stdout.on('data', (d) => (log += d));
+    child.stderr.on('data', (d) => (log += d));
+    try {
+      let home: Response | undefined;
+      for (let i = 0; i < 100 && !home; i++) {
+        if (child.exitCode !== null) break;
+        home = await fetch(`http://127.0.0.1:${port}/`).catch(() => undefined);
+        if (!home) await new Promise((r) => setTimeout(r, 100));
+      }
+      expect(home?.status, log).toBe(200);
+      const session = await fetch(`http://127.0.0.1:${port}/api/session`);
+      expect(session.status).toBe(401);
+    } finally {
+      child.kill('SIGTERM');
+      await new Promise((r) => (child.exitCode !== null ? r(null) : child.once('exit', r)));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120000);
 });
 
 describe('install.sh', () => {

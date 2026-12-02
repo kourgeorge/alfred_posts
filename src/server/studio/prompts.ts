@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import type { PostFormat } from '../../shared/state.js';
 
 function findUp(name: string): string {
+  const codeDir = process.env.STUDIO_CODE_DIR;
+  if (codeDir && existsSync(join(codeDir, name))) return join(codeDir, name);
   let dir = dirname(fileURLToPath(import.meta.url));
   for (;;) {
     const candidate = join(dir, name);

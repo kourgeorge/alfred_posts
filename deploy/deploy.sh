@@ -16,7 +16,7 @@ if [ "$node_major" != "22" ]; then
 fi
 
 git pull --ff-only
-npm ci && npm run build:ts -- --lib ES2023,DOM
+npm ci && npm run build:ts
 # The dashboard (dist/web) is served by the same server.
 npx vite build --config src/web/vite.config.ts
 

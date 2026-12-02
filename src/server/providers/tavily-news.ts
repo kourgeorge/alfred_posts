@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { lookup as dnsLookup } from 'node:dns/promises';
 import { Agent, fetch as undiciFetch } from 'undici';
-import PROMPTS from '../../../prompts.json' with { type: 'json' };
+import { DEFAULT_PROMPTS as PROMPTS } from '../studio/prompts.js';
 import { newsPreview } from './images.js';
 import { UserError, complete as defaultComplete, pyStrip, type Fetch, type OpenAIConfig } from './openai.js';
 
