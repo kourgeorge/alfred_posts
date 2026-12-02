@@ -5,12 +5,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=alfred
-WorkingDirectory=/opt/alfred/app
-EnvironmentFile=/etc/alfred/studio.env
+User=@USER@
+WorkingDirectory=@APP_DIR@
+EnvironmentFile=@ENV_FILE@
 Environment=STUDIO_PORT=8787
-Environment=STUDIO_PYTHON=/opt/alfred/venv/bin/python
-Environment=STUDIO_CODE_DIR=/opt/alfred/app
+Environment=STUDIO_PYTHON=@VENV_DIR@/bin/python
+Environment=STUDIO_CODE_DIR=@APP_DIR@
+Environment=STUDIO_STATE_DIR=@STATE_DIR@
 ExecStart=/usr/bin/node local/server.js
 Restart=on-failure
 RestartSec=5

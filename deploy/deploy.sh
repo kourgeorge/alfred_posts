@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Update the server to the latest code. Run as the alfred user.
-# Needs Python 3.13 (the venv) and Node 22.
+# Update the server to the latest code. Run as your normal user (george).
+# Needs Node 22 and the Python venv (default ~/alfred-venv, made with uv).
+# It never calls sudo; it prints the one command to run at the end.
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/alfred/app}"
-VENV_DIR="${VENV_DIR:-/opt/alfred/venv}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APP_DIR="${ALFRED_APP_DIR:-$(dirname "$SCRIPT_DIR")}"
+VENV_DIR="${ALFRED_VENV_DIR:-$HOME/alfred-venv}"
 
 cd "$APP_DIR"
 
@@ -15,19 +17,15 @@ if [ "$node_major" != "22" ]; then
 fi
 
 if [ ! -x "$VENV_DIR/bin/python" ]; then
-  python3.13 -m venv "$VENV_DIR"
-fi
-py_version="$("$VENV_DIR/bin/python" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-if [ "$py_version" != "3.13" ]; then
-  echo "Python 3.13 is needed, found $py_version" >&2
+  echo "No Python venv at $VENV_DIR. Make it first, for example: uv venv --python 3.13 $VENV_DIR" >&2
   exit 1
 fi
 
 git pull --ff-only
 npm ci
 npm run build
-"$VENV_DIR/bin/pip" install -r requirements.txt
+"$VENV_DIR/bin/python" -m pip install -r requirements.txt
 
-sudo systemctl restart alfred-web.service
-sudo systemctl reload nginx
 echo "Deployed $(git rev-parse --short HEAD)"
+echo "Now restart the web service with:"
+echo "  sudo systemctl restart alfred-web.service && sudo systemctl reload nginx"

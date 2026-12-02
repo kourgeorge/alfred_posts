@@ -5,8 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=alfred
-WorkingDirectory=/opt/alfred/app
-EnvironmentFile=/etc/alfred/studio.env
+User=@USER@
+WorkingDirectory=@APP_DIR@
+EnvironmentFile=@ENV_FILE@
 TimeoutStartSec=15min
-ExecStart=/usr/bin/flock -n /var/lib/alfred/runner.lock /opt/alfred/venv/bin/python -m studio.runner
+ExecStart=/usr/bin/flock -n @LOCK_FILE@ @VENV_DIR@/bin/python -m studio.runner
+Environment=STUDIO_STATE_DIR=@STATE_DIR@

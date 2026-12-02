@@ -1,5 +1,6 @@
-import re
+import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -14,17 +15,17 @@ class DeployFilesTest(unittest.TestCase):
     def test_timer_schedule(self):
         self.assertIn("OnCalendar=*:07,37", read("alfred-runner.timer"))
 
-    def test_runner_service(self):
+    def test_runner_service_template(self):
         text = read("alfred-runner.service")
         self.assertIn("Type=oneshot", text)
-        self.assertIn("EnvironmentFile=/etc/alfred/studio.env", text)
+        self.assertIn("EnvironmentFile=@ENV_FILE@", text)
         self.assertIn("TimeoutStartSec=15min", text)
         self.assertIn("flock -n", text)
         self.assertIn("-m studio.runner", text)
 
-    def test_web_service(self):
+    def test_web_service_template(self):
         text = read("alfred-web.service")
-        self.assertIn("EnvironmentFile=/etc/alfred/studio.env", text)
+        self.assertIn("EnvironmentFile=@ENV_FILE@", text)
         self.assertIn("local/server.js", text)
 
     def test_nginx(self):
@@ -43,10 +44,79 @@ class DeployFilesTest(unittest.TestCase):
                 self.assertNotRegex(line, r"(sk-[A-Za-z0-9]{10,}|EAA[A-Za-z0-9]{20,}|\d{8,}:[A-Za-z0-9_-]{30,})")
 
     def test_scripts_parse(self):
-        for name in ("deploy.sh", "backup.sh"):
+        for name in ("deploy.sh", "backup.sh", "install.sh"):
             result = subprocess.run(["bash", "-n", str(DEPLOY / name)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertTrue(re.search(r"python3\.13", read("deploy.sh")))
+
+    def test_deploy_script_has_no_sudo_call_or_python313(self):
+        text = read("deploy.sh")
+        code = [l for l in text.splitlines() if not l.strip().startswith(("#", "echo"))]
+        self.assertFalse([l for l in code if "sudo" in l])
+        self.assertFalse([l for l in code if "python3.13" in l])
+        self.assertIn("sudo systemctl restart alfred-web.service", text)
+
+
+class InstallScriptTest(unittest.TestCase):
+    def run_install(self, home, **extra):
+        env = {
+            "PATH": os.environ["PATH"],
+            "HOME": str(home),
+            "ALFRED_USER": "george",
+            "ALFRED_OUT_DIR": str(home / "gen"),
+            **extra,
+        }
+        result = subprocess.run(["bash", str(DEPLOY / "install.sh")], capture_output=True, text=True, env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout
+
+    def test_default_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            stdout = self.run_install(home)
+            gen = home / "gen"
+            web = (gen / "alfred-web.service").read_text()
+            runner = (gen / "alfred-runner.service").read_text()
+            backup = (gen / "alfred-backup.service").read_text()
+            nginx = (gen / "nginx-alfred.conf").read_text()
+            app = str(DEPLOY.parent)
+            for text in (web, runner, backup):
+                self.assertIn("User=george", text)
+                self.assertNotIn("@", text)
+                self.assertIn(f"EnvironmentFile={home}/alfred-config/studio.env", text)
+                self.assertIn(f"STUDIO_STATE_DIR={home}/alfred-state", text)
+                self.assertNotIn("/opt/alfred", text)
+            self.assertIn(f"WorkingDirectory={app}", web)
+            self.assertIn(f"STUDIO_PYTHON={home}/alfred-venv/bin/python", web)
+            self.assertIn(f"flock -n {home}/alfred-runner.lock {home}/alfred-venv/bin/python -m studio.runner", runner)
+            self.assertIn(f"BACKUP_DIR={home}/alfred-backups", backup)
+            self.assertIn(f"ExecStart={app}/deploy/backup.sh", backup)
+            self.assertIn(f"root {app}/dist;", nginx)
+            self.assertNotIn("@APP_DIR@", nginx)
+            self.assertIn("OnCalendar=*:07,37", (gen / "alfred-runner.timer").read_text())
+            self.assertIn("sudo systemctl daemon-reload", stdout)
+            self.assertTrue((home / "alfred-state").is_dir())
+
+    def test_custom_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            self.run_install(
+                home,
+                ALFRED_USER="bob",
+                ALFRED_APP_DIR="/srv/app",
+                ALFRED_VENV_DIR="/srv/venv",
+                ALFRED_STATE_DIR=str(home / "st"),
+                ALFRED_LOCK_FILE="/srv/x.lock",
+            )
+            runner = (home / "gen" / "alfred-runner.service").read_text()
+            self.assertIn("User=bob", runner)
+            self.assertIn("WorkingDirectory=/srv/app", runner)
+            self.assertIn("flock -n /srv/x.lock /srv/venv/bin/python", runner)
+
+    def test_no_secret_values_in_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.run_install(Path(tmp))
+            for path in (Path(tmp) / "gen").iterdir():
+                self.assertNotRegex(path.read_text(), r"(sk-[A-Za-z0-9]{10,}|EAA[A-Za-z0-9]{20,})")
 
 
 if __name__ == "__main__":

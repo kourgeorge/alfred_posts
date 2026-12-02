@@ -2,8 +2,8 @@
 # Nightly backup of the state folder. Keeps the newest 14 backups.
 set -euo pipefail
 
-STATE_DIR="${STUDIO_STATE_DIR:-/var/lib/alfred/state}"
-BACKUP_DIR="${BACKUP_DIR:-/var/backups/alfred}"
+STATE_DIR="${STUDIO_STATE_DIR:-$HOME/alfred-state}"
+BACKUP_DIR="${BACKUP_DIR:-$HOME/alfred-backups}"
 KEEP="${KEEP:-14}"
 
 mkdir -p "$BACKUP_DIR"
