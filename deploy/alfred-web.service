@@ -1,0 +1,19 @@
+[Unit]
+Description=Alfred Studio local web service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=alfred
+WorkingDirectory=/opt/alfred/app
+EnvironmentFile=/etc/alfred/studio.env
+Environment=STUDIO_PORT=8787
+Environment=STUDIO_PYTHON=/opt/alfred/venv/bin/python
+Environment=STUDIO_CODE_DIR=/opt/alfred/app
+ExecStart=/usr/bin/node local/server.js
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
