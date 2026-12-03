@@ -4,6 +4,7 @@ import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, InstagramStats, MediaPreview, NetworkBadges, TypeIcon } from '../components/Shared.tsx';
 import { useStudio } from '../lib/studio.ts';
+import { explainError } from '../lib/errors.ts';
 import { dueTasks, editable, formatDate, typeName } from '../lib/utils.ts';
 
 export function operationName(action: string): string {
@@ -16,6 +17,18 @@ export function operationName(action: string): string {
   return t(names[action] || action.replaceAll('_', ' '));
 }
 
+/** Why a run failed, in plain words, with the technical text one click away. */
+function OperationReason({ error }: { error?: string | null }): ReactElement {
+  const explained = explainError(new Error(error ?? ''));
+  return (
+    <>
+      <p>{explained.message}</p>
+      {error && error !== explained.message && sourceMessage(error) !== explained.message && (
+        <details className="error-details"><summary>{t('Details')}</summary><pre dir="auto">{error}</pre></details>)}
+    </>
+  );
+}
+
 function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
   const { state, blocked, openDraft, command } = useStudio();
   if (item.kind === 'post' && item.draft) {
@@ -25,7 +38,7 @@ function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
         <header className="activity-post-header"><TypeIcon type={d.type} />
           <div className="activity-main"><strong dir="auto">{d.source.name}</strong><span>{typeName(d.type)} · {formatDate(item.date)}</span></div>
           <Badge status={item.status} draft={d} /></header>
-        {d.error && <p className="activity-error">{t(sourceMessage(d.error))}</p>}
+        {d.error && <p className="activity-error">{explainError(new Error(d.error)).message}</p>}
         <NetworkBadges draft={d} /><InstagramResult draft={d} /><InstagramStats draft={d} />
         <div className="activity-post-content"><div className="activity-media"><MediaPreview draft={d} /></div><p className="activity-caption" dir="auto">{d.text}</p></div>
         <footer className="activity-post-actions">
@@ -40,7 +53,7 @@ function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
     scheduled: item.mode === 'draft' ? t('Will prepare a draft for review.') : t('Will publish when its time arrives.'),
     waiting: t('Ready for the next check.'), overdue: t('Running late. It should go out on the next check, or you can run due tasks now.'),
     missed: t('This run is saved for recovery. Prepare a draft, review it, and publish when ready.'),
-    failed: item.error || t('The draft could not be prepared. Try preparing it again after fixing the issue.'),
+    failed: (item.error && explainError(new Error(item.error)).message) || t('The draft could not be prepared. Try preparing it again after fixing the issue.'),
   };
   return (
     <article className="panel activity-task">
@@ -102,7 +115,7 @@ export function ActivityPage(): ReactElement {
       {['all', 'attention'].includes(filter) && failedOps.length > 0 && (
         <section className="panel operation-panel"><div className="section-title"><h2>{t('Recent workflow issues')}</h2></div>
           {failedOps.map(op => (
-            <div className="operation-row" key={op.id}><span className="error-dot"></span><div><strong>{operationName(op.action)}</strong><p>{t(sourceMessage(op.error))}</p></div><span className="muted">{formatDate(op.created_at)}</span></div>))}</section>)}
+            <div className="operation-row" key={op.id}><span className="error-dot"></span><div><strong>{operationName(op.action)}</strong><OperationReason error={op.error} /></div><span className="muted">{formatDate(op.created_at)}</span></div>))}</section>)}
     </>
   );
 }

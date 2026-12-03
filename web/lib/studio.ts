@@ -5,7 +5,10 @@ import type { Draft, Network, State } from '../../lib/state.ts';
 
 export interface Pending {
   id: string; action: string; label: string; success: string; started: number;
-  phase: 'sending' | 'queued' | 'running'; draftId?: string; openResult: boolean;
+  /** 'sending': the request is on its way. 'running': the studio has it. */
+  phase: 'sending' | 'running'; draftId?: string; openResult: boolean;
+  /** What the studio says it is doing now ("Writing the caption…"). */
+  step?: string;
   /** What a save belongs to: a prompt key, a post type id or 'model'. Settings drops its unsaved edit when the save works. */
   scope?: string | null;
 }
@@ -46,7 +49,10 @@ export interface Studio {
   /** A request or an upload is running, so buttons stay off. */
   blocked: boolean;
   command(payload: Record<string, unknown>, label: string, success: string): Promise<void>;
+  /** Say something short. `error` shows it as a problem that stays until dismissed; otherwise it fades. */
   toast(message: string, error?: boolean): void;
+  /** Show a failed action in plain words (with Details). `retry` adds a Retry button for network problems. */
+  fail(error: unknown, retry?: () => void): void;
   selectedDraft: string | null;
   selectDraft(id: string | null): void;
   openDraft(id: string): void;

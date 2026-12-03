@@ -4,15 +4,17 @@ import { botChanges, botStatusText } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t, number } from '../i18n/i18n.ts';
 import { useStudio } from '../lib/studio.ts';
+import { ApiError, explainError } from '../lib/errors.ts';
 import { formatDate } from '../lib/utils.ts';
 
 function KeyField({ id, name, label, set, placeholder, off }: { id: string; name: string; label: string; set: boolean; placeholder: string; off: boolean }): ReactElement {
   const [show, setShow] = useState(false);
   const [value, setValue] = useState('');
   const [fetched, setFetched] = useState('');
-  const toggle = async () => {
+  const { fail } = useStudio();
+  const toggle = async (): Promise<void> => {
     if (!show && !value) {
-      try { const got = await telegramValue(name); setValue(got); setFetched(got); } catch { return; }
+      try { const got = await telegramValue(name); setValue(got); setFetched(got); } catch (failure) { fail(failure, () => void toggle()); return; }
     }
     setShow(!show);
   };
@@ -37,7 +39,7 @@ function changed(form: HTMLFormElement, name: string): string {
 function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
   bot: BotStatus; busy: boolean; setBusy: (busy: boolean) => void; setBot: (bot: BotStatus) => void; reload: () => void; onModel: () => void;
 }): ReactElement {
-  const { state, blocked, toast } = useStudio();
+  const { state, blocked, toast, fail } = useStudio();
   const off = busy || blocked;
   const [error, setError] = useState('');
   const models = [...new Set([...(state.model_catalog?.ids ?? []), bot.model].filter(Boolean))];
@@ -53,7 +55,11 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
       setBot(await saveTelegram(value));
       setBusy(false);
       toast(t('Bot settings saved. They apply to the next message.'));
-    } catch (failure) { setBusy(false); setError(t(sourceMessage((failure as Error).message))); }
+    } catch (failure) {
+      setBusy(false);
+      // A problem with what was typed stays next to the form; a failed call to the studio is shown as a notice.
+      if (failure instanceof ApiError) fail(failure); else setError(explainError(failure).message);
+    }
   }
 
   async function act(action: 'connect' | 'toggle') {
@@ -62,7 +68,7 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
       const next = action === 'connect' ? await connectTelegram() : await saveTelegram({ revision: bot.revision, enabled: !bot.enabled });
       setBot(next);
       toast(action === 'connect' ? t('The bot is connected to your studio.') : next.enabled ? t('The bot is on.') : t('The bot is paused.'));
-    } catch (failure) { toast((failure as Error).message, true); }
+    } catch (failure) { fail(failure, () => void act(action)); }
     setBusy(false);
   }
 
@@ -114,7 +120,7 @@ export function TelegramPage({ bot, error, busy, setBusy, setBot, reload, onMode
       <p>{t('Send photos and videos to a private Telegram bot, chat about the caption, and approve the post with a button. Available after you sign in to your studio.')}</p></div>;
   }
   if (!bot) {
-    return <div className="panel"><p id="bot-status" role="status">{error ? t(sourceMessage(error)) : t('Loading the bot’s settings…')}</p>
+    return <div className="panel"><p id="bot-status" role="status">{error || t('Loading the bot’s settings…')}</p>
       {error && <button type="button" className="btn secondary" data-action="bot-reload" onClick={reload}><Icon name="refresh" /> {t('Try again')}</button>}</div>;
   }
   return <BotForm key={`${bot.revision}:${bot.enabled}`} bot={bot} busy={busy} setBusy={setBusy} setBot={setBot} reload={reload} onModel={onModel} />;

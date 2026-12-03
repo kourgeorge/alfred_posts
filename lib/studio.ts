@@ -2,6 +2,7 @@
 // version with Instagram). Every state change goes through store.change(). A publication is
 // reserved before any bytes are sent; an unclear result is never retried on its own.
 import { createHash } from 'node:crypto';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { type Env, type StudioConfig, effectiveEnv, loadConfig } from './secrets.ts';
 import * as facebook from './facebook.ts';
 import { checkConnection as realCheckConnection, WorkflowError } from './facebook.ts';
@@ -116,6 +117,20 @@ export class Studio {
     this.checkConnection = options.checkConnection ?? realCheckConnection;
   }
 
+  private requests = new AsyncLocalStorage<string>();
+
+  /** Tell the dashboard what the running command is doing now, in plain words. Never fails the command. */
+  private async step(text: string): Promise<void> {
+    const id = this.requests.getStore();
+    if (!id) return;
+    try {
+      await this.store.change((state: Json) => {
+        const operation = (state.operations as Json[]).find(op => op.id === id);
+        if (operation && operation.status === 'running') operation.step = text;
+      });
+    } catch { /* A progress note is optional. */ }
+  }
+
   /** The posting services are created on first use, so saving a prompt needs no credentials. */
   private async getMedia(): Promise<StudioMedia> {
     this.media ??= await this.mediaFactory();
@@ -157,6 +172,8 @@ export class Studio {
       prompt = instagramLinesPrompt(prompt, type, igCaption.lines);
     }
     let prepared: Json;
+    await this.step(o.uploadId ? 'Reading your upload and writing the caption…'
+      : type === 'news' ? 'Finding a news story and writing the caption…' : 'Picking a file and writing the caption…');
     if (o.uploadId) {
       validateId(o.uploadId);
       const description = validateDescription(o.description);
@@ -173,8 +190,10 @@ export class Studio {
     const draft: Json = { id: draftId, type, status: 'draft', revision: 1, created_at: nowIso(this.clock()),
       schedule_id: scheduleId, post_type_id: kind?.id ?? null, caption_style: o.captionStyle ?? 'default', ...prepared };
     if (targets !== null) draft.targets = targets;
-    if (targets && targets.length === 2 && type !== 'news' && igCaption.separate)
+    if (targets && targets.length === 2 && type !== 'news' && igCaption.separate) {
+      await this.step('Writing the Instagram caption…');
       draft.instagram_text = await (await this.getMedia()).instagramCaption(type, draft.text, igCaption.lines);
+    }
     return this.store.change((current: Json) => {
       if (!(current.drafts as Json[]).some(d => d.id === draftId)) current.drafts.unshift(draft);
       return draftId;
@@ -233,6 +252,7 @@ export class Studio {
       return structuredClone(item);
     });
     const media = await this.getMedia();
+    await this.step('Checking the photo or video…');
     // Download and verify before entering the potentially ambiguous API phase.
     let data: Uint8Array;
     try {
@@ -245,9 +265,11 @@ export class Studio {
     }
     await this.store.change((state: Json) => { findDraft(state, draft.id).status = 'publishing'; });
     const targets = draftTargets(draft);
+    if (targets.includes('facebook')) await this.step('Publishing to Facebook…');
     if (targets.includes('facebook')) await this.publishFacebook(media, draft, data, targets.includes('instagram'));
     if (targets.includes('instagram')) {
       // Facebook's result is already saved; an Instagram problem never undoes it.
+      await this.step('Publishing to Instagram…');
       await this.publishInstagram(media, draft, data, !targets.includes('facebook'));
     }
     if (draft.type === 'video') {
@@ -434,6 +456,7 @@ export class Studio {
     if (action === 'run_due') {
       // The same eligibility checks and reservations as the scheduled check.
       // The request receipt tracks completion; posting results stay on drafts.
+      await this.step('Checking what is due…');
       await this.tick();
       return null;
     }
@@ -512,11 +535,13 @@ export class Studio {
       } catch {
         throw new UserError(CONNECTION_SETTINGS_ERROR);
       }
+      await this.step('Testing the connection…');
       const result = await this.checkConnection(config);
       await this.store.change((state: Json) => { state.connection_check = result; });
       return null;
     }
     if (action === 'refresh') {
+      await this.step('Checking publication status and stats…');
       await this.store.change((state: Json) => captureMissed(state as any, this.clock()));
       await this.refreshVideos();
       await this.refreshInstagram();
@@ -592,10 +617,10 @@ export class Studio {
     if (!claimed) return undefined;
     const finish = (state: Json, status: string, extra: Json): void => {
       const operation = (state.operations as Json[]).find(op => op.id === requestId);
-      if (operation) Object.assign(operation, { status, finished_at: nowIso(this.clock()), ...extra });
+      if (operation) { delete operation.step; Object.assign(operation, { status, finished_at: nowIso(this.clock()), ...extra }); }
     };
     try {
-      const result = (await this.execute(command)) ?? null;
+      const result = (await this.requests.run(requestId, () => this.execute(command))) ?? null;
       await this.store.change((state: Json) => finish(state, 'complete', { result }));
       return result;
     } catch (error) {

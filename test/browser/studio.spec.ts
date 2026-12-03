@@ -290,11 +290,12 @@ for (const width of [1440,390]) test(`Waiting and running feedback stays visible
   await page.getByRole('button',{name:'Save draft',exact:true}).click();
   await expect(page.locator('.pending-stage')).toHaveText('Sending request');
   accept();
-  await expect(page.locator('.pending-stage')).toHaveText('Starting');
+  await expect(page.locator('.pending-stage')).toHaveText('In progress');
+  await expect(page.locator('.pending-message')).toContainText('Working on it');
   await expect(page.getByRole('button',{name:'Save draft',exact:true})).toBeDisabled();
   await page.locator('#caption').evaluate(el=>el.dataset.preserved='yes');
   await page.clock.fastForward(181000);
-  await expect(page.locator('.pending-message')).toContainText('taking longer to start');
+  await expect(page.locator('.pending-message')).not.toContainText('taking longer');
   await expect(page.locator('.pending-elapsed')).toContainText('Elapsed 3m');
   await expect(page.locator('#caption')).toHaveValue(caption);
   await expect(page.locator('#caption')).toHaveAttribute('data-preserved','yes');
@@ -304,10 +305,10 @@ for (const width of [1440,390]) test(`Waiting and running feedback stays visible
   expect(banner.y+banner.height).toBeLessThan(850);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await page.screenshot({path:`test-results/pending-${width}.png`});
-  remote.operations.unshift({id:sent[0].id,action:'save_draft',status:'running'});
+  remote.operations.unshift({id:sent[0].id,action:'save_draft',status:'running',step:'Saving your draft…'});
   await page.clock.fastForward(9000);
   await expect(page.locator('.pending-stage')).toHaveText('In progress');
-  await expect(page.locator('.pending-message')).toContainText('Still running');
+  await expect(page.locator('.pending-message')).toContainText('Saving your draft…');
   expect(sent).toHaveLength(1);
   expect(sent[0].text).toBe(caption);
   const failed=width===390;

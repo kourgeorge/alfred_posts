@@ -67,6 +67,33 @@ const saturday = (extra: Json = {}): Json => {
   return schedule;
 };
 
+describe('progress steps', () => {
+  it('a running command says what it is doing, and the note is gone when it finishes', async () => {
+    let seen: Json | undefined;
+    media.prepare = async () => {
+      seen = store.state.operations.find((op: Json) => op.id === 'generate-step');
+      return { text: 'Caption', source: { key: 'k', name: 'N', sha256: digest(Buffer.from('original')) }, preview: 'sample' };
+    };
+    await app.command({ action: 'generate', type: 'image', id: 'generate-step' });
+    expect(seen).toMatchObject({ status: 'running', step: 'Picking a file and writing the caption…' });
+    const done = store.state.operations.find((op: Json) => op.id === 'generate-step');
+    expect(done.status).toBe('complete');
+    expect(done).not.toHaveProperty('step');
+  });
+
+  it('publishing names each network it is posting to', async () => {
+    const draft = await generate();
+    const steps: string[] = [];
+    const original = media.publish.bind(media);
+    media.publish = async (d: Json, data: Uint8Array) => {
+      steps.push(store.state.operations.find((op: Json) => op.id === 'publish-step').step);
+      return original(d, data);
+    };
+    await publish(draft, 'publish-step');
+    expect(steps).toEqual(['Publishing to Facebook…']);
+  });
+});
+
 describe('drafts and prompts', () => {
   it('inline draft images move out of the state', async () => {
     const image = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;

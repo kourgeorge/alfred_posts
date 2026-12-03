@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Icon } from './icons.tsx';
 import { LanguagePicker } from './LanguagePicker.tsx';
-import { locale, number, t, type Language } from '../i18n/i18n.ts';
+import { t, type Language } from '../i18n/i18n.ts';
+import { ProgressNotice } from './Notice.tsx';
 import { Brand } from './Shared.tsx';
 import type { Pending } from '../lib/studio.ts';
 
@@ -9,20 +10,11 @@ export const PAGES = ['overview', 'create', 'schedule', 'activity', 'settings'] 
 export type Page = typeof PAGES[number];
 
 function PendingBanner({ pending, demo }: { pending: Pending; demo: boolean }): ReactElement {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  const seconds = Math.max(0, Math.floor((now - pending.started) / 1000));
-  const slow = seconds >= 180;
-  const stage = demo ? t('Demo in progress') : { sending: t('Sending request'), queued: t('Starting'), running: t('In progress') }[pending.phase];
-  const message = demo ? t('Simulating your request. No real post will be sent.') : pending.phase === 'sending' ? t('Sending your request to the studio. Please keep this tab open.')
-    : pending.phase === 'running' ? (slow ? t('Still running. Some requests take longer; the result will appear here automatically.') : t('Your request has started. The result will appear here automatically.'))
-      : slow ? t('The studio is taking longer to start. Your request is already sent; no need to submit it again.') : t('Your request is starting. Keep this tab open; it updates automatically.');
-  const elapsed = t('Elapsed {minutes}m {seconds}s', { minutes: number(Math.floor(seconds / 60)), seconds: new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2 }).format(seconds % 60) });
-  return (
-    <aside className="pending-banner" aria-label={t('Request progress')}><span className="spinner" aria-hidden="true"></span>
-      <div className="pending-copy" role="status" aria-live="polite" aria-atomic="true"><span className="pending-stage">{stage}</span><strong>{t(pending.label)}</strong><p className="pending-message">{message}</p></div>
-      <div className="pending-meta"><span className="pending-elapsed" role="timer" aria-live="off">{elapsed}</span></div></aside>
-  );
+  const stage = demo ? t('Demo in progress') : pending.phase === 'sending' ? t('Sending request') : t('In progress');
+  // The step comes from the studio while it works; until then a short plain line.
+  const step = demo ? t('Simulating your request. No real post will be sent.') : pending.phase === 'sending' ? t('Sending your request to the studio. Please keep this tab open.')
+    : t(pending.step || 'Working on it. The result will appear here when it is ready.');
+  return <ProgressNotice stage={stage} title={t(pending.label)} step={step} started={pending.started} />;
 }
 
 export function Layout({ page, pending, demo = false, onLanguage, onLock, children }: {

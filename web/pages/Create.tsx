@@ -3,6 +3,8 @@ import type { Draft, Network, PostType } from '../../lib/state.ts';
 import captionStyles from '../../config/caption_styles.json' with { type: 'json' };
 import { fileDetails, uploadFile, uploadedMedia, type FileDetails, type UploadManifest } from '../lib/uploads.ts';
 import { Icon } from '../components/icons.tsx';
+import { ProgressNotice } from '../components/Notice.tsx';
+import { explainError } from '../lib/errors.ts';
 import { number, sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
 import { Badge, EmptyState, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
@@ -83,7 +85,7 @@ function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): Reac
 
 export function Create(): ReactElement {
   const studio = useStudio();
-  const { demo, editNewsPrompts, state, uploading, setUploading, blocked, command, toast, selectedDraft, selectDraft, edits, setEdit, clearEdit, openModal, closeModal, seed } = studio;
+  const { demo, editNewsPrompts, state, uploading, setUploading, blocked, command, toast, fail, selectedDraft, selectDraft, edits, setEdit, clearEdit, openModal, closeModal, seed } = studio;
   // The draft is shown as it was when it was opened. A background update does not replace the caption or the
   // revision being reviewed; it is picked up when another draft is opened or a request finishes.
   const latest = state.drafts.find(d => d.id === selectedDraft);
@@ -190,7 +192,7 @@ export function Create(): ReactElement {
         t('Writing your caption…'), t('Your uploaded post is ready to review'));
     } catch (failure) {
       setUploading(null);
-      setUploadError((failure as Error).name === 'AbortError' ? t('Upload cancelled. You can try again.') : (failure as Error).message);
+      setUploadError((failure as Error).name === 'AbortError' ? t('Upload cancelled. You can try again.') : explainError(failure).message);
     }
   }
 
@@ -212,12 +214,18 @@ export function Create(): ReactElement {
     } catch (failure) {
       URL.revokeObjectURL(url);
       setUploading(null);
-      toast((failure as Error).name === 'AbortError' ? t('Upload cancelled. You can try again.') : (failure as Error).message, true);
+      if ((failure as Error).name === 'AbortError') toast(t('Upload cancelled. You can try again.'));
+      else fail(failure);
     }
   }
 
-  const progressText = (job: { progress: number }) => t('Saving your upload… {progress}%', { progress: number(job.progress) });
   const cancelUpload = () => uploading?.controller.abort();
+  const uploadProgress = (job: { progress: number }) => {
+    const kind = (selection?.details.type ?? draft?.type) === 'video' ? 'video' : 'photo';
+    return <ProgressNotice id="upload-progress" className="inline" onCancel={cancelUpload} percent={job.progress}
+      title={t(kind === 'video' ? 'Uploading your video… {progress}%' : 'Uploading your photo… {progress}%', { progress: number(job.progress) })}
+      step={job.progress >= 100 ? t('Almost done. Saving your file…') : t('Keep this tab open until the upload finishes.')} />;
+  };
 
   function askPublish() {
     if (!draft) return;
@@ -336,8 +344,7 @@ export function Create(): ReactElement {
           <p className="field-hint">{t('A few words are enough. Your description and saved writing instructions guide the caption.')}</p>
           {stylePicker}
           <div id="upload-error" className="form-error" role="alert">{uploadError}</div>
-          {uploading && !uploading.replace && (
-            <><div id="upload-progress" role="status">{progressText(uploading)}</div><button type="button" className="text-link" data-action="cancel-upload" onClick={cancelUpload}>{t('Cancel upload')}</button></>)}
+          {uploading && !uploading.replace && uploadProgress(uploading)}
           <button className="btn primary generate-btn" type="submit" disabled={dis || !selection || !description.trim()}><Icon name="spark" /> {t('Generate caption')}</button>
         </form>)}
       <div className="micro-note">{t('Creates a preview. You decide when to publish.')}</div></div>
@@ -359,7 +366,7 @@ export function Create(): ReactElement {
               <input id="replace-media" ref={replaceInput} type="file" accept={MEDIA_TYPES} aria-label={t('Replace photo or video')} hidden disabled={dis} onChange={e => void replaceMedia(e)} />
               <button type="button" className="btn secondary" data-action="replace-media" aria-controls="replace-media" disabled={dis} onClick={() => { if (replaceInput.current) { replaceInput.current.value = ''; replaceInput.current.click(); } }}><Icon name="image" /> {t('Replace photo or video')}</button>
               {uploading?.replace
-                ? <><div id="upload-progress" role="status">{progressText(uploading)}</div><button type="button" className="text-link" data-action="cancel-upload" onClick={cancelUpload}>{t('Cancel upload')}</button></>
+                ? uploadProgress(uploading)
                 : <p className="field-hint">{t('JPG, PNG, WebP up to 10 MB; MP4 or MOV up to 50 MB. Your caption stays as it is.')}</p>}</div>)}
           <label htmlFor="caption">{t('Post caption')} <span>{t('Hebrew supported')}</span></label>
           <textarea id="caption" dir="auto" maxLength={12000} readOnly={readonly} value={text} onChange={e => change({ text: e.target.value, revision: edit?.revision ?? draft.revision })} />

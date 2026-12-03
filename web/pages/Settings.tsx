@@ -8,6 +8,7 @@ import { TelegramPage } from './SettingsTelegram.tsx';
 import { Heading } from '../components/Shared.tsx';
 import { t } from '../i18n/i18n.ts';
 import { useStudio } from '../lib/studio.ts';
+import { explainError } from '../lib/errors.ts';
 
 type View = 'connections' | 'prompts' | 'model' | 'telegram';
 
@@ -34,14 +35,14 @@ export function Settings(): ReactElement {
   useEffect(() => {
     if (demo || secretsLoaded || view !== 'connections') return;
     secretsStatus().then(names => { if (live.current) { setSecretNames(names); setSecretsLoaded(true); setSecretsError(''); } },
-      (error: Error) => { if (live.current) setSecretsError(error.message); });
+      (error: unknown) => { if (live.current) setSecretsError(explainError(error).message); });
   }, [demo, secretsLoaded, view]);
 
   const loadBot = useCallback(async () => {
     if (demo) return;
     setBotError('');
     try { const next = await telegramStatus(); if (live.current) setBot(next); }
-    catch (error) { if (live.current) { setBot(null); setBotError((error as Error).message); } }
+    catch (error) { if (live.current) { setBot(null); setBotError(explainError(error).message); } }
   }, [demo]);
   useEffect(() => { if (view === 'telegram' && !bot && !botError) void loadBot(); }, [view, bot, botError, loadBot]);
 

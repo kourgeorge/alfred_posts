@@ -7,6 +7,7 @@ import { sourceMessage, t } from '../i18n/i18n.ts';
 import { folderLink, schedulesUsingSource, sourceList } from '../lib/postTypes.ts';
 import { TypeIcon } from '../components/Shared.tsx';
 import { useStudio, type Studio } from '../lib/studio.ts';
+import { explainError } from '../lib/errors.ts';
 import { formatDate } from '../lib/utils.ts';
 
 const kindNames = (): Record<SourceKind, string> => ({ image: t('Photos'), video: t('Videos'), question: t('Question forms') });
@@ -167,7 +168,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
     if (show) { setShown(prev => ({ ...prev, [id]: false })); return; }
     if (!demo && revealed[name] === undefined) {
       try { const value = await secretValue(name); setRevealed(prev => ({ ...prev, [name]: value })); }
-      catch (failure) { setError(t(sourceMessage((failure as Error).message))); return; }
+      catch (failure) { studio.fail(failure, () => void toggle(id, name, show)); return; }
     }
     setShown(prev => ({ ...prev, [id]: true }));
   }
@@ -211,7 +212,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
       setBusy(false);
       toast(demo ? t('Credentials simulated. Nothing was saved.') : t('Credentials saved'));
       if (!demo && Object.keys(changedSettings).length) await command({ action: 'refresh' }, t('Refreshing saved connection settings…'), t('Saved connection settings refreshed'));
-    } catch (failure) { setBusy(false); setError(t(sourceMessage((failure as Error).message))); }
+    } catch (failure) { setBusy(false); setError(explainError(failure).message); }
   }
 
   function refresh() {

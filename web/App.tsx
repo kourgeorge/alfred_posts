@@ -7,6 +7,8 @@ import { demoCommand, demoState } from './lib/demo.ts';
 import { SchedulePage } from './pages/SchedulePage.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Icon } from './components/icons.tsx';
+import { ErrorNotice, ProgressNotice } from './components/Notice.tsx';
+import { explainError, type Explained } from './lib/errors.ts';
 import { applyLocale, setLocale, sourceMessage, t, type Language } from './i18n/i18n.ts';
 import { Layout, PAGES, type Page } from './components/Layout.tsx';
 import { Login } from './pages/Login.tsx';
@@ -57,8 +59,11 @@ export function App(): ReactElement {
   const [edits, setEdits] = useState<Record<string, DraftEdit>>({});
   const [modal, setModal] = useState<ModalContent | null>(null);
   const [seed, setSeed] = useState({ type: 'image', nonce: 0 });
-  const [toastState, setToastState] = useState<{ message: string; error: boolean } | null>(null);
+  // A success message fades by itself. A problem stays until it is dismissed (or, for a failed refresh, until a refresh works).
+  const [toastState, setToastState] = useState<{ message: string } | null>(null);
+  const [errorState, setErrorState] = useState<{ error: Explained; retry?: () => void; source: string } | null>(null);
 
+  const working = Boolean(pending);
   const pendingRef = useRef<Pending | null>(null);
   const uploadingRef = useRef<UploadJob | null>(null);
   const signedInRef = useRef(false);
@@ -73,11 +78,16 @@ export function App(): ReactElement {
 
   const setPending = (value: Pending | null) => { pendingRef.current = value; setPendingState(value); };
   const setUploading = useCallback((job: UploadJob | null) => { uploadingRef.current = job; setUploadingState(job); }, []);
+  const fail = useCallback((error: unknown, retry?: () => void, source = 'action') => {
+    const explained = explainError(error);
+    setErrorState({ error: explained, source, ...(explained.network && retry ? { retry } : {}) });
+  }, []);
   const toast = useCallback((message: string, error = false) => {
-    setToastState({ message, error });
+    if (error) { fail(new Error(message)); return; }
+    setToastState({ message });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastState(null), 6500);
-  }, []);
+  }, [fail]);
   const closeModal = useCallback(() => { mediaRequest.current?.abort(); mediaRequest.current = null; setModal(null); }, []);
   const openModal = useCallback((content: ModalContent) => { mediaRequest.current?.abort(); setModal(content); }, []);
 
@@ -96,7 +106,7 @@ export function App(): ReactElement {
     settingsMemory.current = {};
     signedInRef.current = false; demoRef.current = false;
     setSignedIn(false); setDemo(false); setModal(null); setPending(null); setUploading(null);
-    setState(emptyState()); setEdits({}); selectDraft(null);
+    setState(emptyState()); setEdits({}); selectDraft(null); setErrorState(null); setToastState(null);
     window.scrollTo?.(0, 0);
   }
   useEffect(() => {
@@ -105,23 +115,24 @@ export function App(): ReactElement {
     return () => window.removeEventListener('studio-locked', onLocked);
   });
 
-  const sync = useCallback(async () => {
+  const sync: () => Promise<void> = useCallback(async () => {
     if (!signedInRef.current || demoRef.current || polling.current) return;
     polling.current = true;
     try {
       const next = await readState();
       setState(next);
+      setErrorState(prev => prev?.source === 'refresh' ? null : prev); // The studio answers again.
       const p = pendingRef.current;
       const op = p ? next.operations.find(x => x.id === p.id) : undefined;
-      if (p && op?.status === 'running' && p.phase !== 'running') setPending({ ...p, phase: 'running' });
+      if (p && op?.status === 'running' && (p.phase !== 'running' || p.step !== op.step)) setPending({ ...p, phase: 'running', ...(op.step ? { step: op.step } : {}) });
       if (p && op && ['complete', 'failed'].includes(op.status)) {
         setPending(null);
-        if (op.status === 'failed') toast(op.error ?? '', true);
+        if (op.status === 'failed') fail(new Error(op.error ?? ''));
         else finished(p, next, typeof op.result === 'string' ? op.result : null);
       }
-    } catch (error) { toast((error as Error).message, true); }
+    } catch (error) { fail(error, () => void sync(), 'refresh'); }
     finally { polling.current = false; }
-  }, [toast]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [toast, fail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** A command worked: show the draft it made and say so. The demo says it is only a demo. */
   function finished(p: Pending, next: State, result: string | null) {
@@ -137,13 +148,15 @@ export function App(): ReactElement {
 
   useEffect(() => {
     if (!signedIn || demo) return;
-    const timer = setInterval(() => void sync(), 8000);
+    // Look more often while a request is running, so its steps and its end show up quickly.
+    const timer = setInterval(() => void sync(), working ? 2000 : 8000);
     return () => clearInterval(timer);
-  }, [signedIn, demo, sync]);
+  }, [signedIn, demo, sync, working]);
 
-  const command = useCallback(async (payload: Record<string, unknown>, label: string, success: string) => {
+  // `id` is only given when retrying: the studio ignores an id it already has, so a retry never runs twice.
+  const command: (payload: Record<string, unknown>, label: string, success: string, id?: string) => Promise<void> = useCallback(async (payload, label, success, id = crypto.randomUUID()) => {
     if (pendingRef.current || uploadingRef.current) { toast(t('Let the current request finish first.')); return; }
-    const id = crypto.randomUUID();
+    setErrorState(prev => prev?.source === 'action' ? null : prev); // A new try starts clean.
     setPending({ id, action: String(payload.action), label: sourceMessage(label), success: sourceMessage(success), started: Date.now(), phase: 'sending',
       openResult: payload.action === 'recover_missed', scope: scopeOf(payload), ...(typeof payload.draft_id === 'string' ? { draftId: payload.draft_id } : {}) });
     try {
@@ -161,10 +174,10 @@ export function App(): ReactElement {
       await dispatch({ ...payload, id });
       if (!signedInRef.current || (pendingRef.current as Pending | null)?.id !== id) return;
       const now = pendingRef.current as Pending | null;
-      if (now?.phase === 'sending') setPending({ ...now, phase: 'queued' });
+      if (now?.phase === 'sending') setPending({ ...now, phase: 'running' });
       await sync();
-    } catch (error) { setPending(null); toast((error as Error).message, true); }
-  }, [sync, toast]);
+    } catch (error) { setPending(null); fail(error, () => void command(payload, label, success, id)); }
+  }, [sync, toast, fail]);
 
   async function login(password: string) {
     await connect(password);
@@ -201,7 +214,7 @@ export function App(): ReactElement {
         const url = URL.createObjectURL(blob);
         uploadedMedia.set(source.upload_id!, url); show(url);
       }, (error: Error) => {
-        if (mediaRequest.current === request && signedInRef.current) openModal({ title: t('Video unavailable'), description: error.message, body: null });
+        if (mediaRequest.current === request && signedInRef.current) openModal({ title: t('Video unavailable'), description: explainError(error).message, body: null });
       });
       return;
     }
@@ -212,7 +225,7 @@ export function App(): ReactElement {
   }
 
   const studio: Studio = useMemo(() => ({
-    state, pending, uploading, setUploading, blocked: Boolean(pending || uploading), command, toast,
+    state, pending, uploading, setUploading, blocked: Boolean(pending || uploading), command, toast, fail,
     selectedDraft, selectDraft,
     openDraft: id => { selectDraft(id); location.hash = 'create'; },
     newPost: type => { selectDraft(null); setSeed(prev => ({ type: type || 'image', nonce: prev.nonce + 1 })); location.hash = 'create'; },
@@ -224,9 +237,10 @@ export function App(): ReactElement {
     editNewsPrompts: () => { intent.current = { view: 'prompts', format: 'news', stage: 'news_selection' }; location.hash = 'settings'; },
     settingsMemory: settingsMemory.current,
     takeIntent: () => { const taken = intent.current; intent.current = null; return taken; },
-  }), [state, demo, pending, uploading, setUploading, command, toast, selectedDraft, seed, edits, openModal, closeModal, sync]); // eslint-disable-line react-hooks/exhaustive-deps
+  }), [state, demo, pending, uploading, setUploading, command, toast, fail, selectedDraft, seed, edits, openModal, closeModal, sync]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toastText = toastState ? t(sourceMessage(toastState.message)) : '';
+  const dismissError = () => setErrorState(null);
   return (
     <>
       {signedIn ? (
@@ -241,7 +255,10 @@ export function App(): ReactElement {
           {modal && <Dialog modal={modal} onClose={closeModal} />}
         </StudioContext.Provider>
       ) : <Login onSubmit={login} onDemo={startDemo} onLanguage={changeLanguage} />}
-      <div id="toast" role="status" aria-live="polite" className={toastState ? `visible ${toastState.error ? 'error' : ''}` : ''}>{toastText}</div>
+      <div id="toast" aria-live="polite" className={errorState ? 'visible error' : toastState ? 'visible' : ''}>
+        {errorState && <ErrorNotice error={errorState.error} onDismiss={dismissError} {...(errorState.retry ? { onRetry: errorState.retry } : {})} />}
+        {toastState && <ProgressNotice done title={toastText} />}
+      </div>
     </>
   );
 }

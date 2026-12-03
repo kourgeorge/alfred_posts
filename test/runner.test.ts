@@ -134,6 +134,22 @@ describe('the clock', () => {
     r.stop();
   });
 
+  it('a scheduled check that breaks is saved as a failed run with a safe reason, so Activity can show it', async () => {
+    store.state.schedules = [schedule()];
+    vi.setSystemTime(at(10, 0, 5));
+    const studio = fakeStudio();
+    studio.tick.mockRejectedValueOnce(new Error('secret-token-in-error'));
+    const r = runner(studio);
+    r.start();
+    await r.idle();
+    const failed = store.state.operations.filter((op: Json) => op.status === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ action: 'run_due', status: 'failed' });
+    expect(failed[0].error).toBeTruthy();
+    expect(JSON.stringify(failed)).not.toContain('secret-token');
+    r.stop();
+  });
+
   it('STUDIO_RUNNER=off turns the clock off, but commands still run', async () => {
     store.state.schedules = [schedule()];
     vi.setSystemTime(at(10, 5));

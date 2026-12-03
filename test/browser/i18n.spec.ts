@@ -155,7 +155,7 @@ test('authentication errors and pending work follow the selected language', asyn
   await expect(page.locator('.pending-copy strong')).toHaveText('הטיוטה נוצרת…');
   await chooseLanguage(page, 'ar');
   await expect(page.locator('.pending-copy strong')).toHaveText('جارٍ إنشاء المسودة…');
-  await expect(page.locator('.pending-stage')).toHaveText('جارٍ البدء');
+  await expect(page.locator('.pending-stage')).toHaveText('قيد التنفيذ');
   await expect(page.locator('.pending-elapsed')).toContainText('المدة');
 });
 

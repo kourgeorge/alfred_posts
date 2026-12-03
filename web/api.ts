@@ -2,6 +2,10 @@
 // Only a short-lived studio session is held in memory. Service credentials stay server-side.
 import type { State } from '../lib/state.ts';
 import { t } from './i18n/i18n.ts';
+import { ApiError, explainError } from './lib/errors.ts';
+
+/** Studio calls are quick (commands only start work), so a call that takes this long has failed. */
+const REQUEST_TIMEOUT_MS = 60_000;
 
 let sessionToken = '';
 let generation = 0;
@@ -10,21 +14,28 @@ export function disconnect(): void { sessionToken = ''; generation++; }
 
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const current = generation;
-  const result = await fetch(`/api${path}`, {
-    ...options, cache: 'no-store', credentials: 'omit', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}) },
-  });
-  const text = await result.text();
+  let result: Response, text: string;
+  try {
+    result = await fetch(`/api${path}`, {
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), ...options, cache: 'no-store', credentials: 'omit', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}) },
+    });
+    text = await result.text();
+  } catch (error) {
+    // A call the caller cancelled stays a plain abort; anything else means the studio could not be reached.
+    if ((error as Error)?.name === 'AbortError' && options.signal?.aborted) throw error;
+    throw new ApiError(t('The studio connection is unavailable. Please try again shortly.'), { network: true, detail: `${path}: ${(error as Error)?.message ?? error}` });
+  }
   if (current !== generation) throw new Error(t('The studio was locked. Sign in again to continue.'));
   let body: { error?: string } | null;
   try { body = text ? JSON.parse(text) as { error?: string } : null; }
-  catch { throw new Error(t('The studio connection is unavailable. Please try again shortly.')); }
+  catch { throw new ApiError(t('The studio connection is unavailable. Please try again shortly.'), { status: result.status, network: true, detail: `${path}: HTTP ${result.status}, the answer was not JSON` }); }
   if (!result.ok) {
     if (result.status === 401 && sessionToken) {
       disconnect();
       window.dispatchEvent(new Event('studio-locked'));
     }
-    throw new Error(body?.error || t('The studio could not complete this request. Please try again.'));
+    throw new ApiError(body?.error || t('The studio could not complete this request. Please try again.'), { status: result.status, network: !body?.error && [502, 503, 504].includes(result.status), detail: `${path}: HTTP ${result.status}${body?.error ? ` ${body.error}` : ''}` });
   }
   return body as T;
 }
@@ -52,7 +63,7 @@ export function loadPreview(id: string): Promise<string | null> {
     }).then(async result => {
       if (!result.ok || current !== generation) throw new Error('unavailable');
       return URL.createObjectURL(await result.blob());
-    }).catch(() => { previews.delete(id); return null; });
+    }).catch(() => { previews.delete(id); return null; }); // On purpose: no picture means the placeholder shows, and the next view tries again.
     previews.set(id, preview);
   }
   return preview;
@@ -93,7 +104,7 @@ export async function saveSecrets(values: Record<string, string>): Promise<strin
       await api(`/secrets/${name}`, { method: 'PUT', body: JSON.stringify({ value }) });
       saved.push(name);
     } catch (error) {
-      throw new Error(`${saved.length ? `${t('Saved {names}.', { names: saved.join(', ') })} ` : ''}${t('{name} was not saved. {error}', { name, error: t((error as Error).message) })}`);
+      throw new Error(`${saved.length ? `${t('Saved {names}.', { names: saved.join(', ') })} ` : ''}${t('{name} was not saved. {error}', { name, error: explainError(error).message })}`);
     }
   }
   return saved;

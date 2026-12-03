@@ -5,7 +5,7 @@
 // A run that fails is logged and never stops the clock. STUDIO_RUNNER=off turns the clock off.
 import { type Env, effectiveEnv, captureSettings } from './secrets.ts';
 import { isDue } from './schedule.ts';
-import { RunError } from './util.ts';
+import { RunError, safeError } from './util.ts';
 import { notify as telegramNotify } from './telegram.ts';
 import type { Studio } from './studio.ts';
 
@@ -104,6 +104,19 @@ export class Runner {
     });
   }
 
+  /** A scheduled check that broke is saved as a failed run, so Activity shows it with the reason. */
+  private async recordFailure(now: Date, error: unknown): Promise<void> {
+    try {
+      await this.store.change((state: Json) => {
+        state.operations.unshift({ id: `scheduled-check-${now.getTime()}`, action: 'run_due', status: 'failed',
+          created_at: now.toISOString(), finished_at: this.now().toISOString(), error: safeError(error) });
+        state.operations = state.operations.slice(0, 150);
+      });
+    } catch {
+      this.log('Could not save the failed scheduled check.');
+    }
+  }
+
   /** One look at the clock: run the poster if something is due and nothing else is running. */
   check(): Promise<void> {
     if (this.busy) return this.tail; // Never two runs at once; the next minute looks again.
@@ -117,7 +130,12 @@ export class Runner {
       }
       if (!due) return;
       await this.captureSettings();
-      await this.studio.tick(now);
+      try {
+        await this.studio.tick(now);
+      } catch (error) {
+        await this.recordFailure(now, error);
+        throw error;
+      }
     });
   }
 

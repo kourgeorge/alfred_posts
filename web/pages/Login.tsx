@@ -3,6 +3,7 @@ import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t, type Language } from '../i18n/i18n.ts';
 import { LanguagePicker } from '../components/LanguagePicker.tsx';
 import { Brand } from '../components/Shared.tsx';
+import { explainError } from '../lib/errors.ts';
 
 export function Login({ onSubmit, onLanguage, onDemo, message = '' }: {
   onSubmit: (password: string) => Promise<void>;
@@ -20,7 +21,7 @@ export function Login({ onSubmit, onLanguage, onDemo, message = '' }: {
     const password = String(new FormData(event.currentTarget).get('password') ?? '');
     setBusy(true); setError('');
     try { await onSubmit(password); }
-    catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)); setBusy(false); }
+    catch (failure) { setError(explainError(failure).message); setBusy(false); }
   }
 
   return (

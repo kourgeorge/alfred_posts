@@ -1,0 +1,24 @@
+/* Progress and error notices (web/components/Notice.tsx). */
+.progress-notice .pending-copy>strong{display:block}
+.progress-bar{height:6px;border-radius:3px;background:#dbe5cf;margin-top:10px;overflow:hidden}
+.progress-bar>i{display:block;height:100%;background:#66884b;border-radius:3px;transition:width .2s}
+.progress-notice.inline{position:static;margin:14px 0;padding:14px 16px}
+.notice-icon{display:inline-flex;flex-shrink:0;width:18px;height:18px}
+.notice-icon .icon{width:18px;height:18px}
+/* A finished message inside the toast is a plain line with a check mark. */
+.progress-notice.done{display:flex;align-items:center;gap:10px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:inherit}
+.progress-notice.done .pending-copy>strong{font-weight:500}
+#toast.visible{pointer-events:auto}
+#toast>*+*{margin-top:12px}
+#toast.error{min-width:min(340px,calc(100% - 32px));background:#fff4ee;color:#5b3322;border-color:#d9a58c;box-shadow:0 6px 30px #80533f33}
+.error-notice{display:flex;gap:12px;align-items:flex-start;max-width:540px}
+.error-notice>.notice-icon{margin-top:2px;color:#a4502c}
+.error-notice-copy{flex:1;min-width:0}
+.error-notice-message{font-size:13px;line-height:1.6;margin:0}
+.error-notice-actions{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:10px}
+.error-notice-actions .btn{padding:7px 14px;font-size:12px}
+.error-notice>.icon-btn{color:inherit;flex-shrink:0;margin:-6px -6px 0 0}
+.error-notice-details,.error-details pre{margin:10px 0 0;padding:9px 11px;max-height:150px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;background:#0000000a;border-radius:6px;text-align:start}
+.error-details{margin-top:6px}
+.error-details summary{cursor:pointer;font-size:11px;color:#7d8f6e}
+[dir="rtl"] .error-notice>.icon-btn{margin:-6px 0 0 -6px}

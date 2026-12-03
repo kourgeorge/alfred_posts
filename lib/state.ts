@@ -109,6 +109,8 @@ export interface Operation {
   finished_at?: IsoTime | null;
   result?: unknown;
   error?: string | null;
+  /** What a running command is doing right now, in plain words. Removed when it finishes. */
+  step?: string;
   schedule_id?: string;
   slot?: string;
 }
