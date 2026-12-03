@@ -213,7 +213,10 @@ export type Action = (typeof ACTIONS)[number];
 
 export const UPLOAD_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const UPLOAD_ID_PATTERN = new RegExp(`^${UPLOAD_ID}$`);
-export const NETWORKS: readonly Network[] = ['facebook', 'instagram'];
+/** Instagram stats are only refreshed, and only totalled, for posts this recent. */
+export const INSTAGRAM_STATS_DAYS = 30;
+
+export const NETWORKS:readonly Network[] = ['facebook', 'instagram'];
 export const SOURCE_KINDS: readonly SourceKind[] = ['image', 'video', 'question'];
 export const PROMPT_TYPES: readonly PromptType[] = ['image', 'video', 'question', 'news', 'news_selection'];
 

@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react';
-import type { Draft } from '../../lib/state.ts';
+import { INSTAGRAM_STATS_DAYS, type Draft } from '../../lib/state.ts';
 import { Icon } from '../components/icons.tsx';
 import { locale, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType } from '../lib/postTypes.ts';
@@ -51,13 +51,20 @@ export function WeeklyCalendar({ onOverview = false }: { onOverview?: boolean })
   );
 }
 
+export function instagramTotals(drafts: Draft[], now: Date = new Date()): { posts: number; likes: number; comments: number; reach: number } {
+  const totals = { posts: 0, likes: 0, comments: 0, reach: 0 };
+  const since = now.getTime() - INSTAGRAM_STATS_DAYS * 86_400_000;
+  for (const d of drafts) {
+    const s = d.instagram?.status === 'published' ? d.instagram.stats : undefined;
+    const at = d.published_at ? new Date(d.published_at).getTime() : NaN;
+    if (s && at >= since) { totals.posts++; totals.likes += s.like_count || 0; totals.comments += s.comments_count || 0; totals.reach += s.reach || 0; }
+  }
+  return totals;
+}
+
 function InstagramTotals(): ReactElement | null {
   const { state } = useStudio();
-  const totals = { posts: 0, likes: 0, comments: 0, reach: 0 };
-  for (const d of state.drafts) {
-    const s = d.instagram?.status === 'published' ? d.instagram.stats : undefined;
-    if (s) { totals.posts++; totals.likes += s.like_count || 0; totals.comments += s.comments_count || 0; totals.reach += s.reach || 0; }
-  }
+  const totals = instagramTotals(state.drafts);
   if (!totals.posts) return null;
   const fmt = (n: number) => new Intl.NumberFormat(locale()).format(n);
   return (
