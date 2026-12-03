@@ -19,3 +19,4 @@ ads_output/
 drive_inspect/
 .dev.vars
 .bob/
+.symcc
