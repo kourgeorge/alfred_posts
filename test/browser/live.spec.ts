@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 
 // Opt-in read-only production check. Supply STUDIO_PASSWORD (and STUDIO_LIVE_URL, default the local server on port 9470) through the environment.
 // No post, schedule, or service secret is modified. STUDIO_PROMPT_SAVE_CHECK also
-// saves one prompt with its existing text to verify the full worker round trip.
+// saves one prompt with its existing text to verify the full server round trip.
 test('live login, private drafts and credential status',async({page})=> {
   test.skip(!process.env.STUDIO_LIVE_CHECK,'Set STUDIO_LIVE_CHECK=1 for the production read-only check.');
   const errors=[];page.on('pageerror',error=>errors.push(error.name));

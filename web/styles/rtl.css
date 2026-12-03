@@ -1,9 +1,9 @@
 /* Mirror directional spacing and navigation in the existing layouts. */
-[dir="rtl"] .count-chip{margin-right:7px}[dir="rtl"] .orbit{left:-490px}[dir="rtl"] .orbit-two{left:-440px}[dir="rtl"] .sidebar{border-left:1px solid #e1e6d9;inset:0 0 0 auto}[dir="rtl"] .workspace-card>.icon{margin-right:auto}[dir="rtl"] .nav-link.active:before{right:-17px;border-radius:2px 0 0 2px}[dir="rtl"] .nav-shortcut{margin-right:auto}[dir="rtl"] .connection-status>.icon{margin-right:auto}[dir="rtl"] .workspace{margin-right:224px}[dir="rtl"] .upcoming-row>.icon{margin-right:auto}[dir="rtl"] .draft-row{text-align:right}[dir="rtl"] .draft-open{margin-right:22px}[dir="rtl"] select{padding-left:30px}[dir="rtl"] .step-title .badge{margin-right:auto}[dir="rtl"] .selected-dot{left:8px}[dir="rtl"] .source-label a{margin-right:auto}[dir="rtl"] .facebook-more{margin-right:auto}[dir="rtl"] .info-tag{margin-right:auto}[dir="rtl"] .week-day{border-right:1px solid #e9eee1;padding-right:9px}[dir="rtl"] .week-day:first-child{padding-right:0}[dir="rtl"] .week-event{text-align:right}[dir="rtl"] .switch span{right:3px}[dir="rtl"] .switch.on span{transform:translateX(-14px)}
+[dir="rtl"] .count-chip{margin-right:7px}[dir="rtl"] .orbit{left:-490px}[dir="rtl"] .orbit-two{left:-440px}[dir="rtl"] .sidebar{border-left:1px solid #e1e6d9;inset:0 0 0 auto}[dir="rtl"] .workspace-card>.icon{margin-right:auto}[dir="rtl"] .nav-link.active:before{right:-17px;border-radius:2px 0 0 2px}[dir="rtl"] .nav-shortcut{margin-right:auto}[dir="rtl"] .connection-status>.icon{margin-right:auto}[dir="rtl"] .workspace{margin-right:224px}[dir="rtl"] .upcoming-row>.icon{margin-right:auto}[dir="rtl"] .draft-row{text-align:right}[dir="rtl"] .draft-open{margin-right:22px}[dir="rtl"] select{padding-left:30px}[dir="rtl"] .step-title .badge{margin-right:auto}[dir="rtl"] .selected-dot{left:8px}[dir="rtl"] .source-label a{margin-right:auto}[dir="rtl"] .facebook-more{margin-right:auto}[dir="rtl"] .week-day{border-right:1px solid #e9eee1;padding-right:9px}[dir="rtl"] .week-day:first-child{padding-right:0}[dir="rtl"] .week-event{text-align:right}[dir="rtl"] .switch span{right:3px}[dir="rtl"] .switch.on span{transform:translateX(-14px)}
 [dir="rtl"] #toast{right:50%;transform:translate(50%,20px)}[dir="rtl"] #toast.visible{transform:translate(50%,0)}[dir="rtl"] .modal-heading>.icon-btn{margin:-8px 0 0 -9px}[dir="rtl"] .day-picker input{right:15px}[dir="rtl"] .modal-actions>.danger{margin-left:auto}
 @media(max-width:1150px){[dir="rtl"] .sidebar{padding-right:13px;padding-left:13px}[dir="rtl"] .workspace{margin-right:200px}[dir="rtl"] .week-day{padding-right:5px}}
-@media(max-width:900px){[dir="rtl"] .workspace{margin-right:183px}[dir="rtl"] .sidebar .brand{padding-right:7px}[dir="rtl"] .nav-link{padding-right:11px}[dir="rtl"] .activity-row>.badge{margin-right:54px}[dir="rtl"] .activity-row>.icon-btn{margin-right:auto}}
-@media(max-width:650px){[dir="rtl"] .login-copy h1 em{margin-right:4px}[dir="rtl"] .sidebar{transform:translateX(100%)}[dir="rtl"] .workspace{margin-right:0}[dir="rtl"] .mobile-menu{margin-right:-8px}[dir="rtl"] .demo-banner button{text-align:left}[dir="rtl"] .switch.on span{transform:translateX(-13px)}[dir="rtl"] .one-time-row>.muted{margin-right:41px}[dir="rtl"] .activity-row>.badge{margin-right:43px}[dir="rtl"] .operation-row>.muted{margin-right:18px}}@media(max-width:650px){[dir="rtl"] .run-due-trigger{margin-right:28px}}[dir="rtl"] .activity-filters button>span{margin-right:5px}@media(max-width:650px){[dir="rtl"] .activity-post-header>.badge{margin-right:45px}}[dir="rtl"] .upload-dropzone input::file-selector-button{margin-left:10px}
+@media(max-width:900px){[dir="rtl"] .workspace{margin-right:183px}[dir="rtl"] .sidebar .brand{padding-right:7px}[dir="rtl"] .nav-link{padding-right:11px}}
+@media(max-width:650px){[dir="rtl"] .login-copy h1 em{margin-right:4px}[dir="rtl"] .sidebar{transform:translateX(100%)}[dir="rtl"] .workspace{margin-right:0}[dir="rtl"] .mobile-menu{margin-right:-8px}[dir="rtl"] .demo-banner button{text-align:left}[dir="rtl"] .switch.on span{transform:translateX(-13px)}[dir="rtl"] .one-time-row>.muted{margin-right:41px}[dir="rtl"] .operation-row>.muted{margin-right:18px}}@media(max-width:650px){[dir="rtl"] .run-due-trigger{margin-right:28px}}[dir="rtl"] .activity-filters button>span{margin-right:5px}@media(max-width:650px){[dir="rtl"] .activity-post-header>.badge{margin-right:45px}}[dir="rtl"] .upload-dropzone input::file-selector-button{margin-left:10px}
 [dir="rtl"] .pending-banner{border-right:4px solid #66884b}
 @media(max-width:650px){[dir="rtl"] .pending-meta{margin-right:31px}}
 
@@ -33,9 +33,6 @@
     padding-left: max(22px, env(safe-area-inset-right));
   }
 }
-
-/* Language controls share the same placement in every language. */
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 .topbar { gap: 12px; }
 .topbar-end { gap: 12px; }
 .breadcrumb { min-width: 0; }
@@ -53,13 +50,13 @@ html[lang="ar"] { font-family: Tahoma, Arial, sans-serif; }
 [dir="rtl"] .settings-views { width: auto; max-width: 100%; }
 [dir="rtl"] .day-picker span { line-height: 1.5; }
 [dir="rtl"] .icon-directional { transform: scaleX(-1); }
-[dir="rtl"] .brand, .facebook-mini, .service-symbol, .repo-name { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] .brand, .facebook-mini, .service-symbol { direction: ltr; unicode-bidi: isolate; }
 #settings-form input, #google-key, #studio-password, #schedule-zone, input[type="time"], input[type="datetime-local"] { direction: ltr; text-align: left; }
 #settings-form input::placeholder, #google-key::placeholder, #studio-password::placeholder { text-align: match-parent; }
 [dir="rtl"] #settings-form input:placeholder-shown, [dir="rtl"] #google-key:placeholder-shown, [dir="rtl"] #studio-password:placeholder-shown { direction: rtl; text-align: right; }
 .source-label > span, .upload-selection strong, .publish-summary strong { unicode-bidi: plaintext; }
 @media (max-width: 650px) {
-  .topbar .session-pill, .topbar .small-avatar { display: none; }
+  .topbar .session-pill { display: none; }
   .topbar-end { gap: 0; }
   .breadcrumb { gap: 6px; font-size: 12px; }
   [dir="rtl"] .page-heading h1 { font-size: 30px; }
@@ -75,32 +72,29 @@ html[lang="ar"] { font-family: Tahoma, Arial, sans-serif; }
 
 /* Hebrew labels and supporting copy need more room than the compact Latin UI. */
 html[lang="he"] :is(
-  .eyebrow, .nav-label, .workspace-card span:not(.avatar),
-  .sidebar-note p, .connection-status, .timezone, .session-pill,
-  .login-types span, .login-footer, .login-note, .login-divider, .demo-caption,
-  .connection-details summary, .connection-details a, .demo-banner, .demo-banner button,
+  .eyebrow, .nav-label, .workspace-card span:not(.avatar), .connection-status, .session-pill,
+  .login-types span, .login-footer, .login-note, .login-divider, .demo-caption, .demo-banner, .demo-banner button,
   .workspace-footer, .stat-label, .stat-card small, .count-chip, .badge, .secret-state,
   .draft-row-main > span, .draft-open, .upcoming-row span:not(.type-icon), .cadence-note,
   label span, .caption-meta, .source-label, .preview-heading > span:last-child,
   .facebook-header > div > span, .facebook-reactions, .preview-note,
-  .media-placeholder > span, .video-preview > span:not(.video-play), .inline-note,
-  .info-tag, .schedule-card-main p, .schedule-run > span:last-child,
+  .media-placeholder > span, .video-preview > span:not(.video-play), .inline-note, .schedule-card-main p, .schedule-run > span:last-child,
   .one-time-row > .muted, .run-due-item span:not(.type-icon),
   .activity-main > span, .activity-filters button > span, .operation-row p, .operation-row > .muted,
-  .settings-save > span, .repo-name, .connection-inline, .prompt-unsaved,
-  .upload-selection span, .pending-stage, .pending-elapsed, .pending-meta a
+  .settings-save > span, .prompt-unsaved,
+  .upload-selection span, .pending-stage, .pending-elapsed
 ) { font-size: 13px; line-height: 1.6; letter-spacing: 0; }
 
 html[lang="he"] :is(
-  .btn, .text-link, .nav-link, .breadcrumb, .workspace-card strong, .sidebar-note strong,
+  .btn, .text-link, .nav-link, .breadcrumb, .workspace-card strong,
   label, summary, .format-option, .source-picker button, .filter-bar button, .day-picker span,
-  .login-copy > p, .login-form-wrap > p, .connection-details p, .page-heading p,
-  .section-title p, .empty-state p, .muted, .soft-note, .field-hint, .micro-note, .form-error,
+  .login-copy > p, .login-form-wrap > p, .page-heading p,
+  .section-title p, .empty-state p, .muted, .field-hint, .micro-note, .form-error,
   .draft-row-main strong, .upcoming-row strong, .facebook-header strong,
-  .schedule-info strong, .schedule-info span:not(.info-tag), .schedule-card-main h3,
+  .schedule-info strong, .schedule-info span, .schedule-card-main h3,
   .run-due-item strong, .activity-main > strong, .activity-help, .activity-error, .operation-row strong,
   .settings-title p, .settings-values-info strong, .settings-values-info p,
-  .security-note p, .plain-note, .connection-panel h3, .modal-heading p, .publish-summary,
+  .security-note p, .plain-note, .modal-heading p, .publish-summary,
   .upload-selection strong, .pending-message
 ) { font-size: 14px; line-height: 1.6; }
 

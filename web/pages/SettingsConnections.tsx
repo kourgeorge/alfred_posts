@@ -96,12 +96,12 @@ function SourcesPanel(): ReactElement {
 
 // ---- Connection checks ----
 
-function ConnectionTest({ network }: { network: 'facebook' | 'instagram' }): ReactElement {
+function ConnectionTest(): ReactElement {
   const { state, blocked, command } = useStudio();
   const result = state.connection_check;
-  const rows = (result?.checks ?? []).filter(c => c.network === network);
+  const rows = result?.checks ?? [];
   return (
-    <div className="connection-test" data-network={network}>
+    <div className="connection-test" data-network="meta">
       <button type="button" className="btn secondary" data-action="check-connection" disabled={blocked}
         onClick={() => void command({ action: 'check_connection' }, t('Testing the Facebook and Instagram connection…'), t('Connection test finished'))}><Icon name="check" /> {t('Test connection')}</button>
       {rows.length > 0 && result && (
@@ -209,7 +209,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
       if (demo && Object.keys(changedSettings).length)
         patchState(s => ({ ...s, connection_settings: { values: { ...s.connection_settings?.values, ...changedSettings }, updated_at: new Date().toISOString() } }));
       setBusy(false);
-      toast(demo ? t('Credentials simulated. Nothing was saved.') : t('Credentials saved securely'));
+      toast(demo ? t('Credentials simulated. Nothing was saved.') : t('Credentials saved'));
       if (!demo && Object.keys(changedSettings).length) await command({ action: 'refresh' }, t('Refreshing saved connection settings…'), t('Saved connection settings refreshed'));
     } catch (failure) { setBusy(false); setError(t(sourceMessage((failure as Error).message))); }
   }
@@ -222,7 +222,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
   return (
     <>
       <div className="settings-values-info"><div><strong>{t('Saved connection settings')}</strong>
-        <p id="settings-values-status">{state.connection_settings?.updated_at ? t('Page, folder and model values from the last worker check: {date}.', { date: formatDate(state.connection_settings.updated_at) })
+        <p id="settings-values-status">{state.connection_settings?.updated_at ? t('Page, folder and model values from the last refresh: {date}.', { date: formatDate(state.connection_settings.updated_at) })
           : t('Use Refresh saved values to load your page, folder and model settings. Keys and tokens remain private.')}</p>
         <p>{t('Show reveals the saved key or token.')}</p></div>
         <button type="button" className="btn secondary" data-action="refresh-settings" disabled={blocked} onClick={refresh}><Icon name="refresh" /> {t('Refresh saved values')}</button></div>
@@ -231,11 +231,11 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
           <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>{t('The page you’re sharing with.')}</p></div></div>{configured('FB_PAGE_ACCESS_TOKEN')}</div>
             {secret('fb-token', 'FB_PAGE_ACCESS_TOKEN', t('Page access token'), t('Paste a new page access token'))}
             <p className="field-hint">{t('Needs pages_manage_posts and pages_read_engagement permission.')}</p>
-            {field('fb-page', 'FB_PAGE_ID', t('Facebook page ID'))}<ConnectionTest network="facebook" /></section>
+            {field('fb-page', 'FB_PAGE_ID', t('Facebook page ID'))}</section>
           <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>{t('Your Instagram business or creator account.')}</p></div></div></div>
             {field('ig-user', 'IG_USER_ID', t('Instagram account ID'))}
             <p className="field-hint">{t('Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions.')}</p>
-            <ConnectionTest network="instagram" /></section>
+            <ConnectionTest /></section>
           <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol openai-symbol"><Icon name="spark" /></span><div><h2>OpenAI</h2><p>{t('A little help finding the right words.')}</p></div></div>{configured('OPENAI_API_KEY')}</div>
             {secret('openai-key', 'OPENAI_API_KEY', t('API key'), t('Paste a new OpenAI API key'))}
             {field('openai-base', 'OPENAI_BASE_URL', t('API base URL (optional)'))}
@@ -254,17 +254,10 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
               <p className="field-hint">{t('Share each media folder and question form with the service account email.')}</p></details></section>
           <div id="settings-error" className="form-error" role="alert">{error ? error : t(sourceMessage(secretsError))}</div>
           <div className="settings-save"><span><Icon name="lock" /> {t('Blank fields keep existing values.')}</span>
-            <button type="submit" className="btn primary" disabled={blocked || busy}>{busy ? t('Saving securely…') : <><Icon name="check" /> {t('Save credentials')}</>}</button></div>
+            <button type="submit" className="btn primary" disabled={blocked || busy}>{busy ? t('Saving…') : <><Icon name="check" /> {t('Save credentials')}</>}</button></div>
         </form>
         <aside className="settings-aside">
-          <div className="panel security-note"><span className="lock-tile"><Icon name="lock" /></span><h3>{t('Private by design.')}</h3>
-            <p>{t('Credentials travel over a secure connection and are saved on your own server.')}</p>
-            <p>{t('They’re never saved in this website. Press Show to see a saved key. To change a key, simply enter a replacement.')}</p>
-            <div className="soft-note"><Icon name="check" /> {t('No database. No extra account.')}</div></div>
-          <div className="panel connection-panel"><span className="eyebrow">{t('YOUR CONNECTION')}</span>
-            <h3><Icon name="globe" /> {t('Your own server')}</h3><p className="repo-name">{demo ? t('Demo workspace') : location.host}</p>
-            <span className="connection-inline"><i></i>{demo ? t('Sample data only') : t('Password session active')}</span>
-            <button className="btn secondary" data-action="logout" type="button" onClick={studio.lock}><Icon name="lock" /> {t('Lock studio')}</button></div>
+          <div className="panel security-note"><p>{t('Keys are saved as plain text on your own server. Press Show to see one.')}</p></div>
           <div className="plain-note"><Icon name="info" /> {t('Saving credentials affects future runs. A workflow already in progress keeps its current keys.')}</div>
         </aside>
       </div>

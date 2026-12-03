@@ -26,10 +26,10 @@ export const TargetIcons = ({ targets }: { targets: Network[] }): ReactElement =
   </span>
 );
 
-export function Heading({ kicker, title, description, action }:
-{ kicker: string; title: string; description: string; action?: ReactNode }): ReactElement {
+export function Heading({ title, description, action }:
+{ title: string; description: string; action?: ReactNode }): ReactElement {
   return (
-    <div className="page-heading"><div><span className="eyebrow">{kicker}</span><h1>{title}</h1><p>{description}</p></div>{action}</div>
+    <div className="page-heading"><div><h1>{title}</h1><p>{description}</p></div>{action}</div>
   );
 }
 
@@ -42,7 +42,7 @@ export function statusLabel(status: string, draft: Draft | null = null): string 
     draft: t('Draft'), scheduled: t('Scheduled'), preparing: t('Preparing'), publishing: t('Publishing'),
     processing: t('Processing'), published: t('Published'), failed: t('Needs attention'),
     uncertain: draft && !postTargets(draft).includes('facebook') ? t('Check Instagram') : t('Check Facebook'),
-    deleted: t('Deleted'), running: t('In progress'), complete: t('Complete'), waiting: t('Waiting for worker'),
+    deleted: t('Deleted'), running: t('In progress'), complete: t('Complete'), waiting: t('Waiting for the next check'),
     overdue: t('Overdue'), missed: t('Missed'),
   };
   return labels[status] || status;

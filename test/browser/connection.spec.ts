@@ -29,27 +29,27 @@ test('Test connection shows the pass and fail list', async ({ page }) => {
   await page.goto('/#settings');
   await page.getByLabel('Password', { exact: true }).fill('password');
   await page.getByRole('button', { name: 'Open studio', exact: true }).click();
-  const facebook = page.locator('.connection-test[data-network="facebook"]');
-  const instagram = page.locator('.connection-test[data-network="instagram"]');
+  const facebook = page.locator('.connection-test[data-network="meta"]');
+  const instagram = facebook;
+  await expect(page.getByRole('button', { name: 'Test connection', exact: true })).toHaveCount(1);
   await expect(facebook.locator('li')).toHaveCount(0);
   await facebook.getByRole('button', { name: 'Test connection', exact: true }).click();
   await expect(page.locator('#toast')).toContainText('Connection test finished');
   expect(commands.map(c => c.action)).toEqual(['check_connection']);
-  await expect(facebook.locator('li')).toHaveCount(4);
+  await expect(facebook.locator('li')).toHaveCount(6);
   await expect(facebook).toContainText('Some checks need attention.');
   await expect(facebook.locator('li.check-pass').first()).toContainText('The token works. It expires on');
   await expect(facebook.locator('li.check-pass').first()).toContainText('2027');
   await expect(facebook).toContainText('The token can post to the page Alfred.');
-  await expect(facebook.locator('li.check-fail')).toContainText('Permission pages_manage_posts is missing.');
-  await expect(facebook.locator('li.check-fail')).toContainText('Make a new token with pages_manage_posts ticked, then save it here.');
-  await expect(facebook.locator('li.check-fail [role="img"]')).toHaveAttribute('aria-label', 'Failed');
-  await expect(instagram.locator('li')).toHaveCount(2);
-  await expect(instagram.locator('li.check-fail')).toContainText('The page has no linked Instagram business account.');
+  await expect(facebook.locator('li.check-fail').first()).toContainText('Permission pages_manage_posts is missing.');
+  await expect(facebook.locator('li.check-fail').first()).toContainText('Make a new token with pages_manage_posts ticked, then save it here.');
+  await expect(facebook.locator('li.check-fail [role="img"]').first()).toHaveAttribute('aria-label', 'Failed');
+  await expect(instagram.locator('li.check-fail').nth(1)).toContainText('The page has no linked Instagram business account.');
 
   // The same list in Hebrew.
   await page.locator('[data-language]').click();
   await page.getByRole('menuitemradio', { name: 'עברית', exact: true }).click();
-  await expect(instagram.locator('li.check-fail')).toContainText(translations['The page has no linked Instagram business account.'][0]);
+  await expect(instagram.locator('li.check-fail').nth(1)).toContainText(translations['The page has no linked Instagram business account.'][0]);
 });
 
 test('every connection check string has Hebrew and Arabic', () => {

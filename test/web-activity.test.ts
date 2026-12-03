@@ -28,10 +28,15 @@ describe('activityItems', () => {
     expect(items.every(i => !i.attention)).toBe(true);
   });
 
-  it('marks a scheduled post that is over 30 minutes late as overdue and needing attention', () => {
+  it('marks a scheduled post that is over 5 minutes late as overdue and needing attention', () => {
     const [item] = activityItems(stateWith({ drafts: [draft({ status: 'scheduled', scheduled_at: '2026-01-15T09:00:00Z' })] }), NOW);
     expect(item?.status).toBe('overdue');
     expect(item?.attention).toBe(true);
+  });
+
+  it('does not mark a scheduled post as overdue within 5 minutes of its time', () => {
+    const [item] = activityItems(stateWith({ drafts: [draft({ status: 'scheduled', scheduled_at: '2026-01-15T09:56:00Z' })] }), NOW);
+    expect(item?.status).not.toBe('overdue');
   });
 
   it('flags a published post when Instagram failed', () => {

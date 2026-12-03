@@ -36,7 +36,7 @@
 .login-language { display: flex; justify-content: flex-end; margin-bottom: 24px; }
 
 @media (max-width: 900px) {
-  .topbar .session-pill, .topbar .small-avatar { display: none; }
+  .topbar .session-pill { display: none; }
 }
 @media (max-width: 650px) {
   .topbar .language-current { display: none; }

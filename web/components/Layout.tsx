@@ -70,13 +70,12 @@ export function Layout({ page, pending, demo = false, onLanguage, onLock, childr
     <div className={`app-layout ${open ? 'nav-open' : ''}`}>
       <div className="nav-scrim" aria-hidden="true" onClick={() => closeNav()}></div>
       <aside className="sidebar" id="studio-navigation" ref={sidebar} inert={mobile && !open}><Brand />
-        <div className="workspace-card"><div className="avatar">AK</div><div><strong>Alfred Kour</strong><span><b className="facebook-mini">f</b> {t('Facebook page')}</span></div><Icon name="chevron" /></div>
+        <div className="workspace-card"><div className="avatar">AK</div><div><strong>Alfred Kour</strong><span><b className="facebook-mini">f</b> {t('Facebook page')}</span></div></div>
         <span className="nav-label">{t('WORKSPACE')}</span>
         <nav aria-label={t('Main navigation')}>{nav.map(([id, ico]) => (
           <a key={id} href={`#${id}`} onClick={() => closeNav(false)} className={`nav-link ${id === 'create' ? 'nav-create' : ''} ${page === id ? 'active' : ''}`} {...(page === id ? { 'aria-current': 'page' as const } : {})}>
             <Icon name={ico} />{labels[id]}{id === 'create' && <span className="nav-shortcut" aria-hidden="true">+</span>}</a>))}</nav>
         <div className="sidebar-bottom">
-          <div className="sidebar-note"><Icon name="leaf" /><strong>{t('A good rhythm goes a long way.')}</strong><p>{t('Keep your page active.')}<br />{t('Keep your time for you.')}</p></div>
           <a href="#settings" onClick={() => closeNav(false)} className={`nav-link ${page === 'settings' ? 'active' : ''}`}><Icon name="settings" />{t('Settings')}</a>
           <button className="nav-link" data-action="logout" onClick={onLock}><Icon name="logout" />{demo ? t('Exit demo') : t('Lock studio')}</button>
           <div className="connection-status"><i></i>{demo ? t('Demo workspace') : t('Studio connected')}</div></div>
@@ -85,12 +84,11 @@ export function Layout({ page, pending, demo = false, onLanguage, onLock, childr
         <header className="topbar"><div className="breadcrumb">
           <button className="icon-btn mobile-menu" ref={toggle} data-action="menu" aria-label={t('Toggle navigation')} aria-controls="studio-navigation" aria-expanded={open} onClick={() => open ? closeNav() : setNavOpen(true)}><Icon name="menu" /></button>
           <span>{t('Workspace')}</span><Icon name="chevron" /><strong>{labels[page]}</strong></div>
-          <div className="topbar-end"><LanguagePicker onChange={onLanguage} onOpen={() => setNavOpen(false)} /><span className="timezone"><Icon name="globe" /> Asia/Jerusalem</span>
-            <span className="session-pill"><Icon name={demo ? 'info' : 'lock'} />{demo ? t('Demo mode') : t('Private studio')}</span><div className="small-avatar">AK</div></div></header>
+          <div className="topbar-end"><LanguagePicker onChange={onLanguage} onOpen={() => setNavOpen(false)} />{demo && <span className="session-pill"><Icon name="info" />{t('Demo mode')}</span>}</div></header>
         {demo && <div className="demo-banner" inert={open}><span><strong>{t('A look around your future studio.')}</strong> {t('You’re using sample content.')}</span>
           <button data-action="logout" onClick={onLock}>{t('Open your studio')} <Icon name="arrow" /></button></div>}
         <main id="main-content" inert={open}>{pending && <PendingBanner pending={pending} demo={demo} />}{children}</main>
-        <footer className="workspace-footer" inert={open}><span>Alfred Studio <span className="footer-dot">·</span> {t('A little more consistent.')}</span><span><Icon name="clock" /> {t('Times shown in Israel time unless specified')}</span></footer>
+        <footer className="workspace-footer" inert={open}><span>Alfred Studio</span><span><Icon name="clock" /> {t('Times shown in Israel time unless specified')}</span></footer>
       </div>
     </div>
   );

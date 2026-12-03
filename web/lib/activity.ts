@@ -28,7 +28,7 @@ export function activityItems(
 ): ActivityItem[] {
   const records = new Map<string, ActivityItem>();
   const postItem = (draft: Draft): ActivityItem => {
-    const status = draft.status === 'scheduled' && now.getTime() - time(draft.scheduled_at) > 30 * 60000
+    const status = draft.status === 'scheduled' && now.getTime() - time(draft.scheduled_at) > 5 * 60000
       ? 'overdue' : draft.status;
     return { kind: 'post', id: draft.id, draft, status,
       date: draft.published_at || draft.scheduled_at || draft.created_at,

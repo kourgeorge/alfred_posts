@@ -16,8 +16,8 @@ function ScheduleCard({ schedule: s }: { schedule: Schedule }): ReactElement {
   const run = scheduleRun(s, state.drafts);
   const targets = postTargets(s);
   const message = run?.error || ({
-    waiting: t('Waiting for the next worker check.'),
-    overdue: t('The worker is delayed. This run can still catch up within 24 hours.'),
+    waiting: t('Waiting for the next check.'),
+    overdue: t('This run is late. It can still catch up within 24 hours.'),
     missed: t('This run needs review. Open Needs attention in Activity to prepare a missed draft.'),
   } as Record<string, string>)[run?.status ?? ''] || t('Latest run');
   return (
@@ -45,11 +45,11 @@ export function SchedulePage(): ReactElement {
   const queued = state.drafts.filter(d => d.status === 'scheduled').sort((a, b) => new Date(a.scheduled_at ?? 0).getTime() - new Date(b.scheduled_at ?? 0).getTime());
   return (
     <>
-      <Heading kicker={t('YOUR PUBLISHING RHYTHM')} title={t('A little planning. A lot of freedom.')} description={t('Set it up once. Keep showing up for your audience.')}
+      <Heading title={t('A little planning. A lot of freedom.')} description={t('Set it up once. Keep showing up for your audience.')}
         action={<button className="btn primary" data-action="new-schedule" disabled={blocked} onClick={() => openScheduleModal(studio)}><Icon name="plus" /> {t('Add a schedule')}</button>} />
       <div className="schedule-info"><Icon name="clock" />
         <div><strong>{t('Delayed posts stay on the schedule.')}</strong>
-          <span>{t('Checks run every 30 minutes. The latest recurring post catches up within 24 hours; older missed runs need your attention.')}</span>
+          <span>{t('The studio checks every minute. The latest recurring post catches up within 24 hours; older missed runs need your attention.')}</span>
           <span>{state.scheduler?.last_finished_at ? t('Last completed check: {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('No completed schedule check recorded yet.')}</span></div>
         <RunDueButton className="btn secondary run-due-trigger" /></div>
       <WeeklyCalendar />

@@ -103,7 +103,7 @@ test('a new OpenAI key in Connections also updates the bot copy', async ({ page 
   await page.getByRole('button', { name: 'Open studio' }).click();
   await page.getByLabel('API key', { exact: true }).fill('sk-replacement-key-1234567890');
   await page.getByRole('button', { name: 'Save credentials', exact: true }).click();
-  await expect(page.locator('#toast')).toContainText('Credentials saved securely');
+  await expect(page.locator('#toast')).toContainText('Credentials saved');
   await expect.poll(() => fake.saves.length).toBe(1);
   expect(fake.saves[0]).toEqual({ revision: 3, OPENAI_API_KEY: 'sk-replacement-key-1234567890' });
   expect(fake.secrets).toEqual(['OPENAI_API_KEY']);

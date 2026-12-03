@@ -6,7 +6,6 @@ import { t } from './i18n/i18n.ts';
 let sessionToken = '';
 let generation = 0;
 
-export const connected = (): boolean => Boolean(sessionToken);
 export function disconnect(): void { sessionToken = ''; generation++; }
 
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {

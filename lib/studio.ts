@@ -520,6 +520,7 @@ export class Studio {
       await this.store.change((state: Json) => captureMissed(state as any, this.clock()));
       await this.refreshVideos();
       await this.refreshInstagram();
+      await this.refreshInstagramStats(true);
       return null;
     }
     if (action === 'refresh_stats') {

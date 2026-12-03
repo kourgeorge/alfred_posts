@@ -38,7 +38,7 @@ export function ModelPage({ edit, setEdit }: { edit: ModelEdit | null; setEdit: 
           onClick={() => { if (selected) void command({ action: 'save_model', model: selected, revision }, t('Checking and saving your model…'), t('Model saved for all future posts')); }}><Icon name="check" /> {t('Save model')}</button></div>
     </section>
     <aside className="settings-aside"><div className="panel security-note"><h3>{t('Fresh from your OpenAI account')}</h3>
-      <p>{t('Refresh uses your saved API key in the private worker. Only model names return to this page. Loading may take a minute while the worker starts.')}</p>
+      <p>{t('Refresh uses your saved API key on your own server. Only model names return to this page.')}</p>
       <p>{demo ? t('Demo model options are samples. No OpenAI request is made.') : t('Saving affects future generation. Existing drafts and work already in progress keep their current content and model.')}</p></div></aside></div>
   );
 }

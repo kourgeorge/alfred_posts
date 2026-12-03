@@ -40,7 +40,7 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
   input:not([type="checkbox"]), select { min-height: 46px; }
   .btn, .icon-btn, .text-link, .nav-link, summary, .filter-bar button,
   .source-picker button, .demo-banner button, .page-heading > .btn,
-  .editor-actions .btn, .connection-panel > .btn, .schedule-card-actions > .icon-btn {
+  .editor-actions .btn, .schedule-card-actions > .icon-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -131,7 +131,7 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
   .week-event small { grid-column: 2; grid-row: 1 / 3; align-self: center; margin: 0; font-size: 13px; }
   .week-panel .section-title p, .week-panel .section-title .text-link { font-size: 14px; }
   .schedule-info strong { font-size: 13px; }
-  .schedule-info span:not(.info-tag), .schedule-card-main p { font-size: 12px; }
+  .schedule-info span, .schedule-card-main p { font-size: 12px; }
   .schedule-card-main h3 { font-size: 14px; }
   .schedule-card-main .badge { font-size: 10px; }
   .schedule-card-actions { gap: 4px; }
@@ -160,7 +160,6 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
   .sidebar { padding-top: 15px; }
   .workspace-card { margin-top: 10px; margin-bottom: 15px; }
   .sidebar-bottom { padding-top: 15px; }
-  .sidebar-note { display: none; }
   .topbar, main {
     padding-left: max(22px, env(safe-area-inset-left));
     padding-right: max(22px, env(safe-area-inset-right));

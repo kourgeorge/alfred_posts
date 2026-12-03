@@ -41,7 +41,8 @@ describe('schedules', () => {
 
   it('tells waiting, overdue and missed runs apart', () => {
     const s = schedule({ starts_at: '2026-01-01T00:00:00Z', days: [3] });
-    expect(scheduleRun(s, [], new Date('2026-01-15T07:10:00Z'))?.status).toBe('waiting');
+    expect(scheduleRun(s, [], new Date('2026-01-15T07:04:00Z'))?.status).toBe('waiting');
+    expect(scheduleRun(s, [], new Date('2026-01-15T07:06:00Z'))?.status).toBe('overdue');
     expect(scheduleRun(s, [], new Date('2026-01-15T08:00:00Z'))?.status).toBe('overdue');
     expect(scheduleRun(s, [], new Date('2026-01-17T00:00:00Z'))?.status).toBe('missed');
   });

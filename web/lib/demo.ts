@@ -152,6 +152,7 @@ export function demoCommand(state: State, command: DemoCommand): string | undefi
   const draft = state.drafts.find(d => d.id === command.draft_id)!;
   let result: string | undefined;
   switch (command.action) {
+    case 'refresh':
     case 'refresh_stats':
       for (const d of state.drafts) if (d.instagram?.stats) Object.assign(d.instagram.stats, { fetched_at: new Date().toISOString() });
       break;

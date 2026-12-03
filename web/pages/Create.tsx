@@ -283,7 +283,7 @@ export function Create(): ReactElement {
         <>
           <div className="news-intro"><span className="type-icon news"><Icon name="news" /></span><h3>{t('Find a story worth sharing')}</h3>
             <p>{t('Search recent news from Israel and around the world. Alfred picks an interesting story and prepares a caption with the original article or video preview.')}</p>
-            <div className="news-topics">{['Road safety & accidents', 'Rules & regulations', 'New cars & technology', 'Transport & mobility'].map(topic => <span key={topic}>{t(topic)}</span>)}</div></div>
+            <p className="news-topics"><span>{['Road safety & accidents', 'Rules & regulations', 'New cars & technology', 'Transport & mobility'].map(topic => t(topic)).join(' · ')}</span></p></div>
           {newsTypes.length > 1 && (
             <div className="news-post-type"><label htmlFor="news-post-type">{t('Post type')}</label>
               <select id="news-post-type" disabled={dis} value={newsType?.id ?? ''} onChange={e => setNewsTypeId(e.target.value || null)}>
@@ -397,7 +397,7 @@ export function Create(): ReactElement {
   const igCut = igWords.length > 125;
   return (
     <>
-      <Heading kicker={t('CREATE & PREVIEW')} title={t('Good ideas, ready to share.')} description={t('Pick a format, make it yours, and see exactly what goes out.')} />
+      <Heading title={t('Good ideas, ready to share.')} description={t('Pick a format, make it yours, and see exactly what goes out.')} />
       <div className="composer-layout"><section className="composer-controls">{sourcePanel}{captionPanel}
         {draft && canEdit && (
           <>

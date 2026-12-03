@@ -51,7 +51,7 @@ export function nextOccurrence(schedule: Schedule, now: Date = new Date()): Date
   return null;
 }
 
-/** Keep the latest occurrence visible while it is waiting for a delayed worker. */
+/** Keep the latest occurrence visible while it is waiting for a late check. */
 export function latestOccurrence(schedule: Schedule, now: Date = new Date()): { date: Date; slot: string } | null {
   if (!schedule.enabled) return null;
   const parts = zonedParts(now, schedule.timezone);
@@ -81,7 +81,7 @@ export function scheduleRun(schedule: Schedule, drafts: Draft[] = [], now: Date 
       error: draft?.error || schedule.last_error };
   }
   const age = now.getTime() - latest.date.getTime();
-  return { ...latest, status: age > 24 * 3600000 ? 'missed' : age > 30 * 60000 ? 'overdue' : 'waiting' };
+  return { ...latest, status: age > 24 * 3600000 ? 'missed' : age > 5 * 60000 ? 'overdue' : 'waiting' };
 }
 
 export interface DueTask { kind: 'draft' | 'schedule'; id: string; name: string | undefined; type: string; mode: string; date: Date; slot?: string }
@@ -109,7 +109,7 @@ export const postTargets = (item: { targets?: Network[] | null } | null | undefi
 export const instagramProblem = (draft: Draft | undefined | null): boolean =>
   ['failed', 'uncertain'].includes(draft?.instagram?.status ?? '');
 
-const SOURCE_HOSTS = ['drive.google.com', 'docs.google.com', 'www.facebook.com', 'facebook.com', 'www.instagram.com', 'instagram.com', 'github.com'];
+const SOURCE_HOSTS = ['drive.google.com', 'docs.google.com', 'www.facebook.com', 'facebook.com', 'www.instagram.com', 'instagram.com'];
 export const sourceUrl = (value: string | null | undefined): string => {
   try { const u = new URL(String(value)); return u.protocol === 'https:' && SOURCE_HOSTS.includes(u.hostname) ? u.href : ''; }
   catch { return ''; }

@@ -80,13 +80,13 @@ function UpcomingRows(): ReactElement {
       label: typeLabel(d.type, d.post_type_id), date: new Date(d.scheduled_at!), mode: 'publish', targets: postTargets(d), status: null as string | null })),
   ].filter((x): x is typeof x & { date: Date } => Boolean(x.date)).sort((a, b) => a.date.getTime() - b.date.getTime()).slice(0, 3);
   if (!items.length) return <EmptyState icon="calendar" title={t('Find your rhythm')} description={t('Add a recurring schedule or choose a time for a finished draft.')} />;
-  const statusText: Record<string, string> = { waiting: t('Waiting for worker'), overdue: t('Overdue · waiting for worker'), missed: t('Missed · needs attention') };
+  const statusText: Record<string, string> = { waiting: t('Waiting for the next check'), overdue: t('Overdue · waiting for the next check'), missed: t('Missed · needs attention') };
   return (
     <>{items.map((item, i) => (
       <div className="upcoming-row" key={i}><TypeIcon type={item.type} />
         <div><strong dir="auto">{item.name}</strong><span><span className="post-type-name" dir="auto">{item.label}</span> <b>·</b> {formatDate(item.date)} <b>·</b>{' '}
           {item.status ? statusText[item.status] : item.mode === 'draft' ? t('Prepare draft') : t('Auto-publish')}</span></div>
-        <TargetIcons targets={item.targets} /><Icon name="chevron" /></div>))}</>
+        <TargetIcons targets={item.targets} /></div>))}</>
   );
 }
 
@@ -114,7 +114,6 @@ export function Overview(): ReactElement {
   const drafts = state.drafts.filter(d => ['draft', 'failed'].includes(d.status));
   const published = state.drafts.filter(d => d.status === 'published');
   const scheduled = state.schedules.filter(s => s.enabled);
-  const today = new Intl.DateTimeFormat(locale(), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'Asia/Jerusalem' }).format(new Date());
   const two = new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2 });
   const stats: [number, string, string, string][] = [
     [published.length, t('Posts published'), 'send', t('Your ideas, out in the world')],
@@ -123,14 +122,14 @@ export function Overview(): ReactElement {
   ];
   return (
     <>
-      <Heading kicker={today.toUpperCase()} title={t('Your content, on autopilot.')} description={t('A clear head. A full content calendar. A little time back.')}
+      <Heading title={t('Your content, on autopilot.')} description={t('A clear head. A full content calendar. A little time back.')}
         action={<button className="btn primary" data-action="new" onClick={() => newPost()}><Icon name="plus" /> {t('Create a post')}</button>} />
       <section className="stats-grid" aria-label={t('Workspace totals')}>{stats.map(([n, label, icon, note]) => (
         <div className="stat-card" key={label}><div><span className="stat-label">{label}</span><strong>{two.format(n)}</strong><small>{note}</small></div><span className="stat-icon"><Icon name={icon} /></span></div>))}</section>
       <InstagramTotals /><WeeklyCalendar onOverview />
       <div className="overview-grid">
         <section className="panel next-panel"><div className="section-title"><h2>{t('Coming up next')}</h2><a href="#schedule" className="text-link">{t('View all')} <Icon name="arrow" /></a></div>
-          <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('Checks are requested every 30 minutes. Delayed posts can catch up within 24 hours.')}</div></section>
+          <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('The studio checks for due posts every minute. Delayed posts can catch up within 24 hours.')}</div></section>
         <RecentPosts />
         <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
           <a className="text-link" href="#create">{t('Open drafts')} <Icon name="arrow" /></a></div>

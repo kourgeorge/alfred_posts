@@ -12,7 +12,7 @@ export function operationName(action: string): string {
     save_schedule: 'Save schedule', toggle_schedule: 'Schedule', delete_schedule: 'Delete schedule', save_prompt: 'Save prompt',
     save_post_type: 'Save post type', delete_post_type: 'Delete post type', save_source: 'Save source', delete_source: 'Delete source',
     refresh_models: 'Refresh models', save_model: 'Save model', check_connection: 'Test connection', test_openai: 'Test OpenAI server',
-    refresh: 'Refresh status', refresh_stats: 'Refresh stats', run_due: 'Run due tasks', recover_missed: 'Prepare missed draft' };
+    refresh: 'Refresh', refresh_stats: 'Refresh stats', run_due: 'Run due tasks', recover_missed: 'Prepare missed draft' };
   return t(names[action] || action.replaceAll('_', ' '));
 }
 
@@ -38,7 +38,7 @@ function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
   const exists = state.schedules.some(s => s.id === item.scheduleId);
   const messages: Record<string, string> = {
     scheduled: item.mode === 'draft' ? t('Will prepare a draft for review.') : t('Will publish when its time arrives.'),
-    waiting: t('Ready for the next worker check.'), overdue: t('Waiting for the worker. You can run due tasks now.'),
+    waiting: t('Ready for the next check.'), overdue: t('Running late. It should go out on the next check, or you can run due tasks now.'),
     missed: t('This run is saved for recovery. Prepare a draft, review it, and publish when ready.'),
     failed: item.error || t('The draft could not be prepared. Try preparing it again after fixing the issue.'),
   };
@@ -91,11 +91,8 @@ export function ActivityPage(): ReactElement {
   const refresh = (action: string, label: string, done: string) => () => void command({ action }, label, done);
   return (
     <>
-      <Heading kicker={t('THE BIGGER PICTURE')} title={t('Every post has a story.')} description={t('See what’s published, what’s on its way, and what needs a little attention.')}
-        action={<>
-          <button className="btn secondary" data-action="refresh" disabled={blocked} onClick={refresh('refresh', t('Checking publication status…'), t('Publication status refreshed'))}><Icon name="refresh" /> {t('Refresh status')}</button>
-          <button className="btn secondary" data-action="refresh-stats" disabled={blocked} onClick={refresh('refresh_stats', t('Fetching Instagram stats…'), t('Instagram stats refreshed'))}><Icon name="refresh" /> {t('Refresh stats')}</button>
-        </>} />
+      <Heading title={t('Every post has a story.')} description={t('See what’s published, what’s on its way, and what needs a little attention.')}
+        action={<button className="btn secondary" data-action="refresh" disabled={blocked} onClick={refresh('refresh', t('Refreshing publication status and stats…'), t('Activity refreshed'))}><Icon name="refresh" /> {t('Refresh')}</button>} />
       <div className="filter-bar activity-filters" role="group" aria-label={t('Filter activity')}>{filters.map(([value, label]) => (
         <button key={value} data-action="filter" aria-pressed={filter === value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label} <span>{filterActivity(all, value).length}</span></button>))}</div>
       {filter === 'attention' && <p className="activity-help">{t('Overdue tasks, missed runs, and posts needing review stay here until handled. Upcoming posts appear under Scheduled.')}</p>}

@@ -20,7 +20,6 @@ const paths: Record<string, string> = {
   logout: '<path d="M10 4H5v16h5m-1-8h12m-4-4 4 4-4 4"/>',
   activity: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
   refresh: '<path d="M20 7v5h-5M4 17v-5h5"/><path d="M6 6a8 8 0 0 1 13 2M5 16a8 8 0 0 0 13 2"/>',
-  pause: '<path d="M8 5v14M16 5v14"/>',
   play: '<path d="m7 4 14 8-14 8z"/>',
   edit: '<path d="m15 4 5 5M4 20l5-1L21 7a2 2 0 0 0-4-4L5 15z"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
@@ -31,7 +30,6 @@ const paths: Record<string, string> = {
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/>',
   leaf: '<path d="M5 19c-5-7 2-16 16-16 0 14-9 21-16 16Zm0 0L16 8"/>',
-  github: '<path d="M9 19c-4 1-4-2-6-2m12 5v-4c0-1 .3-2 1-2 3-.4 5-2 5-5a5 5 0 0 0-1-3c.4-1 .4-3-.1-4-2 0-3 1-4 1a14 14 0 0 0-8 0C7 4 6 3 4 4c-.5 1-.5 3 0 4a5 5 0 0 0-1 3c0 3 2 5 5 5 1 0 1 1 1 2v4"/>',
 };
 
 const directional = ['arrow', 'chevron', 'logout'];

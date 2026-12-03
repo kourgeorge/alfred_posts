@@ -405,13 +405,13 @@ test('missed tasks remain visible after recovery without duplicate rows',()=> {
   const recovered = state.drafts.find(d=>d.missed_run_id==='missed');
   Object.assign(recovered,{status:'scheduled',scheduled_at:'2026-10-04T10:00:00Z'});
   expect(filterActivity(activityItems(state,now),'attention')).toHaveLength(0);
-  expect(filterActivity(activityItems(state,new Date('2026-10-04T10:20:00Z')),'attention')).toHaveLength(0);
-  expect(filterActivity(activityItems(state,new Date('2026-10-04T10:31:00Z')),'attention')[0].status).toBe('overdue');
+  expect(filterActivity(activityItems(state,new Date('2026-10-04T10:04:00Z')),'attention')).toHaveLength(0);
+  expect(filterActivity(activityItems(state,new Date('2026-10-04T10:06:00Z')),'attention')[0].status).toBe('overdue');
   recovered.status='deleted';
   expect(filterActivity(activityItems(state,now),'attention')).toHaveLength(0);
 });
 
-test('overdue and missed schedule status is visible without a worker update',async({page})=> {
+test('overdue and missed schedule status is visible without a refresh',async({page})=> {
   const remote=demoState();
   remote.schedules=[{id:'sat',name:'Saturday photo',type:'image',mode:'publish',enabled:true,
     timezone:'Asia/Jerusalem',time:'10:10',days:[5],starts_at:'2026-10-03T07:06:46Z'}];
@@ -519,7 +519,7 @@ test('prompt editing, format switching, demo saves and restore default preserve 
 });
 
 // A pretend gateway: commands run through the demo's copy of the server rules
-// (server/post_types.js, server/sources.js) and failures are recorded like the worker does.
+// (server/post_types.js, server/sources.js) and failures are recorded like the server does.
 function mockGateway(page, remote, onCommand = () => {}) {
   return page.route('**/api/**',async route=> {
     const req=route.request();const path=new URL(req.url()).pathname;
@@ -689,7 +689,7 @@ test('wrong password stays locked and an expired session clears private content'
   await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
   await page.getByRole('link',{name:'Activity',exact:true}).click();
   authorized = false;
-  await page.getByRole('button',{name:'Refresh status'}).click();
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
   await expect(page.getByRole('heading',{name:'A space of your own.'})).toBeVisible();
   await expect(page.locator('.draft-row')).toHaveCount(0);
   expect(await page.evaluate(()=>[localStorage.length,sessionStorage.length])).toEqual([0,0]);
@@ -849,6 +849,6 @@ test('Activity shows Instagram stats for a published post and refreshes them, wi
   await expect(card.locator('.instagram-stats')).toContainText('Likes: 42');
   await expect(card.locator('.instagram-stats')).toContainText('Comments: 7');
   await expect(card.locator('.instagram-stats')).toContainText('Reach: 1,280');
-  await page.getByRole('button',{name:'Refresh stats'}).click();
-  await expect(page.getByText('Instagram stats refreshed')).toBeVisible();
+  await page.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(page.getByText('Activity refreshed')).toBeVisible();
 });

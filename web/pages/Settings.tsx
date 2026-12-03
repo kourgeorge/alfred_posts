@@ -66,7 +66,7 @@ export function Settings(): ReactElement {
   const views: [View, string][] = [['connections', t('Connections')], ['prompts', t('AI prompts')], ['model', t('AI model')], ['telegram', t('Telegram bot')]];
   return (
     <>
-      <Heading kicker={t('MAKE YOURSELF AT HOME')} title={prompts ? t('Your voice, in every post.') : t('The keys to your studio.')}
+      <Heading title={prompts ? t('Your voice, in every post.') : t('The keys to your studio.')}
         description={prompts ? t('Shape the tone, language, and style of each kind of post.') : t('Update your connections in one place. Saved keys stay private.')} />
       <div className="filter-bar settings-views" role="group" aria-label={t('Settings sections')}>{views.map(([value, label]) => (
         <button key={value} data-action="settings-view" data-view={value} aria-pressed={view === value} className={view === value ? 'selected' : ''} disabled={blocked} onClick={() => setView(value)}>{label}</button>))}</div>
