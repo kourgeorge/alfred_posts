@@ -94,7 +94,7 @@ export function Overview(): ReactElement {
       <InstagramTotals /><WeeklyCalendar onOverview />
       <div className="overview-grid">
         <section className="panel next-panel"><div className="section-title"><h2>{t('Coming up next')}</h2><a href="#schedule" className="text-link">{t('View all')} <Icon name="arrow" /></a></div>
-          <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('The studio checks for due posts every minute. Delayed posts can catch up within 24 hours.')}</div></section>
+          <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('The studio checks for due posts every minute.')}</div></section>
         <RecentPosts />
         <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
           <a className="text-link" href="#activity?filter=drafts">{t('Open drafts')} <Icon name="arrow" /></a></div>

@@ -3,7 +3,6 @@ import { activityItems, filterActivity, type ActivityItem } from '../lib/activit
 import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, InstagramStats, MediaPreview, NetworkBadges, TypeIcon } from '../components/Shared.tsx';
-import { RunDueButton } from '../components/RunDueButton.tsx';
 import { useStudio } from '../lib/studio.ts';
 import { explainError } from '../lib/errors.ts';
 import { editable, formatDate, typeName } from '../lib/utils.ts';
@@ -52,7 +51,7 @@ function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
   const exists = state.schedules.some(s => s.id === item.scheduleId);
   const messages: Record<string, string> = {
     scheduled: item.mode === 'draft' ? t('Will prepare a draft for review.') : t('Will publish when its time arrives.'),
-    waiting: t('Ready for the next check.'), overdue: t('Running late. It should go out on the next check, or you can run due tasks now.'),
+    waiting: t('Ready for the next check.'), overdue: t('Running late. It should go out on the next check.'),
     missed: t('This run is saved for recovery. Prepare a draft, review it, and publish when ready.'),
     failed: (item.error && explainError(new Error(item.error)).message) || t('The draft could not be prepared. Try preparing it again after fixing the issue.'),
   };
@@ -67,7 +66,7 @@ function ActivityCard({ item }: { item: ActivityItem }): ReactElement {
           ? <button className="btn secondary" data-action="recover-missed" disabled={blocked}
             onClick={() => void command({ action: 'recover_missed', missed_id: item.missedId || undefined, schedule_id: item.scheduleId, slot: item.slot },
               t('Preparing the missed draft…'), t('The missed run is ready to review.'))}><Icon name="edit" /> {t('Prepare missed draft')}</button>
-          : ['waiting', 'overdue'].includes(item.status) ? <RunDueButton /> : null}
+          : null}
         {exists && <a className="text-link" href="#schedule">{t('Edit schedule')} <Icon name="chevron" /></a>}
       </div>
     </article>

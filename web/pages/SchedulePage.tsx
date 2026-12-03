@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react';
 import type { Schedule } from '../../lib/state.ts';
-import { RunDueButton } from '../components/RunDueButton.tsx';
 import { Icon } from '../components/icons.tsx';
 import { t } from '../i18n/i18n.ts';
 import { DraftRow } from '../components/DraftRow.tsx';
@@ -45,15 +44,17 @@ export function SchedulePage(): ReactElement {
   const studio = useStudio();
   const { state, blocked } = studio;
   const queued = state.drafts.filter(d => d.status === 'scheduled').sort((a, b) => new Date(a.scheduled_at ?? 0).getTime() - new Date(b.scheduled_at ?? 0).getTime());
+  const lateRuns = state.schedules.filter(s => ['overdue', 'missed'].includes(scheduleRun(s, state.drafts)?.status ?? ''));
   return (
     <>
       <Heading title={t('A little planning. A lot of freedom.')} description={t('Set it up once. Keep showing up for your audience.')}
         action={<button className="btn primary" data-action="new-schedule" disabled={blocked} onClick={() => openScheduleModal(studio)}><Icon name="plus" /> {t('Add a schedule')}</button>} />
       <div className="schedule-info"><Icon name="clock" />
-        <div><strong>{t('Delayed posts stay on the schedule.')}</strong>
-          <span>{t('The studio checks every minute. The latest recurring post catches up within 24 hours; older missed runs need your attention.')}</span>
-          <span>{state.scheduler?.last_finished_at ? t('Last completed check: {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('No completed schedule check recorded yet.')}</span></div>
-        <RunDueButton className="btn secondary run-due-trigger" /></div>
+        <div><span>{state.scheduler?.last_finished_at ? t('Checks every minute · last post ran {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('Checks every minute · No post has run yet')}</span></div></div>
+      {lateRuns.length > 0 && (
+        <div className="schedule-info schedule-warning" role="alert"><Icon name="clock" />
+          <div><strong>{t('Some posts missed their time.')}</strong>
+            <span>{t('They will go out on the next check, or open Needs attention in Activity to prepare a missed draft.')}</span></div></div>)}
       <WeeklyCalendar />
       <section className="schedules-list"><div className="section-title"><h2>{t('Recurring schedules')} <span className="count-chip">{state.schedules.length}</span></h2></div>
         {state.schedules.length ? state.schedules.map(s => <ScheduleCard key={s.id} schedule={s} />)

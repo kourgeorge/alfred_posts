@@ -3,7 +3,7 @@
 [dir="rtl"] #toast{right:50%;transform:translate(50%,20px)}[dir="rtl"] #toast.visible{transform:translate(50%,0)}[dir="rtl"] .modal-heading>.icon-btn{margin:-8px 0 0 -9px}[dir="rtl"] .day-picker input{right:15px}[dir="rtl"] .modal-actions>.danger{margin-left:auto}
 @media(max-width:1150px){[dir="rtl"] .sidebar{padding-right:13px;padding-left:13px}[dir="rtl"] .workspace{margin-right:200px}[dir="rtl"] .week-day{padding-right:5px}}
 @media(max-width:900px){[dir="rtl"] .workspace{margin-right:183px}[dir="rtl"] .sidebar .brand{padding-right:7px}[dir="rtl"] .nav-link{padding-right:11px}}
-@media(max-width:650px){[dir="rtl"] .login-copy h1 em{margin-right:4px}[dir="rtl"] .sidebar{transform:translateX(100%)}[dir="rtl"] .workspace{margin-right:0}[dir="rtl"] .mobile-menu{margin-right:-8px}[dir="rtl"] .demo-banner button{text-align:left}[dir="rtl"] .switch.on span{transform:translateX(-13px)}[dir="rtl"] .one-time-row>.muted{margin-right:41px}[dir="rtl"] .operation-row>.muted{margin-right:18px}}@media(max-width:650px){[dir="rtl"] .run-due-trigger{margin-right:28px}}[dir="rtl"] .activity-filters button>span{margin-right:5px}@media(max-width:650px){[dir="rtl"] .activity-post-header>.badge{margin-right:45px}}[dir="rtl"] .upload-dropzone input::file-selector-button{margin-left:10px}
+@media(max-width:650px){[dir="rtl"] .login-copy h1 em{margin-right:4px}[dir="rtl"] .sidebar{transform:translateX(100%)}[dir="rtl"] .workspace{margin-right:0}[dir="rtl"] .mobile-menu{margin-right:-8px}[dir="rtl"] .demo-banner button{text-align:left}[dir="rtl"] .switch.on span{transform:translateX(-13px)}[dir="rtl"] .one-time-row>.muted{margin-right:41px}[dir="rtl"] .operation-row>.muted{margin-right:18px}}[dir="rtl"] .activity-filters button>span{margin-right:5px}@media(max-width:650px){[dir="rtl"] .activity-post-header>.badge{margin-right:45px}}[dir="rtl"] .upload-dropzone input::file-selector-button{margin-left:10px}
 [dir="rtl"] .pending-banner{border-right:4px solid #66884b}
 @media(max-width:650px){[dir="rtl"] .pending-meta{margin-right:31px}}
 
@@ -41,7 +41,7 @@
 html[lang="ar"] { font-family: Tahoma, Arial, sans-serif; }
 [dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3, [dir="rtl"] .login-form-wrap h2, [dir="rtl"] .modal-heading h2, [dir="rtl"] .security-note h3 { font-family: inherit; letter-spacing: 0; line-height: 1.4; }
 [dir="rtl"] .eyebrow, [dir="rtl"] .nav-label, [dir="rtl"] .pending-stage, [dir="rtl"] .week-day-label { letter-spacing: 0; }
-[dir="rtl"] .btn, [dir="rtl"] .text-link, [dir="rtl"] .filter-bar button, [dir="rtl"] .run-due-trigger { white-space: normal; line-height: 1.5; }
+[dir="rtl"] .btn, [dir="rtl"] .text-link, [dir="rtl"] .filter-bar button { white-space: normal; line-height: 1.5; }
 [dir="rtl"] .btn { max-width: 100%; }
 [dir="rtl"] .filter-bar button { min-width: 0; }
 [dir="rtl"] .workspace { margin-left: 0; }
@@ -79,7 +79,7 @@ html[lang="he"] :is(
   label span, .caption-meta, .source-label, .preview-heading > span:last-child,
   .facebook-header > div > span, .facebook-reactions, .preview-note,
   .media-placeholder > span, .video-preview > span:not(.video-play), .inline-note, .schedule-card-main p, .schedule-run > span:last-child,
-  .one-time-row > .muted, .run-due-item span:not(.type-icon),
+  .one-time-row > .muted,
   .activity-main > span, .activity-filters button > span, .operation-row p, .operation-row > .muted,
   .settings-save > span, .prompt-unsaved,
   .upload-selection span, .pending-stage, .pending-elapsed
@@ -92,7 +92,7 @@ html[lang="he"] :is(
   .section-title p, .empty-state p, .muted, .field-hint, .micro-note, .form-error,
   .draft-row-main strong, .upcoming-row strong, .facebook-header strong,
   .schedule-info strong, .schedule-info span, .schedule-card-main h3,
-  .run-due-item strong, .activity-main > strong, .activity-help, .activity-error, .operation-row strong,
+   .activity-main > strong, .activity-help, .activity-error, .operation-row strong,
   .settings-title p, .settings-values-info strong, .settings-values-info p,
   .security-note p, .plain-note, .modal-heading p, .publish-summary,
   .upload-selection strong, .pending-message
