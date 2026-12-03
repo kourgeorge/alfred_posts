@@ -11,7 +11,7 @@ EnvironmentFile=/home/george/repositories/alfred_posts/secrets/studio.env
 Environment=STUDIO_PORT=9470
 Environment=STUDIO_CODE_DIR=/home/george/repositories/alfred_posts
 Environment=STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data
-ExecStart=/usr/bin/node dist/server/index.js
+ExecStart=/usr/bin/node server.ts
 Restart=always
 RestartSec=5
 

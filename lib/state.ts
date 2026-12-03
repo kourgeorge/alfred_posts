@@ -1,0 +1,349 @@
+// The shape of data/state.json, and the checks every dashboard command must pass. The website uses
+// this file too, so it must not import anything that needs Node.
+// Keys stay snake_case because the file is shared with the Python studio.
+export type PostFormat = 'image' | 'video' | 'question' | 'news';
+export type SourceKind = 'image' | 'video' | 'question';
+export type PromptType = PostFormat | 'news_selection';
+export type Network = 'facebook' | 'instagram';
+export type ScheduleMode = 'draft' | 'publish';
+
+/** ISO time such as 2026-10-06T10:22:01.123456+00:00. */
+export type IsoTime = string;
+
+export interface InstagramStats {
+  like_count?: number;
+  comments_count?: number;
+  reach?: number;
+  views?: number;
+  saved?: number;
+  shares?: number;
+  fetched_at?: IsoTime;
+  missing_permission?: boolean;
+}
+
+export interface InstagramResult {
+  status?: string;
+  container_id?: string | null;
+  id?: string | null;
+  url?: string | null;
+  error?: string | null;
+  reason?: string | null;
+  media_token?: string | null;
+  stats?: InstagramStats;
+}
+
+export interface DriveSource {
+  id: string; name: string; url?: string; sha256: string;
+}
+export interface QuestionSource {
+  form_id: string; question_id: string; name: string; question: string; answers: unknown;
+  url?: string; sha256: string;
+}
+export interface UploadSource {
+  upload_id: string; name: string; sha256: string; size: number; mime: string; parts: number;
+  description?: string; origin?: string;
+}
+export interface NewsSource {
+  name: string; url: string; sha256: string; publisher: string; region: string;
+  source_date: string; retrieved_at: IsoTime; image_url: string; image_description: string;
+  media_kind: string;
+}
+/** `key` is the "already used" key; the rest depends on the kind of source. */
+export type DraftSource = { key?: string } & Partial<DriveSource & QuestionSource & UploadSource & NewsSource>;
+
+export interface Draft {
+  id: string;
+  type: PostFormat;
+  status: string;
+  revision: number;
+  created_at: IsoTime;
+  schedule_id?: string | null;
+  post_type_id?: string | null;
+  caption_style?: string | null;
+  source: DraftSource;
+  text: string;
+  instagram_text?: string | null;
+  preview: string | null;
+  has_preview?: boolean;
+  targets?: Network[];
+  scheduled_at?: IsoTime | null;
+  attempt_id?: string | null;
+  error?: string | null;
+  published_at?: IsoTime | null;
+  facebook_id?: string | null;
+  facebook_url?: string | null;
+  missed_run_id?: string | null;
+  instagram?: InstagramResult;
+}
+
+export interface Schedule {
+  id: string;
+  created_at: IsoTime;
+  starts_at?: IsoTime;
+  name: string;
+  type: PostFormat;
+  mode: ScheduleMode;
+  timezone: string;
+  time: string;
+  days: number[];
+  enabled: boolean;
+  instructions?: string;
+  source_id?: string | null;
+  post_type_id?: string | null;
+  targets?: Network[] | null;
+  last_slot?: string | null;
+  last_run?: IsoTime | null;
+  last_draft_id?: string | null;
+  last_status?: string | null;
+  last_error?: string | null;
+  last_missed_slot?: string | null;
+  last_missed_at?: IsoTime | null;
+}
+
+export type OperationStatus = 'running' | 'complete' | 'failed';
+export interface Operation {
+  id: string;
+  action: string;
+  status: OperationStatus;
+  created_at: IsoTime;
+  finished_at?: IsoTime | null;
+  result?: unknown;
+  error?: string | null;
+  schedule_id?: string;
+  slot?: string;
+}
+
+export interface MissedRun {
+  id: string;
+  schedule_id: string;
+  slot: string;
+  name: string;
+  type: PostFormat;
+  mode: ScheduleMode;
+  timezone: string;
+  scheduled_at: IsoTime;
+  created_at: IsoTime;
+  status: string;
+  error?: string;
+  draft_id?: string;
+  resolved_at?: IsoTime;
+}
+
+export interface Source {
+  id: string; name: string; kind: SourceKind; folder_id: string; link: string;
+}
+
+export interface InstagramCaption {
+  separate: boolean;
+  lines: unknown;
+}
+export interface PostType {
+  id: string;
+  name: string;
+  format: PostFormat;
+  prompt: string | null;
+  source_id: string | null;
+  targets: Network[] | null;
+  instagram_caption: InstagramCaption | null;
+  revision: number;
+}
+
+export interface ConnectionCheckItem {
+  network: string; id: string; ok: boolean; permission?: string; optional?: boolean;
+  [more: string]: unknown;
+}
+
+export interface State {
+  version: number;
+  updated_at: IsoTime;
+  drafts: Draft[];
+  schedules: Schedule[];
+  operations: Operation[];
+  missed_runs?: MissedRun[];
+  posted: Record<PostFormat, string[]>;
+  prompts?: Partial<Record<PromptType, string>>;
+  prompt_revisions?: Partial<Record<PromptType, number>>;
+  sources?: Source[];
+  post_types?: PostType[];
+  ai_settings?: { model: string; revision: number };
+  model_catalog?: { ids: string[]; refreshed_at?: IsoTime; [more: string]: unknown };
+  openai_test?: { ok: boolean; reason?: string; status?: number; models?: unknown; checked_at: IsoTime };
+  connection_check?: { checked_at: IsoTime; ok: boolean; checks: ConnectionCheckItem[] };
+  connection_settings?: { values: Record<string, string>; updated_at?: IsoTime; run_number?: number };
+  scheduler?: { last_started_at?: IsoTime | null; last_finished_at?: IsoTime | null };
+}
+
+/** A new, empty state (same as studio/store.py empty_state). */
+export function emptyState(now: Date = new Date()): State {
+  return {
+    version: 1,
+    updated_at: now.toISOString(),
+    drafts: [], schedules: [], operations: [],
+    posted: { image: [], video: [], question: [], news: [] },
+  };
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Light check that a parsed JSON value has the main shape of a state file. */
+export function isState(value: unknown): value is State {
+  if (!isObject(value)) return false;
+  const posted = value.posted;
+  return typeof value.version === 'number' && Array.isArray(value.drafts)
+    && Array.isArray(value.schedules) && Array.isArray(value.operations)
+    && isObject(posted) && ['image', 'video', 'question', 'news'].every(key => {
+      const list = posted[key];
+      return list === undefined || Array.isArray(list);
+    });
+}
+
+// ---- Dashboard commands and their checks ----
+// Dashboard commands (POST /api/commands) and the checks every command must pass.
+// A copy of validateCommand in gateway/core.js; the messages are the same.
+
+export const ACTIONS = [
+  'generate', 'generate_upload', 'create_upload_draft', 'replace_media', 'publish', 'save_draft',
+  'schedule_draft', 'cancel_draft', 'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule',
+  'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
+  'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection',
+  'test_openai', 'refresh_stats',
+] as const;
+export type Action = (typeof ACTIONS)[number];
+
+export const UPLOAD_ID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const UPLOAD_ID_PATTERN = new RegExp(`^${UPLOAD_ID}$`);
+export const NETWORKS: readonly Network[] = ['facebook', 'instagram'];
+export const SOURCE_KINDS: readonly SourceKind[] = ['image', 'video', 'question'];
+export const PROMPT_TYPES: readonly PromptType[] = ['image', 'video', 'question', 'news', 'news_selection'];
+
+/** Thrown for a command that is not allowed. `status` is the HTTP status to answer with. */
+export class CommandError extends Error {
+  status = 400;
+}
+
+/** Fields every command has, plus the ones that make the runner report back to Telegram. */
+export interface CommandBase {
+  id: string;
+  action: Action;
+  notify_chat_id?: string;
+  notify_language?: 'en' | 'he';
+}
+
+/**
+ * A command as sent by the browser or the Telegram bot. Only the fields that the checks
+ * look at are typed; everything else a command may carry is allowed through (`[more]`).
+ */
+export interface Command extends CommandBase {
+  type?: PostFormat | PromptType;
+  upload_id?: string;
+  description?: string;
+  text?: string;
+  draft_id?: string;
+  revision?: number;
+  scheduled_at?: string;
+  publish?: boolean;
+  targets?: Network[];
+  prompt?: string;
+  model?: string;
+  source_id?: string | null;
+  post_type_id?: string | null;
+  source?: { name: string; link: string; kind: SourceKind };
+  post_type?: {
+    name: string; format: PostFormat; prompt?: string | null; source_id?: string | null; targets?: Network[] | null;
+  };
+  schedule?: { source_id?: string | null; post_type_id?: string | null; targets?: Network[] };
+  [more: string]: unknown;
+}
+
+const actionSet: ReadonlySet<string> = new Set(ACTIONS);
+const isText = (value: unknown): value is string => typeof value === 'string';
+const sourceId = (value: unknown) => isText(value) && /^[A-Za-z0-9_-]{1,100}$/.test(value);
+// A missing, null or empty source_id means "the first source of this post type".
+const optionalSourceId = (value: unknown) => value === undefined || value === null || value === '' || sourceId(value);
+const mediaType = (value: unknown) => value === 'image' || value === 'video';
+const uploadId = (value: unknown) => isText(value) && UPLOAD_ID_PATTERN.test(value);
+const isInt = (value: unknown): value is number => Number.isInteger(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+
+export function validTargets(value: unknown): value is Network[] {
+  return Array.isArray(value) && value.length >= 1 && value.length <= NETWORKS.length
+    && value.every(item => NETWORKS.includes(item)) && new Set(value).size === value.length;
+}
+
+function fail(message: string): never {
+  throw new CommandError(message);
+}
+
+/** Returns the command when it is allowed; throws a CommandError (status 400) when it is not. */
+export function validateCommand(input: unknown): Command {
+  if (!isRecord(input) || !isText(input.action) || !actionSet.has(input.action)
+    || !isText(input.id) || !/^[\w-]{1,100}$/.test(input.id))
+    return fail('Invalid studio command.');
+  const command = input as Command;
+  const { action } = command;
+  if (action === 'generate_upload' && (!mediaType(command.type) || !uploadId(command.upload_id)
+    || !isText(command.description) || !command.description.trim() || command.description.trim().length > 2000))
+    fail('Choose an uploaded photo or video and add a description of 1–2,000 characters.');
+  if (action === 'create_upload_draft' && (!mediaType(command.type) || !uploadId(command.upload_id)
+    || !isText(command.text) || !command.text.trim() || command.text.length > 12000
+    || (command.description !== undefined && (!isText(command.description) || command.description.length > 2000))
+    || (command.scheduled_at !== undefined && (!isText(command.scheduled_at) || command.scheduled_at.length > 40))
+    || (command.publish !== undefined && typeof command.publish !== 'boolean')
+    || (command.publish && command.scheduled_at)))
+    fail('Invalid post from the Telegram bot.');
+  if (action === 'replace_media' && (!mediaType(command.type) || !uploadId(command.upload_id)
+    || !isText(command.draft_id) || command.draft_id.length > 150
+    || !isInt(command.revision) || !isText(command.text) || command.text.length > 12000))
+    fail('Choose an uploaded photo or video for this draft.');
+  // Commands approved in the Telegram bot report back to that chat when they finish.
+  if (command.notify_chat_id !== undefined && (!isText(command.notify_chat_id) || !/^-?\d{1,20}$/.test(command.notify_chat_id)))
+    fail('Invalid studio command.');
+  if (command.notify_language !== undefined && !['en', 'he'].includes(command.notify_language))
+    fail('Invalid studio command.');
+  if (action === 'save_prompt' && (!PROMPT_TYPES.includes(command.type as PromptType)
+    || !isText(command.prompt) || !command.prompt.trim() || command.prompt.length > 8000
+    || !isInt(command.revision) || command.revision < 0))
+    fail('Choose a post format and enter a prompt of 1–8,000 characters.');
+  // Which networks a post goes to. Missing means ["facebook"], as before.
+  if (['save_draft', 'schedule_draft', 'publish', 'create_upload_draft'].includes(action)
+    && command.targets !== undefined && !validTargets(command.targets))
+    fail('Choose Facebook, Instagram, or both.');
+  const schedule = isRecord(command.schedule) ? command.schedule : undefined;
+  if (action === 'save_schedule' && schedule && schedule.targets !== undefined && !validTargets(schedule.targets))
+    fail('Choose Facebook, Instagram, or both.');
+  // Named Google Drive sources (the link itself is checked when the source is saved).
+  const source = command.source;
+  if (action === 'save_source' && (!isRecord(source) || !isText(source.name) || !source.name.trim()
+    || source.name.length > 400 || !isText(source.link) || source.link.length > 500
+    || !SOURCE_KINDS.includes(source.kind as SourceKind) || !optionalSourceId(command.source_id)))
+    fail('Give the source a name, a Google Drive folder link and a post format.');
+  if (action === 'delete_source' && !sourceId(command.source_id))
+    fail('Choose a source to delete.');
+  // Post types (names, sources and duplicates are checked when the post type is saved).
+  const postType = command.post_type;
+  if (action === 'save_post_type' && (!isRecord(postType) || Array.isArray(postType)
+    || !isText(postType.name) || !postType.name.trim() || postType.name.length > 400
+    || !['image', 'video', 'question', 'news'].includes(postType.format)
+    || (postType.prompt !== undefined && postType.prompt !== null
+      && (!isText(postType.prompt) || !postType.prompt.trim() || postType.prompt.length > 8000))
+    || !optionalSourceId(postType.source_id)
+    || (postType.targets !== undefined && postType.targets !== null && !validTargets(postType.targets))
+    || !optionalSourceId(command.post_type_id)
+    || (command.revision !== undefined && (!isInt(command.revision) || command.revision < 0))))
+    fail('Give the post type a name, a format and a prompt of up to 8,000 characters.');
+  if (action === 'delete_post_type' && !sourceId(command.post_type_id))
+    fail('Choose a post type to delete.');
+  if ((action === 'generate' && !optionalSourceId(command.source_id))
+    || (action === 'save_schedule' && schedule && !optionalSourceId(schedule.source_id)))
+    fail('Choose a source for this post format.');
+  // The post type a schedule or a new post uses (missing or null: the first of its format).
+  if ((['generate', 'generate_upload'].includes(action) && !optionalSourceId(command.post_type_id))
+    || (action === 'save_schedule' && schedule && !optionalSourceId(schedule.post_type_id)))
+    fail('Choose a post type.');
+  if (action === 'save_model' && (!isText(command.model) || !/^[a-zA-Z0-9._-]{1,150}$/.test(command.model)
+    || !isInt(command.revision) || command.revision < 0))
+    fail('Invalid model setting.');
+  return command;
+}

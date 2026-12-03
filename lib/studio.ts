@@ -1,0 +1,1060 @@
+// Commands shared by dashboard requests and the scheduled check (port of studio/service.py, the
+// version with Instagram). Every state change goes through store.change(). A publication is
+// reserved before any bytes are sent; an unclear result is never retried on its own.
+import { createHash } from 'node:crypto';
+import { type Env, type StudioConfig, effectiveEnv, loadConfig } from './secrets.ts';
+import * as facebook from './facebook.ts';
+import { checkConnection as realCheckConnection, WorkflowError } from './facebook.ts';
+import * as instagram from './instagram.ts';
+import { CAPTION_LIMIT } from './instagram.ts';
+import { nowIso, mediaUrl, type FileStore } from './store.ts';
+import * as content from './openai.ts';
+import { captionPrompt, schedulePrompt, instagramLinesPrompt, openaiModels, saveModel, type ModelsApi, instagramCaptionText, applyModel } from './openai.ts';
+import { RunError, safeError, UserError, isInt, parseIso, pyLen, pyStr, pyStrip, decoder, sha256Hex, readLimited } from './util.ts';
+import { captureMissed, findMissed, remember, runId, deletePostType, postTypeList, postTypePrompt, resolvePostType, savePostType, syncFormatPrompt, POST_TYPE_ERROR, SOURCE_ERROR, TYPES, draftTargets, dueSlot, parseFuture, validateSchedule, validateTargets, deleteSource, folderFor, resolveSource, saveSource, sourceList } from './schedule.ts';
+import { Google, questionsWithImages, questionKey } from './google.ts';
+import * as images from './images.ts';
+import { NewsService, publicUrl } from './news.ts';
+
+type Json = Record<string, any>;
+
+export const POST_TYPES = [...TYPES, 'news'] as const;
+export const PROMPT_TYPES = [...POST_TYPES, 'news_selection'] as const;
+export const CONNECTION_SETTINGS_ERROR = 'Save the Facebook page access token, the Facebook page ID and the OpenAI API key, '
+  + 'then test the connection again.';
+export const STATS_WINDOW = 30 * 24 * 3600 * 1000;
+export const STATS_EVERY = 3 * 3600 * 1000;
+export const IG_UNCERTAIN = ' Check Instagram before taking any further action. This post will not be retried automatically.';
+
+/** The state store the studio needs. FileStore (store.ts) fits; tests use a store in memory. */
+export interface StudioStore {
+  read(): Promise<{ state: Json }>;
+  change<T>(mutate: (state: any) => T | Promise<T>): Promise<T>;
+}
+
+/** What the studio uses from MediaService. Tests pass fakes. */
+export type StudioMedia = Pick<MediaService, 'config' | 'prepare' | 'prepareUpload' | 'prepareUploadText' | 'checkUpload'
+  | 'instagramCaption' | 'download' | 'publish' | 'videoStatus' | 'publishInstagram' | 'finishInstagram'
+  | 'instagramStatus' | 'instagramStats' | 'removeMedia'>;
+
+export interface StudioOptions {
+  /** The current time. Tests replace it. */
+  clock?: () => Date;
+  log?: (text: string) => void;
+  models?: ModelsApi;
+  checkConnection?: typeof realCheckConnection;
+  /** The environment the OpenAI model calls read their key from. */
+  env?: () => Env;
+}
+
+const has = (object: Json, key: string): boolean => Object.hasOwn(object, key);
+const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error);
+
+export function findDraft(state: Json, draftId: unknown): Json {
+  const draft = (state.drafts as Json[]).find(d => d.id === draftId);
+  if (!draft) throw new UserError('This draft no longer exists.');
+  return draft;
+}
+
+/** Refuse what Instagram cannot take. News is a link: Instagram is skipped when Facebook is also chosen, and refused when it is the only network. */
+export function checkTargets(draft: Json): void {
+  const targets = draftTargets(draft);
+  if (!targets.includes('instagram')) return;
+  if (draft.type === 'news') {
+    if (!targets.includes('facebook'))
+      throw new UserError('News posts share a link, which Instagram cannot post. Add Facebook to publish this post.');
+  } else if (pyLen(draft.instagram_text || draft.text) > CAPTION_LIMIT) {
+    throw new UserError('The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.');
+  }
+}
+
+export function editDraft(state: Json, command: Json, check = true): Json {
+  const draft = findDraft(state, command.draft_id);
+  if (!['draft', 'scheduled', 'failed'].includes(draft.status))
+    throw new UserError('This post is already being published or has been published.');
+  if (command.revision !== draft.revision) throw new UserError('This draft changed in another session. Refresh before editing.');
+  const text = pyStrip(has(command, 'text') ? pyStr(command.text) : draft.text);
+  if (!text || pyLen(text) > 12000) throw new UserError('The caption must contain 1–12,000 characters.');
+  Object.assign(draft, { text, revision: draft.revision + 1, error: null });
+  if (has(command, 'instagram_text')) {
+    // A separate Instagram caption; empty or missing means the shared caption is used.
+    const value = command.instagram_text;
+    const instagramText = typeof value === 'string' ? pyStrip(value) : '';
+    if (pyLen(instagramText) > 12000) throw new UserError('The Instagram caption must contain at most 12,000 characters.');
+    if (instagramText) draft.instagram_text = instagramText;
+    else delete draft.instagram_text;
+  }
+  if (command.targets != null) draft.targets = validateTargets(command.targets);
+  if (check) checkTargets(draft);
+  return draft;
+}
+
+/** Once any network has the post: resolve its missed run and remember the source. */
+export function markPosted(state: Json, item: Json): void {
+  for (const missed of (state.missed_runs ?? []) as Json[]) {
+    if (missed.draft_id === item.id) Object.assign(missed, { status: item.status, resolved_at: nowIso() });
+  }
+  const posted: string[] = (state.posted[item.type] ??= []);
+  if (!posted.includes(item.source.key)) posted.push(item.source.key);
+}
+
+export class Studio {
+  private media: StudioMedia | null = null;
+  private clock: () => Date;
+  private log: (text: string) => void;
+  private models: ModelsApi;
+  private checkConnection: typeof realCheckConnection;
+  private store: StudioStore;
+  private mediaFactory: () => StudioMedia | Promise<StudioMedia>;
+
+  constructor(store: StudioStore, mediaFactory: () => StudioMedia | Promise<StudioMedia>, options: StudioOptions = {}) {
+    this.store = store;
+    this.mediaFactory = mediaFactory;
+    this.clock = options.clock ?? (() => new Date());
+    this.log = options.log ?? ((text: string) => console.log(text));
+    this.models = options.models ?? openaiModels(options.env ?? (() => process.env));
+    this.checkConnection = options.checkConnection ?? realCheckConnection;
+  }
+
+  /** The posting services are created on first use, so saving a prompt needs no credentials. */
+  private async getMedia(): Promise<StudioMedia> {
+    this.media ??= await this.mediaFactory();
+    return this.media;
+  }
+
+  async generate(postType: unknown, draftId: string, o: {
+    scheduleId?: string | null; uploadId?: string | null; description?: unknown; captionStyle?: unknown;
+    targets?: unknown; sourceId?: string | null; postTypeId?: string | null;
+  } = {}): Promise<string> {
+    if (!(POST_TYPES as readonly unknown[]).includes(postType)) throw new UserError('Unknown post type.');
+    const type = postType as (typeof POST_TYPES)[number];
+    let targets = o.targets === undefined || o.targets === null ? null : validateTargets(o.targets);
+    if (targets) checkTargets({ type, targets, text: '' });
+    const { state } = await this.store.read();
+    const existing = (state.drafts as Json[]).find(d => d.id === draftId);
+    if (existing) return existing.id;
+    if ((state.drafts as Json[]).filter(d => ['draft', 'scheduled', 'failed'].includes(d.status)).length >= 30)
+      throw new UserError('You have 30 unfinished drafts. Publish or delete some before creating more.');
+    const used: string[] = [...(state.posted[type] ?? []), ...(state.drafts as Json[])
+      .filter(d => d.type === type && d.status !== 'deleted').map(d => d.source.key)];
+    // The post type: the schedule's (or composer's) choice; old schedules use the first of this format.
+    const scheduleId = o.scheduleId ?? null;
+    const schedule: Json | null = scheduleId ? ((state.schedules ?? []) as Json[]).find(s => s.id === scheduleId) ?? null : null;
+    const chosen = schedule ? schedule.post_type_id : o.postTypeId;
+    const kind = resolvePostType(postTypeList(state as any), type, chosen);
+    // Where it goes: the request's choice, else the post type's default (none means Facebook).
+    if (targets === null && kind?.targets?.length) {
+      targets = validateTargets(kind.targets);
+      checkTargets({ type, targets, text: '' });
+    }
+    const igCaption = (kind?.instagram_caption ?? {}) as Json;
+    // Prompt layers, in order: the post type's prompt, the schedule's own instructions, then this post's caption style.
+    let prompt: string | null = postTypePrompt(state as any, type, chosen ?? null);
+    if (schedule) prompt = schedulePrompt(type, prompt, schedule.instructions);
+    prompt = captionPrompt(type, prompt, o.captionStyle ?? 'default');
+    if (targets && targets.length === 1 && targets[0] === 'instagram') {
+      // Instagram only: the one caption follows the Instagram lines.
+      prompt = instagramLinesPrompt(prompt, type, igCaption.lines);
+    }
+    let prepared: Json;
+    if (o.uploadId) {
+      validateId(o.uploadId);
+      const description = validateDescription(o.description);
+      if (type !== 'image' && type !== 'video') throw new UserError('Choose a photo or video for your upload.');
+      prepared = await (await this.getMedia()).prepareUpload(type, o.uploadId, description, prompt);
+    } else if (type === 'news') {
+      prepared = await (await this.getMedia()).prepare(type, used, { prompt, selectionPrompt: state.prompts?.news_selection });
+    } else {
+      // The Drive folder: the schedule's (or composer's) source, else the post type's, else the first of this type.
+      const chosenSource = (schedule ? schedule.source_id : o.sourceId) || kind?.source_id;
+      const folder = folderFor(state as any, type, chosenSource);
+      prepared = await (await this.getMedia()).prepare(type, used, { prompt, folderId: folder });
+    }
+    const draft: Json = { id: draftId, type, status: 'draft', revision: 1, created_at: nowIso(this.clock()),
+      schedule_id: scheduleId, post_type_id: kind?.id ?? null, caption_style: o.captionStyle ?? 'default', ...prepared };
+    if (targets !== null) draft.targets = targets;
+    if (targets && targets.length === 2 && type !== 'news' && igCaption.separate)
+      draft.instagram_text = await (await this.getMedia()).instagramCaption(type, draft.text, igCaption.lines);
+    return this.store.change((current: Json) => {
+      if (!(current.drafts as Json[]).some(d => d.id === draftId)) current.drafts.unshift(draft);
+      return draftId;
+    });
+  }
+
+  /** Save a caption approved in the Telegram bot, then schedule or publish it. */
+  async createUploadDraft(command: Json): Promise<string> {
+    const postType = command.type, draftId: string = command.id;
+    if (postType !== 'image' && postType !== 'video') throw new UserError('Choose a photo or video for your upload.');
+    const uploadId = validateId(command.upload_id);
+    const text = pyStrip(pyStr(has(command, 'text') ? command.text : ''));
+    if (!text || pyLen(text) > 12000) throw new UserError('The caption must contain 1–12,000 characters.');
+    if (command.publish && command.scheduled_at) throw new UserError('Choose either to publish now or a publication time.');
+    const date = command.scheduled_at ? parseFuture(command.scheduled_at, this.clock()) : null;
+    const targets = command.targets != null ? validateTargets(command.targets) : null;
+    if (targets?.length) checkTargets({ type: postType, targets, text });
+    const { state } = await this.store.read();
+    if (!(state.drafts as Json[]).some(d => d.id === draftId)) {
+      if ((state.drafts as Json[]).filter(d => ['draft', 'scheduled', 'failed'].includes(d.status)).length >= 30)
+        throw new UserError('You have 30 unfinished drafts. Publish or delete some before creating more.');
+      const prepared = await (await this.getMedia()).prepareUploadText(postType, uploadId, text, command.description);
+      const draft: Json = { id: draftId, type: postType, status: date ? 'scheduled' : 'draft', revision: 1,
+        created_at: nowIso(this.clock()), schedule_id: null, caption_style: 'default', scheduled_at: date, ...prepared };
+      if (targets?.length) draft.targets = targets;
+      await this.store.change((current: Json) => {
+        if (!(current.drafts as Json[]).some(d => d.id === draftId)) current.drafts.unshift(draft);
+      });
+    }
+    if (command.publish) await this.publish({ id: `publish-${draftId}`, draft_id: draftId, revision: 1 });
+    return draftId;
+  }
+
+  /** Swap a draft's photo or video for an upload, saving the caption sent with it. */
+  async replaceMedia(command: Json): Promise<string> {
+    const postType = command.type;
+    if (postType !== 'image' && postType !== 'video') throw new UserError('Choose a photo or video for your upload.');
+    const uploadId = validateId(command.upload_id);
+    const { state } = await this.store.read();
+    if (findDraft(state, command.draft_id).type === 'news')
+      throw new UserError('News posts share the original link, so their media cannot be replaced.');
+    const [source, preview] = await (await this.getMedia()).checkUpload(postType, uploadId);
+    return this.store.change((current: Json) => {
+      const draft = editDraft(current, command);
+      if (draft.type === 'news') throw new UserError('News posts share the original link, so their media cannot be replaced.');
+      Object.assign(draft, { type: postType, source, preview });
+      if (draft.status === 'failed') draft.status = 'draft';
+      return draft.id;
+    });
+  }
+
+  async publish(command: Json): Promise<string> {
+    const draft: Json = await this.store.change((state: Json) => {
+      const item = editDraft(state, command);
+      Object.assign(item, { status: 'preparing', scheduled_at: null, attempt_id: command.id });
+      return structuredClone(item);
+    });
+    const media = await this.getMedia();
+    // Download and verify before entering the potentially ambiguous API phase.
+    let data: Uint8Array;
+    try {
+      data = await media.download(draft);
+    } catch (error) {
+      await this.store.change((state: Json) => Object.assign(findDraft(state, draft.id), {
+        status: 'failed',
+        error: 'Could not verify the source media. Check the original file and generate a fresh draft if it changed.' }));
+      throw error;
+    }
+    await this.store.change((state: Json) => { findDraft(state, draft.id).status = 'publishing'; });
+    const targets = draftTargets(draft);
+    if (targets.includes('facebook')) await this.publishFacebook(media, draft, data, targets.includes('instagram'));
+    if (targets.includes('instagram')) {
+      // Facebook's result is already saved; an Instagram problem never undoes it.
+      await this.publishInstagram(media, draft, data, !targets.includes('facebook'));
+    }
+    if (draft.type === 'video') {
+      await this.refreshVideos();
+      await this.refreshInstagram();
+    }
+    return draft.id;
+  }
+
+  private async publishFacebook(media: StudioMedia, draft: Json, data: Uint8Array, instagramNext: boolean): Promise<void> {
+    let result: Json;
+    try {
+      result = await media.publish(draft, data);
+      if (!result.id) throw new Error('Facebook did not return a post ID.');
+    } catch (error) {
+      const extra = instagramNext ? { instagram: { status: 'skipped', reason: 'facebook_uncertain' } } : {};
+      await this.store.change((state: Json) => Object.assign(findDraft(state, draft.id), {
+        status: 'uncertain',
+        error: 'Facebook did not return a confirmed result. Check the Facebook page before taking any further action. This post will not be retried automatically.',
+        ...extra }));
+      throw error;
+    }
+    // Include the receipt in the log even if the state API later fails.
+    this.log(`Facebook receipt for draft ${draft.id}: ${JSON.stringify(result)}`);
+    const url = `https://www.facebook.com/${String(result.post_id || result.id)}`;
+    await this.store.change((state: Json) => {
+      const item = findDraft(state, draft.id);
+      Object.assign(item, { status: item.type === 'video' ? 'processing' : 'published', published_at: nowIso(this.clock()),
+        facebook_id: String(result.id), facebook_url: url });
+      markPosted(state, item);
+    });
+  }
+
+  private async publishInstagram(media: StudioMedia, draft: Json, data: Uint8Array, alone: boolean): Promise<void> {
+    let failure: unknown = null;
+    let result: Json;
+    if (draft.type === 'news') {
+      result = { status: 'skipped', reason: 'link' };
+    } else {
+      try {
+        result = await media.publishInstagram(draft, data);
+      } catch (error) {
+        failure = error;
+        const uncertain = (error as Json)?.uncertain === true;
+        result = { status: uncertain ? 'uncertain' : 'failed', error: safeError(error) + (uncertain ? IG_UNCERTAIN : '') };
+      }
+    }
+    this.log(`Instagram result for draft ${draft.id}: ${result.status} ${result.id || ''}`);
+    const record: Json = {};
+    for (const key of ['status', 'container_id', 'id', 'url', 'error', 'reason']) record[key] = result[key] ?? null;
+    if (result.media_token) record.media_token = result.media_token;
+    await this.store.change((state: Json) => {
+      const item = findDraft(state, draft.id);
+      item.instagram = record;
+      if (!alone) return; // Facebook already set the post's status; this is only a warning.
+      if (record.status === 'published' || record.status === 'processing') {
+        Object.assign(item, { status: record.status, published_at: nowIso(this.clock()) });
+        markPosted(state, item);
+      } else {
+        Object.assign(item, { status: record.status, error: record.error });
+      }
+    });
+    if (alone && failure !== null) throw failure;
+  }
+
+  /** Publish Reels Instagram has finished processing. Checked on every run. */
+  async refreshInstagram(): Promise<void> {
+    const { state } = await this.store.read();
+    for (const draft of (state.drafts as Json[]).filter(d => d.instagram?.status === 'processing')) {
+      const record = draft.instagram;
+      const media = await this.getMedia();
+      let status: string;
+      try {
+        status = await media.instagramStatus(record.container_id);
+      } catch {
+        continue; // A later run checks again.
+      }
+      if (status === 'IN_PROGRESS') continue;
+      let update: Json;
+      if (status === 'FINISHED') {
+        const claimed = await this.store.change((current: Json) => {
+          const item = findDraft(current, draft.id);
+          if (item.instagram?.status !== 'processing') return false;
+          item.instagram.status = 'publishing'; // Stays so if the result is lost: never retried.
+          return true;
+        });
+        if (!claimed) continue;
+        try {
+          update = { status: 'published', error: null, ...(await media.finishInstagram(record.container_id)) };
+        } catch (error) {
+          update = { status: 'uncertain', error: safeError(error) + IG_UNCERTAIN };
+        }
+      } else {
+        update = { status: 'uncertain', error: `Instagram reported the Reel as ${status.toLowerCase()} instead of ready to publish.${IG_UNCERTAIN}` };
+      }
+      if (record.media_token) await media.removeMedia(record.media_token);
+      await this.store.change((current: Json) => {
+        const item = findDraft(current, draft.id);
+        Object.assign(item.instagram, update);
+        delete item.instagram.media_token;
+        if (!draftTargets(item).includes('facebook')) {
+          item.status = update.status;
+          if (update.status === 'uncertain') item.error = update.error;
+        }
+      });
+    }
+  }
+
+  /** Save likes, comments and insights for Instagram posts of the last 30 days. Never throws: a stats problem must not stop publishing. */
+  async refreshInstagramStats(force = false, now: Date = this.clock()): Promise<void> {
+    try {
+      const { state } = await this.store.read();
+      for (const draft of state.drafts as Json[]) {
+        const record = draft.instagram ?? {};
+        if (record.status !== 'published' || !record.id) continue;
+        const published = parseIso(draft.published_at);
+        if (!published) continue;
+        if (+now - +published.date > STATS_WINDOW) continue;
+        const old = record.stats ?? {};
+        const fetched = old.fetched_at ? parseIso(old.fetched_at) : null;
+        if (!force && fetched && +now - +fetched.date < STATS_EVERY) continue;
+        let stats: Json;
+        try {
+          stats = { ...(await (await this.getMedia()).instagramStats(record.id)) };
+        } catch (error) {
+          const partial = (error as Json)?.partial;
+          if (!partial) {
+            this.log(`Instagram stats for draft ${draft.id} failed (${errorName(error)}).`);
+            continue;
+          }
+          stats = { ...partial, missing_permission: true };
+        }
+        stats.fetched_at = nowIso(now);
+        await this.store.change((current: Json) => {
+          const item = (current.drafts as Json[]).find(d => d.id === draft.id);
+          if (item?.instagram) item.instagram.stats = stats;
+        });
+      }
+    } catch (error) {
+      this.log(`Instagram stats skipped (${errorName(error)}).`);
+    }
+  }
+
+  async refreshVideos(): Promise<void> {
+    const { state } = await this.store.read();
+    for (const draft of (state.drafts as Json[]).filter(d => d.status === 'processing' && d.facebook_id)) {
+      try {
+        const result = await (await this.getMedia()).videoStatus(draft.facebook_id);
+        const status = result.status ?? {};
+        const published = status.publishing_phase?.publish_status === 'published';
+        const failed = status.video_status === 'error';
+        await this.store.change((current: Json) => {
+          const item = findDraft(current, draft.id);
+          if (published) item.status = 'published';
+          else if (failed) Object.assign(item, { status: 'uncertain',
+            error: 'Facebook reported a video processing error. Inspect the Facebook video before retrying.' });
+          if (result.permalink_url) {
+            const link: string = result.permalink_url;
+            item.facebook_url = link.startsWith('https://www.facebook.com/') ? link : `https://www.facebook.com/${link.replace(/^\/+/, '')}`;
+          }
+        });
+      } catch {
+        // The upload receipt is already saved. A later check asks again.
+      }
+    }
+  }
+
+  async execute(command: Json): Promise<unknown> {
+    const action = command.action;
+    if (action === 'refresh_models') {
+      const catalog = await this.models.fetch();
+      await this.store.change((state: Json) => { state.model_catalog = catalog; });
+      return null;
+    }
+    if (action === 'test_openai') {
+      const result = await this.models.test();
+      await this.store.change((state: Json) => { state.openai_test = result; });
+      return null;
+    }
+    if (action === 'save_model') {
+      await saveModel(this.store, command, this.models);
+      return null;
+    }
+    if (action === 'run_due') {
+      // The same eligibility checks and reservations as the scheduled check.
+      // The request receipt tracks completion; posting results stay on drafts.
+      await this.tick();
+      return null;
+    }
+    if (action === 'recover_missed') return this.recoverMissed(command);
+    if (action === 'save_prompt') {
+      const { type: kind, prompt } = command;
+      if (!(PROMPT_TYPES as readonly unknown[]).includes(kind)) throw new UserError('Unknown post type.');
+      if (typeof prompt !== 'string' || pyLen(pyStrip(prompt)) < 1 || pyLen(pyStrip(prompt)) > 8000)
+        throw new UserError('The prompt must contain 1–8,000 characters.');
+      await this.store.change((state: Json) => {
+        const revisions: Json = (state.prompt_revisions ??= {});
+        if (!isInt(command.revision) || command.revision !== (revisions[kind] ?? 0))
+          throw new UserError('This prompt changed in another session. Discard your changes to load the saved prompt before editing again.');
+        (state.prompts ??= {})[kind] = pyStrip(prompt);
+        revisions[kind] = (revisions[kind] ?? 0) + 1;
+        if ((POST_TYPES as readonly unknown[]).includes(kind)) syncFormatPrompt(state as any, kind, pyStrip(prompt));
+      });
+      return null;
+    }
+    if (action === 'generate') {
+      return this.generate(command.type, command.id, {
+        scheduleId: command.schedule_id, captionStyle: has(command, 'caption_style') ? command.caption_style : 'default',
+        targets: command.targets, sourceId: command.source_id, postTypeId: command.post_type_id });
+    }
+    if (action === 'generate_upload') {
+      validateId(command.upload_id);
+      return this.generate(command.type, command.id, {
+        uploadId: command.upload_id, description: command.description,
+        captionStyle: has(command, 'caption_style') ? command.caption_style : 'default',
+        targets: command.targets, postTypeId: command.post_type_id });
+    }
+    if (action === 'create_upload_draft') return this.createUploadDraft(command);
+    if (action === 'replace_media') return this.replaceMedia(command);
+    if (action === 'publish') return this.publish(command);
+    if (action === 'save_draft' || action === 'schedule_draft' || action === 'cancel_draft') {
+      const date = action === 'schedule_draft' ? parseFuture(command.scheduled_at, this.clock()) : null;
+      return this.store.change((state: Json) => {
+        const draft = editDraft(state, command, action !== 'cancel_draft');
+        if (action === 'schedule_draft') Object.assign(draft, { status: 'scheduled', scheduled_at: date });
+        else if (action === 'cancel_draft' || draft.status === 'failed') Object.assign(draft, { status: 'draft', scheduled_at: null });
+        return draft.id;
+      });
+    }
+    if (action === 'delete_draft') {
+      await this.store.change((state: Json) => {
+        Object.assign(editDraft(state, command, false), { status: 'deleted', preview: null, scheduled_at: null });
+      });
+      return null;
+    }
+    if (action === 'save_schedule') return this.saveSchedule(command);
+    if (action === 'save_source') return this.store.change((state: Json) => saveSource(state as any, command));
+    if (action === 'save_post_type') return this.store.change((state: Json) => savePostType(state as any, command));
+    if (action === 'delete_post_type') {
+      await this.store.change((state: Json) => deletePostType(state as any, command));
+      return null;
+    }
+    if (action === 'delete_source') {
+      await this.store.change((state: Json) => deleteSource(state as any, command));
+      return null;
+    }
+    if (action === 'toggle_schedule' || action === 'delete_schedule') {
+      await this.store.change(async (state: Json) => {
+        const item = (state.schedules as Json[]).find(s => s.id === command.schedule_id);
+        if (!item) throw new UserError('This schedule no longer exists.');
+        await captureMissed(state as any, this.clock(), { onlySchedule: item as any, retiring: true });
+        if (action === 'delete_schedule') state.schedules.splice(state.schedules.indexOf(item), 1);
+        else Object.assign(item, { enabled: Boolean(command.enabled), starts_at: nowIso(this.clock()) });
+      });
+      return null;
+    }
+    if (action === 'check_connection') {
+      let config;
+      try {
+        config = (await this.getMedia()).config;
+        if (!config) throw new Error('No settings.');
+      } catch {
+        throw new UserError(CONNECTION_SETTINGS_ERROR);
+      }
+      const result = await this.checkConnection(config);
+      await this.store.change((state: Json) => { state.connection_check = result; });
+      return null;
+    }
+    if (action === 'refresh') {
+      await this.store.change((state: Json) => captureMissed(state as any, this.clock()));
+      await this.refreshVideos();
+      await this.refreshInstagram();
+      return null;
+    }
+    if (action === 'refresh_stats') {
+      await this.refreshInstagramStats(true);
+      return null;
+    }
+    throw new UserError('Unknown command.');
+  }
+
+  private async recoverMissed(command: Json): Promise<string> {
+    await this.store.change((state: Json) => captureMissed(state as any, this.clock()));
+    const { state } = await this.store.read();
+    const missed: Json | undefined = command.missed_id
+      ? (() => { try { return findMissed(state as any, command.missed_id) as Json; } catch { return undefined; } })()
+      : ((state.missed_runs ?? []) as Json[]).find(r => r.schedule_id === command.schedule_id && r.slot === command.slot);
+    if (!missed) throw new UserError('This missed run is not available. Refresh Activity and try again.');
+    const draftId: string = missed.draft_id || missed.id;
+    const draft = (state.drafts as Json[]).find(d => d.id === draftId);
+    if (draft && ['preparing', 'publishing', 'uncertain', 'deleted'].includes(draft.status))
+      throw new UserError('Review the existing post in Activity before recovering this run.');
+    if (!draft) await this.generate(missed.type, draftId, { scheduleId: missed.schedule_id });
+    await this.store.change((current: Json) => {
+      const item = findMissed(current as any, missed.id) as Json;
+      const recovered = findDraft(current, draftId);
+      Object.assign(item, { status: recovered.status, draft_id: draftId });
+      recovered.missed_run_id = missed.id;
+    });
+    return draftId;
+  }
+
+  private async saveSchedule(command: Json): Promise<string> {
+    const value: Json = validateSchedule(command.schedule ?? {});
+    return this.store.change(async (state: Json) => {
+      const scheduleId: string = command.schedule_id || command.id;
+      const existing: Json | undefined = (state.schedules as Json[]).find(s => s.id === scheduleId);
+      if (value.source_id && (resolveSource(sourceList(state as any), value.type, value.source_id)?.id) !== value.source_id)
+        throw new UserError(SOURCE_ERROR);
+      // The chosen post type must exist and make posts of the schedule's format.
+      if (value.post_type_id && (postTypeList(state as any).find(t => t.id === value.post_type_id)?.format) !== value.type)
+        throw new UserError(POST_TYPE_ERROR);
+      if (existing) {
+        await captureMissed(state as any, this.clock(), { onlySchedule: existing as any, retiring: true });
+        // An edit that changes the format without choosing a post type (the Telegram bot)
+        // goes back to the first post type of the new format.
+        if (!has(value, 'post_type_id') && value.type !== existing.type) delete existing.post_type_id;
+        // Edits that do not send the field (e.g. from the Telegram bot) keep the saved instructions.
+        const keep = has(command.schedule ?? {}, 'instructions') ? {} : { instructions: existing.instructions ?? '' };
+        Object.assign(existing, value, { starts_at: nowIso(this.clock()) }, keep);
+      } else {
+        if (state.schedules.length >= 12) throw new UserError('A maximum of 12 recurring schedules is supported.');
+        state.schedules.push({ id: scheduleId, created_at: nowIso(this.clock()), starts_at: nowIso(this.clock()), ...value });
+      }
+      return scheduleId;
+    });
+  }
+
+  /** Run one command. Its id is saved first, so the same id never runs twice. Failures are saved as safe text. */
+  async command(command: Json): Promise<unknown> {
+    this.media = null; // Saved keys and the saved model are read again for every command.
+    const requestId = command.id ?? '';
+    if (typeof requestId !== 'string' || pyLen(requestId) < 8 || pyLen(requestId) > 150)
+      throw new UserError('A unique request ID is required.');
+    const claimed = await this.store.change((state: Json) => {
+      if ((state.operations as Json[]).some(op => op.id === requestId)) return false;
+      state.operations.unshift({ id: requestId, action: command.action ?? null, status: 'running', created_at: nowIso(this.clock()) });
+      state.operations = state.operations.slice(0, 150);
+      return true;
+    });
+    if (!claimed) return undefined;
+    const finish = (state: Json, status: string, extra: Json): void => {
+      const operation = (state.operations as Json[]).find(op => op.id === requestId);
+      if (operation) Object.assign(operation, { status, finished_at: nowIso(this.clock()), ...extra });
+    };
+    try {
+      const result = (await this.execute(command)) ?? null;
+      await this.store.change((state: Json) => finish(state, 'complete', { result }));
+      return result;
+    } catch (error) {
+      // Avoid saving raw provider responses or addresses that contain credentials.
+      const message = safeError(error);
+      await this.store.change((state: Json) => finish(state, 'failed', { error: message }));
+      this.log(`Operation failed (${errorName(error)}). Provider response omitted to protect credentials.`);
+      throw new RunError(message);
+    }
+  }
+
+  /** The scheduled check: refresh statuses, publish what is due, make due schedules' posts. */
+  async tick(now: Date = this.clock()): Promise<void> {
+    this.media = null; // Read the saved keys again for every run.
+    await this.store.change((s: Json) => { (s.scheduler ??= {}).last_started_at = nowIso(now); });
+    await this.store.change((s: Json) => captureMissed(s as any, now));
+    await this.refreshVideos();
+    await this.refreshInstagram();
+    await this.refreshInstagramStats(false, now);
+    const { state } = await this.store.read();
+    for (const item of state.drafts as Json[]) {
+      const at = item.status === 'scheduled' ? parseIso(item.scheduled_at) : null;
+      if (!at || at.date > now) continue;
+      try {
+        await this.command({ id: `scheduled-${item.id}-${item.revision}`, action: 'publish', draft_id: item.id, revision: item.revision });
+      } catch (error) {
+        if (error instanceof RunError) continue;
+        throw error;
+      }
+    }
+    for (const listed of state.schedules as Json[]) {
+      const slot = dueSlot(listed as any, now);
+      if (!slot) continue;
+      const draftId = await runId(listed.id, slot);
+      const reserved: Json | false = await this.store.change((current: Json) => {
+        const latest = (current.schedules as Json[]).find(s => s.id === listed.id);
+        if (!latest || dueSlot(latest as any, now) !== slot) return false;
+        Object.assign(latest, { last_slot: slot, last_run: nowIso(now), last_draft_id: draftId,
+          last_status: 'running', last_error: null });
+        return structuredClone(latest);
+      });
+      if (!reserved) continue;
+      const schedule = reserved;
+      const finishRun = async (current: Json, error: string | null = null): Promise<void> => {
+        const draft = (current.drafts as Json[]).find(d => d.id === draftId);
+        if (error && !draft) {
+          const failed = await remember(current as any, schedule as any, slot, now);
+          Object.assign(failed, { status: 'failed', error });
+        }
+        const latest = (current.schedules as Json[]).find(s => s.id === schedule.id);
+        if (!latest || latest.last_slot !== slot) return;
+        Object.assign(latest, { last_status: draft ? draft.status : 'failed', last_error: error });
+      };
+      try {
+        const generate: Json = { id: draftId, action: 'generate', type: schedule.type, schedule_id: schedule.id };
+        if (schedule.targets?.length) generate.targets = schedule.targets;
+        await this.command(generate);
+        if (schedule.mode === 'publish')
+          await this.command({ id: `publish-${draftId}`, action: 'publish', draft_id: draftId, revision: 1 });
+      } catch (error) {
+        if (!(error instanceof RunError)) throw error;
+        await this.store.change((current: Json) => finishRun(current, error.message));
+        continue;
+      }
+      await this.store.change((current: Json) => finishRun(current));
+    }
+    await this.store.change((s: Json) => { (s.scheduler ??= {}).last_finished_at = nowIso(this.clock()); });
+  }
+}
+
+// ---- Uploaded files ----
+// Read immutable uploads stored next to state.json. Mirrors studio/uploads.py.
+
+export const CHUNK_SIZE = 2 * 1024 * 1024;
+export const LIMITS: Record<string, number> = { image: 10 * 1024 * 1024, video: 50 * 1024 * 1024 };
+export const FORMATS: Record<string, readonly [string, readonly string[]]> = {
+  'image/jpeg': ['image', ['jpg', 'jpeg']], 'image/png': ['image', ['png']],
+  'image/webp': ['image', ['webp']], 'video/mp4': ['video', ['mp4']], 'video/quicktime': ['video', ['mov']],
+};
+export const ID_PATTERN = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const ID = new RegExp(`^${ID_PATTERN}$`);
+
+/** The stored description of an upload (manifest.json). */
+export interface Manifest {
+  id: string; name: string; type: 'image' | 'video'; mime: string; size: number; parts: number; sha256: string;
+}
+
+/** Where upload files are read from. The disk store of step 3 will provide it. */
+export interface UploadStore {
+  readFile(path: string, limit: number): Promise<Uint8Array>;
+}
+
+/** Decodes a picture to check it (replaces Pillow's verify()). */
+export interface ImageChecker {
+  info(data: Uint8Array): Promise<unknown>;
+}
+
+export function validateId(value: unknown): string {
+  if (typeof value !== 'string' || !ID.test(value)) throw new UserError('Choose a valid uploaded file.');
+  return value;
+}
+
+export function validateDescription(value: unknown): string {
+  if (typeof value !== 'string' || pyLen(pyStrip(value)) < 1 || pyLen(pyStrip(value)) > 2000)
+    throw new UserError('Describe your image or video in 1–2,000 characters.');
+  return pyStrip(value);
+}
+
+export function validateManifest(item: unknown, uploadId: unknown): Manifest {
+  if (!item || typeof item !== 'object' || Array.isArray(item) || (item as { id?: unknown }).id !== validateId(uploadId))
+    throw new UserError('The uploaded file details are invalid. Upload the file again.');
+  const { name, type: kind, mime, size } = item as Record<string, unknown>;
+  const format = typeof mime === 'string' && Object.hasOwn(FORMATS, mime) ? FORMATS[mime] : null;
+  if (!format || format[0] !== kind || typeof name !== 'string' || pyLen(name) < 1 || pyLen(name) > 180
+      || /[\x00-\x1f/\\]/.test(name) || !format[1].includes((name.split('.').at(-1) ?? '').toLowerCase()))
+    throw new UserError('Use a JPG, PNG, WebP, MP4, or MOV file.');
+  if (!isInt(size) || size <= 0 || size > (LIMITS[kind as string] ?? 0)) throw new UserError('Images must be under 10 MB and videos under 50 MB.');
+  const { parts, sha256 } = item as Record<string, unknown>;
+  if (!isInt(parts) || parts !== Math.ceil(size / CHUNK_SIZE)) throw new UserError('The upload is incomplete. Upload the file again.');
+  if (typeof sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(sha256)) throw new UserError('The uploaded file checksum is invalid.');
+  return item as Manifest;
+}
+
+export const partPath = (id: string, index: number): string => `uploads/${id}/part-${String(index).padStart(2, '0')}.bin`;
+export const manifestPath = (id: string): string => `uploads/${id}/manifest.json`;
+
+export async function readUpload(store: UploadStore, uploadId: string): Promise<[Manifest, Uint8Array]> {
+  validateId(uploadId);
+  const raw = await store.readFile(manifestPath(uploadId), 8192);
+  let parsed: unknown;
+  try { parsed = JSON.parse(decoder.decode(raw)); } catch { throw new UserError('The uploaded file details are invalid. Upload the file again.'); }
+  const item = validateManifest(parsed, uploadId);
+  const data = new Uint8Array(item.size);
+  for (let index = 0; index < item.parts; index++) {
+    const part = await store.readFile(partPath(uploadId, index), CHUNK_SIZE);
+    const expected = Math.min(CHUNK_SIZE, item.size - index * CHUNK_SIZE);
+    if (part.length !== expected) throw new UserError('The upload is incomplete. Upload the file again.');
+    data.set(part, index * CHUNK_SIZE);
+  }
+  if (await sha256Hex(data) !== item.sha256) throw new UserError('The uploaded file changed. Upload the original file again.');
+  return [item, data];
+}
+
+const ascii = (data: Uint8Array, start: number, end: number): string => String.fromCharCode(...data.subarray(start, end));
+
+/** The still-image format of the bytes, or null. Animated PNG and WebP are reported as 'animated'. */
+export function imageFormat(data: Uint8Array): string | null {
+  const at = (i: number): number => data[i] ?? 0;
+  if (at(0) === 0xff && at(1) === 0xd8 && at(2) === 0xff) return 'image/jpeg';
+  if (ascii(data, 0, 8) === '\x89PNG\r\n\x1a\n') {
+    // An APNG has an acTL chunk before the first image data.
+    for (let i = 8; i + 8 <= data.length;) {
+      const length = ((at(i) << 24) >>> 0) + (at(i + 1) << 16) + (at(i + 2) << 8) + at(i + 3);
+      const type = ascii(data, i + 4, i + 8);
+      if (type === 'acTL') return 'animated';
+      if (type === 'IDAT') break;
+      i += 12 + length;
+    }
+    return 'image/png';
+  }
+  if (ascii(data, 0, 4) === 'RIFF' && ascii(data, 8, 12) === 'WEBP') {
+    if (ascii(data, 12, 16) === 'VP8X' && at(20) & 0x02) return 'animated';
+    return 'image/webp';
+  }
+  return null;
+}
+
+const MP4_BRANDS = ['isom', 'iso2', 'iso4', 'iso5', 'iso6', 'mp41', 'mp42', 'avc1', 'M4V ', 'MSNV'];
+
+/** `images` decodes the picture; it replaces Pillow's verify(). */
+export async function validateMedia(item: Pick<Manifest, 'type' | 'mime'>, data: Uint8Array, images: ImageChecker): Promise<void> {
+  if (item.type === 'image') {
+    const format = imageFormat(data);
+    if (format && format !== 'animated' && format !== item.mime) throw new UserError('Choose a still JPG, PNG, or WebP image.');
+    if (format === 'animated') throw new UserError('Choose a still JPG, PNG, or WebP image.');
+    if (!format || !await images.info(data)) throw new UserError('This image could not be opened. Choose a valid JPG, PNG, or WebP file.');
+    return;
+  }
+  // Check the container signature only. No frames or audio go to the AI.
+  const brands = item.mime === 'video/quicktime' ? ['qt  '] : MP4_BRANDS;
+  if (data.length < 32 || ascii(data, 4, 8) !== 'ftyp' || !brands.includes(ascii(data, 8, 12)))
+    throw new UserError('Choose a valid MP4 or MOV video.');
+}
+
+// ---- Making and posting the media ----
+// Prepare content with the providers, then publish the same source (port of studio/media.py).
+// Providers are passed in (`deps`), so tests use fakes and never reach the network.
+
+
+export const VIDEO_LINK_TTL = 6 * 3600; // Reels may take a while; the link is removed once Instagram finishes.
+const GOOGLE_HOSTS = ['.googleusercontent.com', '.ggpht.com', '.google.com'];
+
+/** Instagram was asked to publish but did not confirm; never retry it blindly. */
+export class InstagramUncertain extends Error {
+  readonly uncertain = true;
+}
+
+export const digest = (data: Uint8Array): string => createHash('sha256').update(data).digest('hex');
+
+/** Where uploads are read from, and where temporary public media links are staged. */
+export interface MediaStore extends UploadStore {
+  stageMedia(data: Uint8Array, contentType: string, ttl?: number): Promise<string>;
+  removeMedia(token: string): Promise<boolean>;
+}
+
+type GoogleApi = Pick<Google, 'pickImage' | 'pickVideo' | 'pickQuestion' | 'download' | 'form'>;
+
+/** Everything outside this process. Real ones by default; tests replace what they need. */
+export interface MediaDeps {
+  google: (config: StudioConfig) => GoogleApi;
+  facebook: Pick<typeof facebook, 'postLinkToPage' | 'postPhotoToPage' | 'postVideoToPage'>;
+  instagram: Pick<typeof instagram, 'createPhotoContainer' | 'createReelFromBytes' | 'createReelContainer'
+    | 'containerStatus' | 'publishContainer' | 'permalink' | 'prepareJpeg' | 'mediaStats'>;
+  text: {
+    imageText: typeof content.imageText; videoText: typeof content.videoText;
+    uploadText: typeof content.uploadText; questionText: (config: StudioConfig, question: any, prompt?: string | null) => Promise<string>;
+    instagramCaption: (config: StudioConfig, postType: string, text: string, lines: unknown) => Promise<string>;
+  };
+  news: (config: StudioConfig) => { prepare(posted: string[], prompt?: string | null, selectionPrompt?: string | null): Promise<Json> };
+  images: Pick<typeof images, 'thumbnail' | 'validateMedia'>;
+  fetch: typeof fetch;
+  sleep: (ms: number) => Promise<void>;
+  /** STUDIO_GATEWAY_URL: the public https address that serves /media links. There is no fallback. */
+  gatewayUrl: () => string | undefined;
+}
+
+export function defaultDeps(env: () => Record<string, string | undefined> = () => process.env): MediaDeps {
+  return {
+    google: config => new Google(config),
+    facebook, instagram, images,
+    text: {
+      imageText: content.imageText, videoText: content.videoText, uploadText: content.uploadText,
+      questionText: (config, question, prompt) => content.questionText(config, question, prompt),
+      instagramCaption: (config, postType, text, lines) => instagramCaptionText(config, postType, text, lines),
+    },
+    news: config => new NewsService(config),
+    fetch: (...args) => fetch(...args),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    gatewayUrl: () => env().STUDIO_GATEWAY_URL,
+  };
+}
+
+/** The bytes of a Google Forms question image. Only Google's own addresses are fetched. */
+async function googleImage(url: string, request: typeof fetch): Promise<Uint8Array> {
+  let parsed: URL | null = null;
+  try { parsed = new URL(url); } catch { /* handled below */ }
+  if (!parsed || parsed.protocol !== 'https:' || !parsed.hostname || !GOOGLE_HOSTS.some(s => parsed.hostname.endsWith(s)))
+    throw new UserError('The question image must come from Google Forms.');
+  const response = await request(url, { signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Error(`Question image request failed (${response.status}).`);
+  return readLimited(response, 20 * 1024 * 1024, 'The question image is too large.');
+}
+
+export class MediaService {
+  private deps: MediaDeps;
+  readonly config: StudioConfig;
+  private store?: MediaStore;
+
+  constructor(config: StudioConfig, store?: MediaStore, deps: Partial<MediaDeps> = {}) {
+    this.config = config;
+    this.store = store;
+    this.deps = { ...defaultDeps(), ...deps };
+  }
+
+  private uploadStore(): MediaStore {
+    if (!this.store) throw new UserError('Uploads need the studio storage.');
+    return this.store;
+  }
+
+  async checkUpload(postType: string, uploadId: string): Promise<[Json, string | null]> {
+    const [item, data] = await readUpload(this.uploadStore(), uploadId);
+    if (item.type !== postType) throw new UserError('The uploaded file does not match the selected post format.');
+    await this.deps.images.validateMedia(item, data);
+    const preview = postType === 'image' ? await this.deps.images.thumbnail(data) : null;
+    if (postType === 'image' && !preview) throw new UserError('This image could not be previewed. Choose a different image.');
+    const source = { key: `upload:${uploadId}`, upload_id: uploadId, name: item.name, sha256: item.sha256,
+      size: item.size, mime: item.mime, parts: item.parts };
+    return [source, preview];
+  }
+
+  async prepareUpload(postType: 'image' | 'video', uploadId: string, description: unknown, prompt?: string | null): Promise<Json> {
+    const text = validateDescription(description);
+    const [source, preview] = await this.checkUpload(postType, uploadId);
+    const caption = await this.deps.text.uploadText(this.config, postType, text, prompt);
+    return { source: { ...source, description: text }, text: caption, preview };
+  }
+
+  /** An upload whose caption was already written and approved (the Telegram bot). */
+  async prepareUploadText(postType: string, uploadId: string, text: string, description?: unknown): Promise<Json> {
+    const [source, preview] = await this.checkUpload(postType, uploadId);
+    source.origin = 'telegram';
+    if (description) source.description = validateDescription(description);
+    return { source, text, preview };
+  }
+
+  /** folderId: the chosen Drive source's folder; empty means the old setting in the config. */
+  async prepare(postType: string, posted: string[], options: { prompt?: string | null; selectionPrompt?: string | null; folderId?: string | null } = {}): Promise<Json> {
+    const { prompt, selectionPrompt, folderId } = options;
+    const c = this.config;
+    if (postType === 'news') return this.deps.news(c).prepare(posted, prompt, selectionPrompt);
+    const google = this.deps.google(c);
+    let data: Uint8Array, source: Json, text: string;
+    if (postType === 'question') {
+      const item = await google.pickQuestion(new Set(posted), folderId ?? null);
+      data = await googleImage(item.question.image, this.deps.fetch);
+      source = { key: questionKey(item), form_id: item.form_id, question_id: item.question_id, name: item.form_title,
+        question: item.question.text, answers: item.answers,
+        url: `https://docs.google.com/forms/d/${item.form_id}/edit` };
+      text = await this.deps.text.questionText(c, item, prompt);
+    } else {
+      const item = postType === 'video' ? await google.pickVideo(new Set(posted), folderId ?? null)
+        : await google.pickImage(new Set(posted), folderId ?? null);
+      data = await google.download(item.id);
+      source = { key: item.id, id: item.id, name: item.name, url: `https://drive.google.com/file/d/${item.id}/view` };
+      text = postType === 'video' ? await this.deps.text.videoText(c, item.name ?? '', prompt)
+        : await this.deps.text.imageText(c, item.id, item.name ?? '', prompt);
+    }
+    source.sha256 = digest(data);
+    return { source, text, preview: postType === 'video' ? null : await this.deps.images.thumbnail(data) };
+  }
+
+  /** A separate Instagram caption made from the shared one and the post type's Instagram lines. */
+  instagramCaption(postType: string, text: string, lines: unknown): Promise<string> {
+    return this.deps.text.instagramCaption(this.config, postType, text, lines);
+  }
+
+  async download(draft: Json): Promise<Uint8Array> {
+    const source = draft.source;
+    let data: Uint8Array;
+    if (draft.type === 'news') {
+      if (!publicUrl(source.url)) throw new UserError('The news source URL is invalid. Generate a new draft.');
+      data = new TextEncoder().encode(source.url);
+    } else if (source.upload_id) {
+      const [item, bytes] = await readUpload(this.uploadStore(), source.upload_id);
+      if (item.type !== draft.type) throw new UserError('The uploaded file does not match this draft.');
+      data = bytes;
+    } else if (draft.type === 'question') {
+      const google = this.deps.google(this.config);
+      const form = await google.form(source.form_id);
+      const item = questionsWithImages(form).find(x => x.question_id === source.question_id);
+      if (!item || item.question.text !== source.question || JSON.stringify(item.answers) !== JSON.stringify(source.answers))
+        throw new UserError('This question changed in Google Forms. Please generate a new draft.');
+      data = await googleImage(item.question.image, this.deps.fetch);
+    } else {
+      data = await this.deps.google(this.config).download(source.id);
+    }
+    if (digest(data) !== source.sha256)
+      throw new UserError('The source media changed after preview. Please generate a new draft.');
+    return data;
+  }
+
+  publish(draft: Json, data: Uint8Array): Promise<Json> {
+    const c = this.config;
+    if (draft.type === 'news') return this.deps.facebook.postLinkToPage(c, draft.source.url, draft.text);
+    if (draft.type === 'video') return this.deps.facebook.postVideoToPage(c, data, draft.text);
+    return this.deps.facebook.postPhotoToPage(c, data, draft.text);
+  }
+
+  async videoStatus(videoId: string): Promise<Json> {
+    const c = this.config;
+    const response = await this.deps.fetch(`https://graph.facebook.com/${c.fbGraphVersion}/${videoId}?fields=id,permalink_url,status`, {
+      headers: { Authorization: `Bearer ${c.fbPageAccessToken}` }, signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new Error(`Video status request failed (${response.status}).`);
+    return (await response.json()) as Json;
+  }
+
+  // Instagram. Photos must come from a public link; Reels are sent as bytes when
+  // Meta allows it, otherwise from a temporary link too.
+  private async link(data: Uint8Array, contentType: string, ttl: number): Promise<[string, string]> {
+    const store = this.store;
+    if (!store) throw new UserError('Instagram needs the studio storage to share the media by link.');
+    // Check the address before storing anything. There is no fallback address.
+    const gateway = this.deps.gatewayUrl();
+    if (!gateway || !gateway.startsWith('https://'))
+      throw new UserError('Instagram needs STUDIO_GATEWAY_URL (an https:// address) in the server settings, to share media by link.');
+    const token = await store.stageMedia(data, contentType, ttl);
+    return [token, mediaUrl(gateway, token, contentType)];
+  }
+
+  async removeMedia(token: string): Promise<void> {
+    try { await this.store?.removeMedia(token); } catch { /* Links expire on their own; removing early is only tidier. */ }
+  }
+
+  /**
+   * Returns {status: published|processing, container_id, id, url, media_token}.
+   * An error before the publish request means nothing was posted; an error during
+   * it is thrown as InstagramUncertain.
+   */
+  async publishInstagram(draft: Json, data: Uint8Array): Promise<Json> {
+    const c = this.config;
+    const ig = this.deps.instagram;
+    const caption: string = draft.instagram_text || draft.text;
+    if (draft.type === 'video') {
+      let token: string | null = null;
+      let container: string;
+      try {
+        container = await ig.createReelFromBytes(c, caption, data);
+      } catch {
+        // Byte uploads need "Facebook Login for Business"; fall back to a link.
+        const [linkToken, url] = await this.link(data, 'video/mp4', VIDEO_LINK_TTL);
+        token = linkToken;
+        try {
+          container = await ig.createReelContainer(c, caption, url);
+        } catch (error) {
+          await this.removeMedia(token);
+          throw error;
+        }
+      }
+      // Reels take time to process; the service publishes them once FINISHED.
+      return { status: 'processing', container_id: container, id: null, url: null, media_token: token };
+    }
+    const [token, url] = await this.link(await ig.prepareJpeg(data), 'image/jpeg', 3600);
+    let container: string;
+    let result: Json;
+    try {
+      container = await ig.createPhotoContainer(c, url, caption);
+      let status = await ig.containerStatus(c, container);
+      for (let i = 0; i < 10 && status === 'IN_PROGRESS'; i++) {
+        await this.deps.sleep(3000);
+        status = await ig.containerStatus(c, container);
+      }
+      if (status !== 'FINISHED') throw new WorkflowError(`Instagram photo was not ready (status ${status}).`);
+      result = await this.finishInstagram(container);
+    } finally {
+      await this.removeMedia(token);
+    }
+    return { status: 'published', container_id: container, media_token: null, ...result };
+  }
+
+  /** Publish a FINISHED container; returns {id, url}. */
+  async finishInstagram(containerId: string): Promise<Json> {
+    let mediaId: string;
+    try {
+      mediaId = (await this.deps.instagram.publishContainer(this.config, containerId)) as string;
+    } catch (error) {
+      throw new InstagramUncertain(error instanceof Error ? error.message : String(error));
+    }
+    let link: string | null;
+    try { link = await this.deps.instagram.permalink(this.config, mediaId); } catch { link = null; } // The post is live; only its link is missing.
+    return { id: mediaId, url: link?.startsWith('https://www.instagram.com/') ? link : null };
+  }
+
+  instagramStatus(containerId: string): Promise<string> {
+    return this.deps.instagram.containerStatus(this.config, containerId);
+  }
+
+  instagramStats(mediaId: string): Promise<Json> {
+    return this.deps.instagram.mediaStats(this.config, mediaId);
+  }
+}
+
+// ---- Putting the real pieces together ----
+// Put the real pieces together: the disk store, saved keys, the posting services and the studio.
+
+/** A studio on `store`. Saved keys win over `env`, and are read again for every command. */
+export function createStudio(store: FileStore, env: Env = process.env, options: StudioOptions = {}): Studio {
+  const live = (): Env => effectiveEnv(env);
+  return new Studio(store, async () => {
+    const { state } = await store.read();
+    return new MediaService(applyModel(loadConfig(live()), state), store, { gatewayUrl: () => live().STUDIO_GATEWAY_URL });
+  }, { env: live, ...options });
+}

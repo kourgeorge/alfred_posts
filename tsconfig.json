@@ -8,11 +8,14 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["backend", "frontend", "shared"]
+  "include": ["server.ts", "lib", "web", "test", "vite.config.ts", "vitest.config.ts"]
 }
