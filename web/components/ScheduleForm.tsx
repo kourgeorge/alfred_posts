@@ -4,13 +4,13 @@ import { scheduleFromForm } from '../lib/forms.ts';
 import { Icon } from './icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
-import { NetworkChoices } from '../pages/Create.tsx';
+import { NetworkChoices } from './NetworkChoices.tsx';
 import { useStudio, type Studio } from '../lib/studio.ts';
 import { dayNames, postTargets } from '../lib/utils.ts';
 
 /** A picker of the Drive folders of one format; `chosen` is used when it exists, else the first one. */
 export function SourceSelect({ id, name, format, chosen, onChange, describedBy, disabled = false }: {
-  id: string; name: string; format: string; chosen: string | null | undefined; onChange: (value: string) => void; describedBy?: string; disabled?: boolean;
+  id: string; name?: string; format: string; chosen: string | null | undefined; onChange: (value: string) => void; describedBy?: string; disabled?: boolean;
 }): ReactElement {
   const { state } = useStudio();
   const list = sourceList(state).filter(source => source.kind === format);

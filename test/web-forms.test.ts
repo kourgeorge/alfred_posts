@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { emptyState, type State } from '../lib/state.ts';
 import type { BotStatus } from '../web/api.ts';
 import { botChanges, botStatusText, changedValues, checkConnectionValues, checkKind, checkText, nameTaken, openaiTestText, parseBotUsers, parseDriveFolder, postTypeNameError, promptCountText, promptReady, scheduleFromForm } from '../web/lib/forms.ts';
-import { schedulesUsingPostType, schedulesUsingSource } from '../web/lib/postTypes.ts';
+import { DRIVE_FOLDER_ERROR, parseDriveFolder as sharedParseDriveFolder, schedulesUsingPostType, schedulesUsingSource } from '../web/lib/postTypes.ts';
+import { demoCommand, demoState } from '../web/lib/demo.ts';
+import { parseDriveFolder as serverParseDriveFolder } from '../lib/schedule.ts';
 
 const state = (): State => ({
   ...emptyState(),
@@ -85,6 +87,17 @@ describe('Google Drive folder links', () => {
   it('refuses anything else', () => {
     expect(() => parseDriveFolder('https://example.com/folders/abcDEF1234567')).toThrow(/Google Drive folder link/);
     expect(() => parseDriveFolder('short')).toThrow(/Google Drive folder link/);
+  });
+  it('is one shared check, the same as the server, used by the Settings form and the demo', () => {
+    expect(parseDriveFolder).toBe(sharedParseDriveFolder);
+    const cases = ['https://drive.google.com/drive/folders/abcDEF1234567?usp=sharing', 'https://drive.google.com/drive/u/12/folders/abcDEF1234567/',
+      ' abcDEF1234567 ', 'abc', 'x'.repeat(201), 'https://drive.google.com/drive/folders/abcDEF1234567 extra', 'http://drive.google.com/drive/folders/abcDEF1234567', ''];
+    const outcome = (parse: (value: string) => string, value: string) => { try { return parse(value); } catch (error) { return `error: ${(error as Error).message}`; } };
+    for (const value of cases) expect(outcome(sharedParseDriveFolder, value), value).toBe(outcome(serverParseDriveFolder, value));
+    expect(() => sharedParseDriveFolder('nope')).toThrow(new Error(DRIVE_FOLDER_ERROR));
+    const demo = demoState();
+    expect(() => demoCommand(demo, { id: 'c1', action: 'save_source', source: { name: 'X', kind: 'image', link: 'nope' } })).toThrow(new Error(DRIVE_FOLDER_ERROR));
+    expect(() => demoCommand(demo, { id: 'c2', action: 'save_source', source: { name: 'X', kind: 'image', link: 42 } })).toThrow(new Error(DRIVE_FOLDER_ERROR));
   });
 });
 

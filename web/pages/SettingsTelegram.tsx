@@ -2,7 +2,8 @@ import { useState, type FormEvent, type ReactElement } from 'react';
 import { connectTelegram, saveTelegram, telegramValue, type BotStatus } from '../api.ts';
 import { botChanges, botStatusText } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
-import { sourceMessage, t, number } from '../i18n/i18n.ts';
+import { SecretInput } from '../components/SecretInput.tsx';
+import { t, number } from '../i18n/i18n.ts';
 import { useStudio } from '../lib/studio.ts';
 import { ApiError, explainError } from '../lib/errors.ts';
 import { formatDate } from '../lib/utils.ts';
@@ -11,21 +12,13 @@ function KeyField({ id, name, label, set, placeholder, off }: { id: string; name
   const [show, setShow] = useState(false);
   const [value, setValue] = useState('');
   const [fetched, setFetched] = useState('');
-  const { fail } = useStudio();
-  const toggle = async (): Promise<void> => {
-    if (!show && !value) {
-      try { const got = await telegramValue(name); setValue(got); setFetched(got); } catch (failure) { fail(failure, () => void toggle()); return; }
-    }
-    setShow(!show);
-  };
   return (
     <>
       <div className="bot-key"><label htmlFor={id}>{label}</label>
         <span className={`secret-state ${set ? 'set' : ''}`}>{set ? t('Configured') : t('Not configured')}</span><span className="visually-hidden">{label}</span></div>
-      <div className="secret-input"><input id={id} type={show ? 'text' : 'password'} name={name} dir="ltr" placeholder={placeholder} autoComplete="new-password" disabled={off}
-        value={value} data-revealed={fetched} onChange={e => setValue(e.target.value)} />
-        <button type="button" className="text-link secret-toggle" data-action="toggle-secret" data-target={id} aria-controls={id} aria-pressed={show} disabled={off}
-          aria-label={t(show ? 'Hide {label}' : 'Show {label}', { label: label.toLowerCase() })} onClick={() => void toggle()}>{show ? t('Hide') : t('Show')}</button></div>
+      <SecretInput id={id} name={name} label={label} placeholder={placeholder} disabled={off} dir="ltr" revealed={fetched}
+        value={value} onChange={setValue} show={show} onShow={setShow}
+        load={!value ? async () => { const got = await telegramValue(name); setValue(got); setFetched(got); } : undefined} />
     </>
   );
 }

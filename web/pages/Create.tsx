@@ -7,15 +7,17 @@ import { ProgressNotice } from '../components/Notice.tsx';
 import { explainError } from '../lib/errors.ts';
 import { number, sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
-import { Badge, EmptyState, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
+import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
+import { NetworkChoices } from '../components/NetworkChoices.tsx';
+import { SourceSelect } from '../components/ScheduleForm.tsx';
 import { useStudio } from '../lib/studio.ts';
-import { INSTAGRAM_CAPTION_LIMIT, NETWORKS, editable, formatDate, inZone, newsUrl, postTargets, sourceUrl, typeName, zonedParts } from '../lib/utils.ts';
+import { INSTAGRAM_CAPTION_LIMIT, editable, formatDate, inZone, newsUrl, postTargets, sourceUrl, typeName, zonedParts } from '../lib/utils.ts';
 
 type SourceMode = 'library' | 'upload' | 'news';
 interface Selection { id: string; file: File; details: FileDetails; url: string; manifest: UploadManifest | null }
 const styles = captionStyles as Record<string, { label: string; description: string }>;
 const TOO_LONG = 'The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.';
-const INSTAGRAM_NAME = 'מורה נהיגה - אלפרד קור';
+const PAGE_NAME = 'מורה נהיגה - אלפרד קור';
 const MEDIA_TYPES = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov';
 export { uploadedMedia };
 
@@ -31,33 +33,6 @@ export function publishOutcome(draft: Draft | undefined): [string, boolean] | nu
   if (['failed', 'uncertain'].includes(ig ?? '')) return ['Facebook accepted your post, but Instagram did not. Open the post for details.', true];
   if (ig === 'skipped') return ['Facebook accepted your post. It was skipped on Instagram.', false];
   return ['Facebook and Instagram accepted your post', false];
-}
-
-/** The Facebook and Instagram checkboxes. At least one stays on. */
-export function NetworkChoices({ targets, onChange, idPrefix, disabled = false, news = false }: {
-  targets: Network[]; onChange: (targets: Network[]) => void; idPrefix: string; disabled?: boolean; news?: boolean;
-}): ReactElement {
-  const [error, setError] = useState('');
-  return (
-    <fieldset className="target-picker"><legend>{t('Post to')}</legend>
-      <div className="target-options">{NETWORKS.map(network => {
-        const off = disabled || (news && network === 'instagram');
-        return (
-          <label className="target-option" htmlFor={`${idPrefix}-${network}`} key={network}>
-            <input id={`${idPrefix}-${network}`} type="checkbox" value={network} aria-label={networkNames[network]} disabled={off}
-              checked={targets.includes(network) && !(news && network === 'instagram')}
-              onChange={event => {
-                const chosen = NETWORKS.filter(n => n === network ? event.target.checked : targets.includes(n));
-                if (!chosen.length) { setError(t('Choose Facebook, Instagram, or both.')); return; }
-                setError(''); onChange(chosen);
-              }} />
-            <span><NetworkIcon network={network} /> {networkNames[network]}</span>
-          </label>);
-      })}</div>
-      {news && <p className="field-hint target-note">{t("Instagram skipped: link posts can't go to Instagram")}</p>}
-      <p id={`${idPrefix}-error`} className="form-error" role="alert">{error}</p>
-    </fieldset>
-  );
 }
 
 function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): ReactElement {
@@ -312,11 +287,8 @@ export function Create(): ReactElement {
           <p className="field-hint">{({ image: t('A photo from your Drive folder, with a fresh Hebrew caption.'), video: t('A video from your Drive folder, with a caption to match.'),
             question: t('A question and its image from Google Forms, with the original answers.') } as Record<string, string>)[format]}</p>
           <div className="post-source-picker"><label htmlFor="post-source">{t('Source')}</label>
-            <select id="post-source" disabled={dis} value={resolveSource(sourceList(state), format, sourceFor(current))?.id ?? ''}
-              onChange={e => setSources(prev => ({ ...prev, [current?.id ?? selectedType]: e.target.value || null }))}>
-              {sourceList(state).filter(s => s.kind === format).length
-                ? sourceList(state).filter(s => s.kind === format).map(s => <option key={s.id} value={s.id}>{s.name}</option>)
-                : <option value="">{t('No source for this format yet')}</option>}</select></div>
+            <SourceSelect id="post-source" format={format} chosen={sourceFor(current)} disabled={dis}
+              onChange={value => setSources(prev => ({ ...prev, [current?.id ?? selectedType]: value || null }))} /></div>
           {stylePicker}{generate}
         </>)}
       {sourceMode === 'upload' && (
@@ -416,19 +388,19 @@ export function Create(): ReactElement {
       <section className="preview-column">
         <div className="preview-heading"><span className="eyebrow">{t('LIVE PREVIEW')}</span><span>{shown.map(n => <span key={n}><NetworkIcon network={n} /> {networkNames[n]} </span>)}</span></div>
         {shown.includes('facebook') && (
-          <article className="facebook-card"><div className="facebook-header"><div className="avatar">AK</div><div><strong>{INSTAGRAM_NAME}</strong><span>{t('Post preview')} · <Icon name="globe" /></span></div><span className="facebook-more">···</span></div>
+          <article className="facebook-card"><div className="facebook-header"><div className="avatar">AK</div><div><strong>{PAGE_NAME}</strong><span>{t('Post preview')} · <Icon name="globe" /></span></div><span className="facebook-more">···</span></div>
             <div id="preview-caption" className="preview-caption" dir="auto">{draft ? text : t('Your next post starts with an idea.\nGenerate a draft to see it here.')}</div>
             <MediaPreview draft={draft} />
             <div className="facebook-reactions"><span>♡</span><span>{t('Like')}</span><span>{t('Comment')}</span><span>{t('Share')}</span></div></article>)}
         {draft && targets.includes('instagram') && (
-          <article className="instagram-card" aria-label="Instagram"><div className="instagram-header"><div className="avatar">AK</div><strong dir="auto">{INSTAGRAM_NAME}</strong><span className="facebook-more">···</span></div>
+          <article className="instagram-card" aria-label="Instagram"><div className="instagram-header"><div className="avatar">AK</div><strong dir="auto">{PAGE_NAME}</strong><span className="facebook-more">···</span></div>
             <div className={`instagram-media${draft.type === 'video' ? ' reel' : ''}`}><MediaPreview draft={draft} /></div>
             <div className="instagram-actions"><span>♡</span><span><Icon name="message" /></span><span><Icon name="send" /></span></div>
-            <div id="instagram-caption" className="instagram-caption" dir="auto"><strong>{INSTAGRAM_NAME}</strong> {igCut ? igWords.slice(0, 125).join('').trimEnd() : igWords.join('')}{igCut && <>… <span className="instagram-more">{t('more')}</span></>}</div>
+            <div id="instagram-caption" className="instagram-caption" dir="auto"><strong>{PAGE_NAME}</strong> {igCut ? igWords.slice(0, 125).join('').trimEnd() : igWords.join('')}{igCut && <>… <span className="instagram-more">{t('more')}</span></>}</div>
             <p className="instagram-limit-hint">{t('Instagram captions can have up to 2,200 characters.')}</p></article>)}
         <p className="preview-note"><Icon name="info" /> {t('A close preview of your post. Facebook may display media and line breaks differently.')}</p>
         <div className="result-links">
-          {draft?.facebook_url && sourceUrl(draft.facebook_url) && <a className="btn secondary" href={sourceUrl(draft.facebook_url)} target="_blank" rel="noopener noreferrer">{t('View on Facebook')} <Icon name="external" /></a>}
+          {draft && <FacebookLink draft={draft} className="btn secondary" />}
           {draft && <InstagramLink draft={draft} className="btn secondary" />}</div>
       </section></div>
     </>

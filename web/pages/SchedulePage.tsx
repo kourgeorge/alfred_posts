@@ -1,9 +1,11 @@
 import type { ReactElement } from 'react';
 import type { Schedule } from '../../lib/state.ts';
-import { RunDueButton } from './ActivityPage.tsx';
+import { RunDueButton } from '../components/RunDueButton.tsx';
 import { Icon } from '../components/icons.tsx';
 import { t } from '../i18n/i18n.ts';
-import { DraftRow, WeeklyCalendar, useTypeLabel } from './Overview.tsx';
+import { DraftRow } from '../components/DraftRow.tsx';
+import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
+import { useTypeLabel } from '../components/useTypeLabel.ts';
 import { openScheduleModal } from '../components/ScheduleForm.tsx';
 import { networkNames, Badge, EmptyState, Heading, TargetIcons, TypeIcon } from '../components/Shared.tsx';
 import { useStudio } from '../lib/studio.ts';

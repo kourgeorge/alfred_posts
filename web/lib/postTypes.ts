@@ -14,6 +14,23 @@ type StateLike = Partial<State> | null | undefined;
 
 export const folderLink = (folderId: string): string => `https://drive.google.com/drive/folders/${folderId}`;
 
+// Error texts shared by the Settings forms and the demo (English keys from translations.ts).
+export const POST_TYPE_NAME_ERROR = 'Give the post type a name of 1–100 characters.';
+export const DUPLICATE_ERROR = 'Another post type already has this name.';
+export const SOURCE_NAME_ERROR = 'Give the source a name of 1–100 characters.';
+export const DRIVE_FOLDER_ERROR = 'Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID.';
+
+/** Drive folder share links (also the /u/0/ form) and bare folder IDs. Same rule as the server. */
+const FOLDER_ID = '[A-Za-z0-9_-]{10,200}';
+const LINK = new RegExp(`^https://drive\\.google\\.com/drive/(?:u/[0-9]{1,2}/)?folders/(${FOLDER_ID})/?(?:[?#][!-~]*)?$`);
+const BARE = new RegExp(`^(${FOLDER_ID})$`);
+export function parseDriveFolder(value: string): string {
+  const text = value.trim();
+  const match = text.match(LINK) || text.match(BARE);
+  if (!match?.[1]) throw new Error(DRIVE_FOLDER_ERROR);
+  return match[1];
+}
+
 export function sourceList(state: StateLike): Source[] {
   if (Array.isArray(state?.sources)) return state.sources;
   const values = state?.connection_settings?.values;

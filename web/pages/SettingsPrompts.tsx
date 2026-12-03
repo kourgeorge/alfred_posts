@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
 import type { Network, PostFormat, PostType } from '../../lib/state.ts';
 import defaultPrompts from '../../config/prompts.json' with { type: 'json' };
-import { NetworkChoices } from './Create.tsx';
+import { NetworkChoices } from '../components/NetworkChoices.tsx';
 import { FORMATS, PROMPT_LIMIT, POST_TYPE_NAME_ERROR, postTypeNameError, promptCountText, promptReady, type PromptEdit } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
 import { t } from '../i18n/i18n.ts';

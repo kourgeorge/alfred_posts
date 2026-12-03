@@ -116,6 +116,10 @@ export function InstagramResult({ draft, withLink = false }: { draft: Draft; wit
   return withLink ? <InstagramLink draft={draft} /> : null;
 }
 
+/** An inline preview we are willing to show: a JPEG data URL, or the demo's sample picture. */
+const showsInline = (preview: string, demo: boolean): boolean =>
+  /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(preview) || (demo && preview === './road.svg');
+
 /** The picture of a draft: inline, or fetched once from the server. */
 export function DraftImage({ draft }: { draft: Draft }): ReactElement | null {
   const { demo } = useStudio();
@@ -129,16 +133,16 @@ export function DraftImage({ draft }: { draft: Draft }): ReactElement | null {
     return () => { live = false; };
   }, [draft.id, fetchable]);
   if (inline) {
-    return /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(inline) || (demo && inline === './road.svg')
+    return showsInline(inline, demo)
       ? <img className="post-image" src={inline} alt={draft.source.name} /> : null;
   }
   if (!fetchable) return null;
   return <img className="post-image" data-preview-id={draft.id} {...(url ? { src: url } : {})} alt={draft.source.name} />;
 }
 
+/** Whether DraftImage has a picture to show (inline, or one the server can send). */
 const hasImage = (draft: Draft, demo: boolean): boolean =>
-  Boolean(draft.preview && (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(draft.preview) || (demo && draft.preview === './road.svg')))
-  || Boolean(!demo && !draft.preview && draft.has_preview);
+  draft.preview ? showsInline(draft.preview, demo) : Boolean(!demo && draft.has_preview);
 
 export function MediaPreview({ draft }: { draft: Draft | null | undefined }): ReactElement {
   const { watchVideo, demo } = useStudio();

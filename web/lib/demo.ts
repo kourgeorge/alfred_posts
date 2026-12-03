@@ -2,7 +2,7 @@
 // without a server. Nothing here is sent anywhere.
 import type { Draft, PostFormat, PostType, Schedule, Source, SourceKind, State } from '../../lib/state.ts';
 import defaultPrompts from '../../config/prompts.json' with { type: 'json' };
-import { BUILT_IN, folderLink, postTypeList, schedulesUsingPostType, schedulesUsingSource, sourceList } from './postTypes.ts';
+import { BUILT_IN, DUPLICATE_ERROR, POST_TYPE_NAME_ERROR as NAME_ERROR, SOURCE_NAME_ERROR, folderLink, parseDriveFolder, postTypeList, schedulesUsingPostType, schedulesUsingSource, sourceList } from './postTypes.ts';
 import { dueTasks, inZone } from './utils.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -25,13 +25,6 @@ function styledSample(text: string, style: string | undefined): string {
   return style && Object.hasOwn(styleOpenings, style) ? [styleOpenings[style], ...text.split('\n\n').slice(1)].join('\n\n') : text;
 }
 
-const NAME_ERROR = 'Give the post type a name of 1–100 characters.';
-const SOURCE_NAME_ERROR = 'Give the source a name of 1–100 characters.';
-const LINK_ERROR = 'Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID.';
-const DUPLICATE_ERROR = 'Another post type already has this name.';
-const FOLDER_ID = '[A-Za-z0-9_-]{10,200}';
-const LINK = new RegExp(`^https://drive\\.google\\.com/drive/(?:u/[0-9]{1,2}/)?folders/(${FOLDER_ID})/?(?:[?#][!-~]*)?$`);
-const BARE = new RegExp(`^(${FOLDER_ID})$`);
 
 export function demoState(): State {
   const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
@@ -70,12 +63,7 @@ function seedPostTypes(state: State): PostType[] {
   return postTypeList({ ...state, post_types: undefined }).map(type => ({ ...type, prompt: type.prompt || prompts[type.format] || null }));
 }
 
-function parseFolder(value: unknown): string {
-  const text = typeof value === 'string' ? value.trim() : '';
-  const match = text.match(LINK) || text.match(BARE);
-  if (!match?.[1]) throw new Error(LINK_ERROR);
-  return match[1];
-}
+const parseFolder = (value: unknown): string => parseDriveFolder(typeof value === 'string' ? value : '');
 
 function saveSource(state: State, command: DemoCommand): string {
   const given = command.source ?? {};

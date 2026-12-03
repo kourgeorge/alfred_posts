@@ -6,6 +6,7 @@ import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
 import { folderLink, schedulesUsingSource, sourceList } from '../lib/postTypes.ts';
 import { TypeIcon } from '../components/Shared.tsx';
+import { SecretInput } from '../components/SecretInput.tsx';
 import { useStudio, type Studio } from '../lib/studio.ts';
 import { explainError } from '../lib/errors.ts';
 import { formatDate } from '../lib/utils.ts';
@@ -164,26 +165,14 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
         inputMode={['FB_PAGE_ID', 'IG_USER_ID'].includes(name) ? 'numeric' : undefined} autoComplete="off" disabled={blocked}
         onChange={e => setTyped(prev => ({ ...prev, [name]: e.target.value }))} />
     </>);
-  async function toggle(id: string, name: string, show: boolean) {
-    if (show) { setShown(prev => ({ ...prev, [id]: false })); return; }
-    if (!demo && revealed[name] === undefined) {
-      try { const value = await secretValue(name); setRevealed(prev => ({ ...prev, [name]: value })); }
-      catch (failure) { studio.fail(failure, () => void toggle(id, name, show)); return; }
-    }
-    setShown(prev => ({ ...prev, [id]: true }));
-  }
-  const secret = (id: string, name: string, label: string, placeholder: string): ReactElement => {
-    const show = Boolean(shown[id]);
-    return (
-      <>
-        <label htmlFor={id}>{label}</label>
-        <div className="secret-input"><input id={id} type={show ? 'text' : 'password'} name={name} placeholder={placeholder} autoComplete="new-password" disabled={blocked}
-          value={typed[name] ?? revealed[name] ?? ''} onChange={e => setTyped(prev => ({ ...prev, [name]: e.target.value }))} />
-          <button type="button" className="text-link secret-toggle" data-action="toggle-secret" data-target={id} aria-controls={id} aria-pressed={show} disabled={blocked}
-            aria-label={t(show ? 'Hide {label}' : 'Show {label}', { label: label.toLowerCase() })}
-            onClick={() => void toggle(id, name, show)}>{show ? t('Hide') : t('Show')}</button></div>
-      </>);
-  };
+  const secret = (id: string, name: string, label: string, placeholder: string): ReactElement => (
+    <>
+      <label htmlFor={id}>{label}</label>
+      <SecretInput id={id} name={name} label={label} placeholder={placeholder} disabled={blocked}
+        value={typed[name] ?? revealed[name] ?? ''} onChange={value => setTyped(prev => ({ ...prev, [name]: value }))}
+        show={Boolean(shown[id])} onShow={show => setShown(prev => ({ ...prev, [id]: show }))}
+        load={!demo && revealed[name] === undefined ? async () => { const value = await secretValue(name); setRevealed(prev => ({ ...prev, [name]: value })); } : undefined} />
+    </>);
 
   const fieldsNow = (): Record<string, { value: string; saved?: string }> => Object.fromEntries(Object.entries(typed).map(([name, value]) =>
     [name, SETTING_FIELDS.includes(name) ? { value, saved: saved(name) } : { value }]));

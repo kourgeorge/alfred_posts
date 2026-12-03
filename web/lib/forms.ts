@@ -3,24 +3,11 @@
 import type { Network, PostFormat, PostType, Schedule, ScheduleMode, State } from '../../lib/state.ts';
 import type { BotStatus } from '../api.ts';
 import { locale, sourceMessage, t } from '../i18n/i18n.ts';
-import { folderLink, postTypeList, resolveSource, sourceList } from './postTypes.ts';
+import { DUPLICATE_ERROR, POST_TYPE_NAME_ERROR, folderLink, postTypeList, resolveSource, sourceList } from './postTypes.ts';
 
-export const POST_TYPE_NAME_ERROR = 'Give the post type a name of 1–100 characters.';
-export const DUPLICATE_ERROR = 'Another post type already has this name.';
-export const SOURCE_NAME_ERROR = 'Give the source a name of 1–100 characters.';
+export { DUPLICATE_ERROR, POST_TYPE_NAME_ERROR, SOURCE_NAME_ERROR, parseDriveFolder } from './postTypes.ts';
 export const PROMPT_LIMIT = 8000;
 export const FORMATS: PostFormat[] = ['image', 'video', 'question', 'news'];
-
-/** Drive folder share links (also the /u/0/ form) and bare folder IDs. Same rule as the server. */
-const FOLDER_ID = '[A-Za-z0-9_-]{10,200}';
-const LINK = new RegExp(`^https://drive\\.google\\.com/drive/(?:u/[0-9]{1,2}/)?folders/(${FOLDER_ID})/?(?:[?#][!-~]*)?$`);
-const BARE = new RegExp(`^(${FOLDER_ID})$`);
-export function parseDriveFolder(value: string): string {
-  const text = value.trim();
-  const match = text.match(LINK) || text.match(BARE);
-  if (!match?.[1]) throw new Error('Paste a Google Drive folder link (https://drive.google.com/drive/folders/…) or a folder ID.');
-  return match[1];
-}
 export { folderLink };
 
 // ---- Schedules ----

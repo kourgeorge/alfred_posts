@@ -2,54 +2,12 @@ import type { ReactElement } from 'react';
 import { INSTAGRAM_STATS_DAYS, type Draft } from '../../lib/state.ts';
 import { Icon } from '../components/icons.tsx';
 import { locale, t } from '../i18n/i18n.ts';
-import { postTypeLabel, postTypeList, resolvePostType } from '../lib/postTypes.ts';
-import { openScheduleModal } from '../components/ScheduleForm.tsx';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, NetworkBadges, TargetIcons, TypeIcon } from '../components/Shared.tsx';
+import { DraftRow } from '../components/DraftRow.tsx';
+import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
+import { useTypeLabel } from '../components/useTypeLabel.ts';
 import { useStudio } from '../lib/studio.ts';
-import { dayNames, formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
-
-export function useTypeLabel(): (format: string, id?: string | null) => string {
-  const { state } = useStudio();
-  return (format, id) => {
-    const type = resolvePostType(postTypeList(state), format, id ?? null);
-    return type ? postTypeLabel(type) : typeName(format);
-  };
-}
-
-export function DraftRow({ draft }: { draft: Draft }): ReactElement {
-  const { openDraft } = useStudio();
-  return (
-    <button className="draft-row" data-action="open-draft" data-id={draft.id} onClick={() => openDraft(draft.id)}>
-      <TypeIcon type={draft.type} />
-      <div className="draft-row-main"><strong dir="auto">{draft.source.name}</strong><span>{typeName(draft.type)} <b>·</b> {formatDate(draft.created_at)}</span></div>
-      <TargetIcons targets={postTargets(draft)} /><Badge status={draft.status} draft={draft} />
-      <span className="draft-open">{t('Review')} <Icon name="arrow" /></span>
-    </button>
-  );
-}
-
-/** The week at a glance: every enabled recurring schedule under its days. */
-export function WeeklyCalendar({ onOverview = false }: { onOverview?: boolean }): ReactElement {
-  const studio = useStudio();
-  const { state } = studio;
-  const typeLabel = useTypeLabel();
-  return (
-    <section className="panel week-panel">
-      <div className="section-title"><div><h2>{onOverview ? t('Publishing calendar') : t('Your weekly rhythm')}</h2><p>{t('Recurring schedules · each schedule’s local time')}</p></div>
-        {onOverview && <a href="#schedule" className="text-link">{t('Manage schedules')} <Icon name="arrow" /></a>}</div>
-      <div className="week-grid">{dayNames().map((day, i) => {
-        const events = state.schedules.filter(s => s.enabled && s.days.includes(i));
-        return (
-          <div className="week-day" key={i}>
-            <div className="week-day-label">{day}<span>{events.length || '—'}</span></div>
-            {events.map(s => (
-              <button className={`week-event ${s.type}`} key={s.id} data-action="edit-schedule" data-id={s.id} disabled={studio.blocked} onClick={() => openScheduleModal(studio, s.id)}><span><Icon name={s.type} />{s.time}</span><strong dir="auto">{s.name}</strong>
-                <small><span className="post-type-name" dir="auto">{typeLabel(s.type, s.post_type_id)}</span> · {s.mode === 'draft' ? t('Draft') : t('Publish')} <TargetIcons targets={postTargets(s)} /></small></button>))}
-          </div>);
-      })}</div>
-    </section>
-  );
-}
+import { formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
 
 export function instagramTotals(drafts: Draft[], now: Date = new Date()): { posts: number; likes: number; comments: number; reach: number } {
   const totals = { posts: 0, likes: 0, comments: 0, reach: 0 };
