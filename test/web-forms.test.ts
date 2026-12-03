@@ -146,7 +146,7 @@ describe('connection check text', () => {
 });
 
 describe('Telegram bot form', () => {
-  const bot: BotStatus = { revision: 4, enabled: true, users: ['1', '2'], model: '', token_set: true, openai_key_set: false, settings_key_set: true };
+  const bot: BotStatus = { revision: 4, enabled: true, users: ['1', '2'], model: '', token_set: true, openai_key_set: false };
   const same = { users: '1, 2', model: '', token: '', openai: '' };
 
   it('reads user IDs separated by commas or spaces', () => {

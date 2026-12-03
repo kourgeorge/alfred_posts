@@ -205,8 +205,9 @@ describe('.env.example', () => {
     for (const file of serverFiles()) for (const m of text(file).matchAll(/\b[A-Z][A-Z0-9_]*_KEY\b/g)) names.add(m[0]);
     const listed = new Set(text('.env.example').split('\n').filter((l) => !l.startsWith('#') && l.includes('=')).map((l) => l.split('=')[0]));
     expect(names.has('STUDIO_SETTINGS_KEY')).toBe(true);
-    // SETTINGS_KEY is only the old fallback name; MIN_KEY is not a secret.
-    expect([...names].filter((n) => !listed.has(n) && !['SETTINGS_KEY', 'MIN_KEY'].includes(n))).toEqual([]);
+    // SETTINGS_KEY and STUDIO_SETTINGS_KEY only open an old secrets.enc once; MIN_KEY is not a secret.
+    expect([...names].filter((n) => !listed.has(n) && !['SETTINGS_KEY', 'STUDIO_SETTINGS_KEY', 'MIN_KEY'].includes(n))).toEqual([]);
     expect(listed.has('SETTINGS_KEY')).toBe(false);
+    expect(listed.has('STUDIO_SETTINGS_KEY')).toBe(false);
   });
 });

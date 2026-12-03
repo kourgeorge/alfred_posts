@@ -57,7 +57,7 @@ describe('saved keys', () => {
   }
 
   it('win over the environment, and the environment is not changed', () => {
-    const env = { STUDIO_STATE_DIR: folder(), STUDIO_SETTINGS_KEY: KEY, OPENAI_API_KEY: 'old', FB_PAGE_ID: 'env-page' };
+    const env = { STUDIO_SECRETS_DIR: folder(), OPENAI_API_KEY: 'old', FB_PAGE_ID: 'env-page' };
     writeSecret(env, 'OPENAI_API_KEY', 'saved');
     writeSecret(env, 'NOT_A_KNOWN_NAME', 'ignored');
     const merged = effectiveEnv(env);
@@ -69,13 +69,13 @@ describe('saved keys', () => {
 
   it('nothing is read without a state folder, or when no keys were saved', () => {
     expect(effectiveEnv({ OPENAI_API_KEY: 'a' })).toEqual({ OPENAI_API_KEY: 'a' });
-    expect(effectiveEnv({ STUDIO_STATE_DIR: folder(), OPENAI_API_KEY: 'a' }).OPENAI_API_KEY).toBe('a');
+    expect(effectiveEnv({ STUDIO_SECRETS_DIR: folder(), OPENAI_API_KEY: 'a' }).OPENAI_API_KEY).toBe('a');
   });
 
-  it('keys that cannot be opened give a plain error without the key', () => {
-    const env = { STUDIO_STATE_DIR: folder(), STUDIO_SETTINGS_KEY: KEY };
-    writeSecret(env, 'OPENAI_API_KEY', 'saved');
-    expect(() => effectiveEnv({ ...env, STUDIO_SETTINGS_KEY: 'z'.repeat(40) })).toThrow(/could not be opened/);
+  it('a damaged keys file gives a plain error without the key', () => {
+    const env = { STUDIO_SECRETS_DIR: folder() };
+    fs.writeFileSync(path.join(env.STUDIO_SECRETS_DIR, 'settings.json'), '{ not json OPENAI-secret');
+    expect(() => effectiveEnv(env)).toThrow(/could not be read/);
   });
 });
 

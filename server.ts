@@ -3,7 +3,7 @@
 // /api/*, the public /media links and the Telegram webhook, and it runs the posting clock (the
 // runner), so commands and the schedule check happen in this one process. Listens on 0.0.0.0
 // behind Caddy. Same session, throttle, origin and size rules as the old gateway.
-//   STUDIO_PORT (default 9470), STUDIO_STATE_DIR, STUDIO_PASSWORD, SESSION_SECRET, STUDIO_WEB_DIR
+//   STUDIO_PORT (default 9470), STUDIO_STATE_DIR, STUDIO_SECRETS_DIR (default: secrets/ in the code folder), STUDIO_PASSWORD, SESSION_SECRET, STUDIO_WEB_DIR
 //   `node server.ts telegram-setup [https://your-gateway.example]` connects the Telegram bot instead.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,9 +13,9 @@ import fastifyStatic from '@fastify/static';
 import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { CommandError, validateCommand } from './lib/state.ts';
 import { HttpError, LoginThrottle, UPLOAD_CHUNK, UPLOAD_ID, authenticated, base64Size, clientIp, createSession, parseJson, uploadManifest, validPassword } from './lib/auth.ts';
-import { readSecrets, SecretsError, settingsKeys, writeSecret, type Env, SECRET_NAMES, effectiveEnv } from './lib/secrets.ts';
+import { readSecrets, SecretsError, writeSecret, type Env, SECRET_NAMES, effectiveEnv } from './lib/secrets.ts';
 import { PREVIEW_PREFIX, StoreError, FileStore } from './lib/store.ts';
-import { handleTelegram, type BotDeps, connectTelegram, saveTelegram, telegramStatus, type SettingsDeps } from './lib/telegram.ts';
+import { botSettings, handleTelegram, type BotDeps, connectTelegram, saveTelegram, telegramStatus, type SettingsDeps } from './lib/telegram.ts';
 import { Runner } from './lib/runner.ts';
 import { createStudio } from './lib/studio.ts';
 import { setupTelegram } from './lib/telegram.ts';
@@ -226,8 +226,15 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   // ---- saved keys ----
   app.get('/api/secrets', async (_request, reply) => {
     const names = new Set(Object.keys(env()).filter(name => env()[name]));
-    if (settingsKeys(env()).length) for (const name of Object.keys(readSecrets(env()))) names.add(name);
+    for (const name of Object.keys(readSecrets(env()))) names.add(name);
     return json(reply, { secrets: [...names].filter(name => SECRET_NAMES.includes(name)).map(name => ({ name })) });
+  });
+
+  // The value in use (saved, else from studio.env), for the Show button. Only the names in SECRET_NAMES.
+  app.get('/api/secrets/:name/value', async (request, reply) => {
+    const name = (request.params as Json).name as string;
+    if (!SECRET_NAMES.includes(name)) throw new HttpError(404, 'This studio endpoint does not exist.');
+    return json(reply, { value: effectiveEnv(env())[name] ?? '' });
   });
 
   app.put('/api/secrets/:name', async (request, reply) => {
@@ -242,6 +249,13 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   // ---- Telegram bot settings (the dashboard) ----
   app.get('/api/telegram', async (request, reply) => json(reply, await telegramStatus(ownOrigin(request), settingsDeps())));
+  app.get('/api/telegram/:name/value', async (request, reply) => {
+    const name = (request.params as Json).name as string;
+    const settings = await botSettings(settingsDeps());
+    if (name === 'TELEGRAM_BOT_TOKEN') return json(reply, { value: settings.token });
+    if (name === 'OPENAI_API_KEY') return json(reply, { value: settings.openaiKey });
+    throw new HttpError(404, 'This studio endpoint does not exist.');
+  });
   app.put('/api/telegram', async (request, reply) =>
     json(reply, await saveTelegram(ownOrigin(request), settingsDeps(), body(request))));
   app.post('/api/telegram/connect', async (request, reply) => json(reply, await connectTelegram(ownOrigin(request), settingsDeps())));
@@ -317,6 +331,7 @@ export interface Started {
 export async function start(env: Env = process.env): Promise<Started> {
   const stateDir = String(env.STUDIO_STATE_DIR ?? '').trim();
   if (!stateDir) throw new Error('STUDIO_STATE_DIR is not set.');
+  env.STUDIO_SECRETS_DIR ||= path.join(import.meta.dirname, 'secrets');
   const store = new FileStore(stateDir, { env });
   await store.initialize();
   const runner = new Runner(createStudio(store, env), store, { env: () => env });

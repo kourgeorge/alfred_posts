@@ -11,60 +11,63 @@ let dir: string;
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-secrets-')); });
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-describe('secrets.enc', () => {
-  it('saves encrypted and reads back, keeping earlier values', () => {
-    const env = { STUDIO_STATE_DIR: path.join(dir, 'state'), STUDIO_SETTINGS_KEY: KEY };
+/** A state folder holding a copy of the old encrypted file. */
+function oldState(): string {
+  const state = path.join(dir, 'state');
+  fs.mkdirSync(state);
+  fs.copyFileSync(path.join(fixtures, 'legacy-secrets', 'secrets.enc'), path.join(state, 'secrets.enc'));
+  return state;
+}
+
+describe('secrets/settings.json', () => {
+  it('saves plain JSON with mode 600 and keeps earlier values', () => {
+    const env = { STUDIO_SECRETS_DIR: path.join(dir, 'secrets') };
     writeSecret(env, 'OPENAI_API_KEY', 'sk-plain-secret');
     writeSecret(env, 'TAVILY_API_KEY', 'tv-value');
-    const stored = fs.readFileSync(path.join(dir, 'state', 'secrets.enc'), 'utf8');
-    expect(stored).not.toContain('sk-plain-secret');
-    expect(Object.keys(JSON.parse(stored)).sort()).toEqual(['ct', 'mac', 'nonce', 'salt', 'v']);
+    const file = path.join(dir, 'secrets', 'settings.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ OPENAI_API_KEY: 'sk-plain-secret', TAVILY_API_KEY: 'tv-value' });
     expect(readSecrets(env)).toEqual({ OPENAI_API_KEY: 'sk-plain-secret', TAVILY_API_KEY: 'tv-value' });
-    expect(fs.statSync(path.join(dir, 'state', 'secrets.enc')).mode & 0o777).toBe(0o600);
-    expect(fs.readdirSync(path.join(dir, 'state'))).toEqual(['secrets.enc']);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(path.join(dir, 'secrets'))).toEqual(['settings.json']);
   });
 
-  it('opens a file written by the old local/secrets.js', () => {
-    const env = { STUDIO_STATE_DIR: path.join(fixtures, 'legacy-secrets'), STUDIO_SETTINGS_KEY: KEY };
+  it('returns {} when nothing was saved, and refuses to save without a folder', () => {
+    expect(readSecrets({ STUDIO_SECRETS_DIR: dir })).toEqual({});
+    expect(readSecrets({})).toEqual({});
+    expect(() => writeSecret({}, 'A', 'b')).toThrow(SecretsError);
+  });
+
+  it('migrates an old secrets.enc once, with the same values', () => {
+    const state = oldState();
+    const env = { STUDIO_STATE_DIR: state, STUDIO_SECRETS_DIR: path.join(dir, 'secrets'), STUDIO_SETTINGS_KEY: KEY };
     expect(readSecrets(env)).toEqual({ OPENAI_API_KEY: 'sk-legacy-value', TAVILY_API_KEY: 'tv-ünï' });
+    const file = path.join(dir, 'secrets', 'settings.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).OPENAI_API_KEY).toBe('sk-legacy-value');
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(fs.existsSync(path.join(state, 'secrets.enc'))).toBe(false);
+    expect(fs.existsSync(path.join(state, 'secrets.enc.migrated'))).toBe(true);
+    // Later reads need no key, and later saves are kept.
+    writeSecret({ ...env, STUDIO_SETTINGS_KEY: undefined }, 'A', 'b');
+    expect(readSecrets({ STUDIO_SECRETS_DIR: env.STUDIO_SECRETS_DIR })).toEqual({ OPENAI_API_KEY: 'sk-legacy-value', TAVILY_API_KEY: 'tv-ünï', A: 'b' });
   });
 
-  it('also opens with SETTINGS_KEY, and prefers STUDIO_SETTINGS_KEY', () => {
-    const legacy = path.join(fixtures, 'legacy-secrets');
-    expect(readSecrets({ STUDIO_STATE_DIR: legacy, SETTINGS_KEY: KEY }).OPENAI_API_KEY).toBe('sk-legacy-value');
-    expect(readSecrets({ STUDIO_STATE_DIR: legacy, STUDIO_SETTINGS_KEY: 'z'.repeat(40), SETTINGS_KEY: KEY })
-      .OPENAI_API_KEY).toBe('sk-legacy-value');
-    const env = { STUDIO_STATE_DIR: dir, STUDIO_SETTINGS_KEY: KEY };
-    writeSecret(env, 'A', 'b');
-    expect(readSecrets({ STUDIO_STATE_DIR: dir, SETTINGS_KEY: KEY })).toEqual({ A: 'b' });
+  it('migrates with the old SETTINGS_KEY name too', () => {
+    const env = { STUDIO_STATE_DIR: oldState(), STUDIO_SECRETS_DIR: path.join(dir, 'secrets'), SETTINGS_KEY: KEY };
+    expect(readSecrets(env).OPENAI_API_KEY).toBe('sk-legacy-value');
   });
 
-  it('returns {} when nothing was saved', () => {
-    expect(readSecrets({ STUDIO_STATE_DIR: dir })).toEqual({});
-  });
-
-  it('does not leak values when the key is wrong or missing', () => {
-    const env = { STUDIO_STATE_DIR: dir, STUDIO_SETTINGS_KEY: KEY };
-    writeSecret(env, 'OPENAI_API_KEY', 'sk-secret-xyz');
-    for (const bad of [{ STUDIO_SETTINGS_KEY: 'z'.repeat(40) }, {}, { STUDIO_SETTINGS_KEY: 'short' }]) {
+  it('does not touch an existing settings.json, and gives a plain error when the old file cannot be opened', () => {
+    const state = oldState();
+    const secrets = path.join(dir, 'secrets');
+    for (const bad of [{ STUDIO_SETTINGS_KEY: 'z'.repeat(40) }, {}]) {
       let caught: any;
-      try { readSecrets({ STUDIO_STATE_DIR: dir, ...bad }); } catch (error) { caught = error; }
+      try { readSecrets({ STUDIO_STATE_DIR: state, STUDIO_SECRETS_DIR: secrets, ...bad }); } catch (error) { caught = error; }
       expect(caught).toBeInstanceOf(SecretsError);
-      expect(caught.message).not.toContain('sk-secret-xyz');
+      expect(caught.message).not.toContain('sk-legacy-value');
+      expect(fs.existsSync(path.join(state, 'secrets.enc'))).toBe(true);
     }
-  });
-
-  it('refuses to save without a long enough key', () => {
-    expect(() => writeSecret({ STUDIO_STATE_DIR: dir, STUDIO_SETTINGS_KEY: 'short' }, 'A', 'b')).toThrow(SecretsError);
-    expect(fs.existsSync(path.join(dir, 'secrets.enc'))).toBe(false);
-  });
-
-  it('writes the documented file shape (v, 16-byte salt and nonce)', () => {
-    const env = { STUDIO_STATE_DIR: dir, STUDIO_SETTINGS_KEY: KEY };
-    writeSecret(env, 'FB_PAGE_ID', '123');
-    const box = JSON.parse(fs.readFileSync(path.join(dir, 'secrets.enc'), 'utf8'));
-    expect(box.v).toBe(1);
-    expect(Buffer.from(box.salt, 'base64')).toHaveLength(16);
-    expect(Buffer.from(box.nonce, 'base64')).toHaveLength(16);
+    writeSecret({ STUDIO_SECRETS_DIR: secrets }, 'A', 'b');
+    expect(readSecrets({ STUDIO_STATE_DIR: state, STUDIO_SECRETS_DIR: secrets })).toEqual({ A: 'b' });
+    expect(fs.existsSync(path.join(state, 'secrets.enc'))).toBe(true);
   });
 });

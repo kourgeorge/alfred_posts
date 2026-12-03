@@ -35,8 +35,10 @@ npm run test:browser   # browser tests (needs Playwright browsers)
 - `scripts/`: `deploy.sh`, the one command that updates the server.
 
 `.env.example` lists the settings the server reads. The main ones are `STUDIO_PASSWORD`,
-`SESSION_SECRET`, `STUDIO_SETTINGS_KEY` and `STUDIO_GATEWAY_URL`. Data is kept in `data/`
-(`state.json`, previews, uploads, `secrets.enc`); it is ignored by git.
+`SESSION_SECRET` and `STUDIO_GATEWAY_URL`. Data is kept in `data/`
+(`state.json`, previews, uploads); it is ignored by git. Keys saved in Settings are kept as plain JSON in
+`secrets/settings.json` (mode 600, ignored by git). An old `data/secrets.enc` is moved there once at start
+(if `STUDIO_SETTINGS_KEY` is still set to open it), then renamed to `secrets.enc.migrated`.
 
 ## What you can do
 
@@ -47,7 +49,7 @@ npm run test:browser   # browser tests (needs Playwright browsers)
   draft for you to review or publishes by itself.
 - Edit the AI prompts, and choose one shared OpenAI model from a fresh list. Another
   OpenAI-compatible server (for example LiteLLM) can be used by setting its address in Settings.
-- Replace credentials in Settings. They are saved encrypted on the server and are never shown again.
+- Replace credentials in Settings. They are saved on the server in `secrets/settings.json`; press Show to see a saved key.
 - Use **Test connection** in the Facebook and Instagram settings to check the token, the page and the
   permissions.
 

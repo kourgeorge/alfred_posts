@@ -204,12 +204,14 @@ describe('saved keys', () => {
   const key = 'k'.repeat(40);
 
   it('lists names of keys that are set (server settings and saved), and only approved names can be saved', async () => {
-    const { call, login, dir } = await makeApp({ env: { STUDIO_SETTINGS_KEY: key, OPENAI_API_KEY: 'sk-test', UNRELATED_SECRET: 'x', IG_USER_ID: '' } });
+    const { call, login, env } = await makeApp({ env: { OPENAI_API_KEY: 'sk-test', UNRELATED_SECRET: 'x', IG_USER_ID: '' } });
     const token = await login();
     expect((await call('/api/secrets/TAVILY_API_KEY', { method: 'PUT', token, value: { value: 'tvly-123' } })).statusCode).toBe(204);
     const names = (await call('/api/secrets', { token })).json().secrets.map((s: any) => s.name).sort();
     expect(names).toEqual(['OPENAI_API_KEY', 'TAVILY_API_KEY']);
-    expect(fs.readFileSync(path.join(dir, 'secrets.enc'), 'utf8')).not.toContain('tvly-123');
+    const file = path.join(env.STUDIO_SECRETS_DIR!, 'settings.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ TAVILY_API_KEY: 'tvly-123' });
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     for (const name of ['GITHUB_TOKEN', 'INITIAL_HISTORY', '%2e%2e'])
       expect((await call(`/api/secrets/${name}`, { method: 'PUT', token, value: { value: 'x' } })).statusCode, name).toBe(404);
     for (const value of [{}, { value: '  ' }, { value: 5 }])
@@ -218,11 +220,17 @@ describe('saved keys', () => {
     expect((await call('/api/secrets/OPENAI_API_KEY', { method: 'PUT', token, value: { value: 'x'.repeat(100001) } })).statusCode).toBe(413);
   });
 
-  it('saving needs STUDIO_SETTINGS_KEY', async () => {
-    const { call, login } = await makeApp();
-    const response = await call('/api/secrets/OPENAI_API_KEY', { method: 'PUT', token: await login(), value: { value: 'sk-1' } });
-    expect(response.statusCode).toBe(503);
-    expect(response.json().error).toMatch(/STUDIO_SETTINGS_KEY/);
+  it('Show: the value route needs a login, gives the saved value over the server one, and hides internal names', async () => {
+    const { call, login } = await makeApp({ env: { OPENAI_API_KEY: 'sk-from-env', TAVILY_API_KEY: 'tv-env' } });
+    expect((await call('/api/secrets/OPENAI_API_KEY/value')).statusCode).toBe(401);
+    const token = await login();
+    expect((await call('/api/secrets/OPENAI_API_KEY/value', { token })).json()).toEqual({ value: 'sk-from-env' });
+    await call('/api/secrets/OPENAI_API_KEY', { method: 'PUT', token, value: { value: 'sk-saved' } });
+    expect((await call('/api/secrets/OPENAI_API_KEY/value', { token })).json()).toEqual({ value: 'sk-saved' });
+    expect((await call('/api/secrets/TAVILY_API_KEY/value', { token })).json()).toEqual({ value: 'tv-env' });
+    expect((await call('/api/secrets/FB_PAGE_ID/value', { token })).json()).toEqual({ value: '' });
+    for (const name of ['STUDIO_PASSWORD', 'SESSION_SECRET'])
+      expect((await call(`/api/secrets/${name}/value`, { token })).statusCode, name).toBe(404);
   });
 });
 

@@ -1,5 +1,12 @@
 // English message keys map to Hebrew and Arabic, in that order.
 export const translations: Record<string, [string, string]> = {
+  "Credentials travel over a secure connection and are saved on your own server.": ["פרטי הגישה עוברים בחיבור מאובטח ונשמרים בשרת שלכם.", "تنتقل بيانات الاعتماد عبر اتصال آمن وتُحفظ على خادمك."],
+  "They’re never saved in this website. Press Show to see a saved key. To change a key, simply enter a replacement.": ["הן לא נשמרות באתר הזה. לחצו על הצגה כדי לראות מפתח שמור. כדי לשנות מפתח, הזינו מפתח חדש.", "لا تُحفظ في هذا الموقع. اضغط إظهار لرؤية مفتاح محفوظ. لتغيير مفتاح، أدخل بديلاً."],
+  "Show reveals the saved key or token.": ["הצגה חושפת את המפתח או האסימון השמור.", "يكشف زر الإظهار المفتاح أو الرمز المحفوظ."],
+  "Show {label}": ["הצגת {label}", "إظهار {label}"],
+  "Hide {label}": ["הסתרת {label}", "إخفاء {label}"],
+  "Paste a replacement to change a key. Press Show to see the saved key.": ["הדביקו מפתח חדש כדי לשנות. לחצו על הצגה כדי לראות את המפתח השמור.", "الصق بديلاً لتغيير المفتاح. اضغط إظهار لرؤية المفتاح المحفوظ."],
+  "Keys are saved as plain text on your own server. Press Show to see one.": ["המפתחות נשמרים כטקסט רגיל בשרת שלכם. לחצו על הצגה כדי לראות אחד.", "تُحفظ المفاتيح كنص عادي على خادمك. اضغط إظهار لرؤية أحدها."],
   "Credentials travel over a secure connection and are saved encrypted on your own server.": ["פרטי הגישה עוברים בחיבור מאובטח ונשמרים מוצפנים בשרת שלכם.", "تنتقل بيانات الاعتماد عبر اتصال آمن وتُحفظ مشفّرة على خادمك الخاص."],
   "Your own server": ["השרת שלכם", "خادمك الخاص"],
   "A new token is checked with Telegram and connected automatically.": ["טוקן חדש נבדק מול טלגרם ומתחבר אוטומטית.", "يُفحص الرمز الجديد لدى تيليغرام ويتصل تلقائيًا."],

@@ -63,7 +63,7 @@ export function loadPreview(id: string): Promise<string | null> {
 export interface BotStatus {
   revision: number; enabled: boolean; users: string[]; model: string;
   bot?: { username: string } | null;
-  token_set: boolean; openai_key_set: boolean; settings_key_set: boolean;
+  token_set: boolean; openai_key_set: boolean;
   connected?: boolean; webhook_elsewhere?: boolean; telegram_error?: string;
   last_error?: string; last_error_at?: string; pending_updates?: number;
 }
@@ -71,6 +71,14 @@ export const telegramStatus = (): Promise<BotStatus> => api<BotStatus>('/telegra
 export const saveTelegram = (value: Record<string, unknown>): Promise<BotStatus> =>
   api<BotStatus>('/telegram', { method: 'PUT', body: JSON.stringify(value) });
 export const connectTelegram = (): Promise<BotStatus> => api<BotStatus>('/telegram/connect', { method: 'POST' });
+
+/** The value of one saved key, for the Show button (signed-in only). */
+export async function secretValue(name: string): Promise<string> {
+  return (await api<{ value: string }>(`/secrets/${name}/value`)).value;
+}
+export async function telegramValue(name: string): Promise<string> {
+  return (await api<{ value: string }>(`/telegram/${name}/value`)).value;
+}
 
 /** The names of the credentials that are saved (never their values). */
 export async function secretsStatus(): Promise<Set<string>> {

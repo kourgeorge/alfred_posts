@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
 import type { SourceKind } from '../../lib/state.ts';
-import { saveSecrets, saveTelegram, telegramStatus, type BotStatus } from '../api.ts';
+import { saveSecrets, saveTelegram, secretValue, telegramStatus, type BotStatus } from '../api.ts';
 import { changedValues, checkConnectionValues, checkKind, checkText, openaiTestText, parseDriveFolder, SOURCE_NAME_ERROR } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
@@ -146,6 +146,8 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
   // What the owner typed: settings only once they differ from what is saved; replacement keys as typed.
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [shown, setShown] = useState<Record<string, boolean>>({});
+  // The saved value fetched by Show (never sent back when saving).
+  const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [added, setAdded] = useState<Set<string>>(new Set());
@@ -161,16 +163,24 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
         inputMode={['FB_PAGE_ID', 'IG_USER_ID'].includes(name) ? 'numeric' : undefined} autoComplete="off" disabled={blocked}
         onChange={e => setTyped(prev => ({ ...prev, [name]: e.target.value }))} />
     </>);
+  async function toggle(id: string, name: string, show: boolean) {
+    if (show) { setShown(prev => ({ ...prev, [id]: false })); return; }
+    if (!demo && revealed[name] === undefined) {
+      try { const value = await secretValue(name); setRevealed(prev => ({ ...prev, [name]: value })); }
+      catch (failure) { setError(t(sourceMessage((failure as Error).message))); return; }
+    }
+    setShown(prev => ({ ...prev, [id]: true }));
+  }
   const secret = (id: string, name: string, label: string, placeholder: string): ReactElement => {
     const show = Boolean(shown[id]);
     return (
       <>
         <label htmlFor={id}>{label}</label>
         <div className="secret-input"><input id={id} type={show ? 'text' : 'password'} name={name} placeholder={placeholder} autoComplete="new-password" disabled={blocked}
-          value={typed[name] ?? ''} onChange={e => setTyped(prev => ({ ...prev, [name]: e.target.value }))} />
+          value={typed[name] ?? revealed[name] ?? ''} onChange={e => setTyped(prev => ({ ...prev, [name]: e.target.value }))} />
           <button type="button" className="text-link secret-toggle" data-action="toggle-secret" data-target={id} aria-controls={id} aria-pressed={show} disabled={blocked}
-            aria-label={t(show ? 'Hide {label} replacement' : 'Show {label} replacement', { label: label.toLowerCase() })}
-            onClick={() => setShown(prev => ({ ...prev, [id]: !show }))}>{show ? t('Hide') : t('Show')}</button></div>
+            aria-label={t(show ? 'Hide {label}' : 'Show {label}', { label: label.toLowerCase() })}
+            onClick={() => void toggle(id, name, show)}>{show ? t('Hide') : t('Show')}</button></div>
       </>);
   };
 
@@ -194,7 +204,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
         })().catch(() => toast(t('The OpenAI key was saved, but the Telegram bot still has the old key. Update it in Settings → Telegram bot.'), true));
       }
       setAdded(prev => new Set([...prev, ...Object.keys(values)]));
-      setTyped({}); setShown({});
+      setTyped({}); setShown({}); setRevealed({});
       const changedSettings = Object.fromEntries(Object.entries(values).filter(([name]) => SETTING_FIELDS.includes(name)));
       if (demo && Object.keys(changedSettings).length)
         patchState(s => ({ ...s, connection_settings: { values: { ...s.connection_settings?.values, ...changedSettings }, updated_at: new Date().toISOString() } }));
@@ -214,7 +224,7 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
       <div className="settings-values-info"><div><strong>{t('Saved connection settings')}</strong>
         <p id="settings-values-status">{state.connection_settings?.updated_at ? t('Page, folder and model values from the last worker check: {date}.', { date: formatDate(state.connection_settings.updated_at) })
           : t('Use Refresh saved values to load your page, folder and model settings. Keys and tokens remain private.')}</p>
-        <p>{t('Show reveals only a replacement key or token you type.')}</p></div>
+        <p>{t('Show reveals the saved key or token.')}</p></div>
         <button type="button" className="btn secondary" data-action="refresh-settings" disabled={blocked} onClick={refresh}><Icon name="refresh" /> {t('Refresh saved values')}</button></div>
       <div className="settings-layout">
         <form id="settings-form" className="settings-form" onSubmit={e => void submit(e)}>
@@ -248,8 +258,8 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
         </form>
         <aside className="settings-aside">
           <div className="panel security-note"><span className="lock-tile"><Icon name="lock" /></span><h3>{t('Private by design.')}</h3>
-            <p>{t('Credentials travel over a secure connection and are saved encrypted on your own server.')}</p>
-            <p>{t('They’re never saved in this website or returned to the browser. To change a key, simply enter a replacement.')}</p>
+            <p>{t('Credentials travel over a secure connection and are saved on your own server.')}</p>
+            <p>{t('They’re never saved in this website. Press Show to see a saved key. To change a key, simply enter a replacement.')}</p>
             <div className="soft-note"><Icon name="check" /> {t('No database. No extra account.')}</div></div>
           <div className="panel connection-panel"><span className="eyebrow">{t('YOUR CONNECTION')}</span>
             <h3><Icon name="globe" /> {t('Your own server')}</h3><p className="repo-name">{demo ? t('Demo workspace') : location.host}</p>

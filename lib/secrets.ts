@@ -1,10 +1,8 @@
-// Saved keys and settings. The local secrets store is one encrypted file, STUDIO_STATE_DIR/secrets.enc.
-// Same format as local/secrets.js (and studio/settings.py reads it too):
-// JSON {v, salt, nonce, ct, mac}, base64 values.
-// ct = plaintext XOR a keystream of HMAC-SHA256(enc_key, nonce || counter);
-// mac = HMAC-SHA256(mac_key, salt || nonce || ct). Values are never logged.
-// The key is STUDIO_SETTINGS_KEY (32+ characters). SETTINGS_KEY is also tried
-// when opening, so a file sealed with the old Telegram gateway key still opens.
+// Saved keys and settings. Keys saved from the dashboard are one plain JSON file,
+// secrets/settings.json (folder STUDIO_SECRETS_DIR, which the server sets to <code folder>/secrets; file mode 600).
+// Values are never logged. Older versions kept them in STUDIO_STATE_DIR/secrets.enc (encrypted);
+// that file is opened once with STUDIO_SETTINGS_KEY (or SETTINGS_KEY), copied to settings.json
+// and renamed to secrets.enc.migrated.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,7 +21,8 @@ export class SecretsError extends Error {
   }
 }
 
-const FILE = 'secrets.enc';
+const FILE = 'settings.json';
+const OLD_FILE = 'secrets.enc';
 const MIN_KEY = 32;
 
 const hmac = (key: string | Buffer, ...parts: Buffer[]): Buffer => {
@@ -32,87 +31,82 @@ const hmac = (key: string | Buffer, ...parts: Buffer[]): Buffer => {
   return h.digest();
 };
 
-/** Usable keys from the environment, best first. */
-export function settingsKeys(env: Env): string[] {
-  return ['STUDIO_SETTINGS_KEY', 'SETTINGS_KEY']
-    .map(name => String(env[name] ?? ''))
-    .filter(key => key.length >= MIN_KEY);
-}
+// ---- One-time migration of the old encrypted file (read only) ----
+const oldKeys = (env: Env): string[] => ['STUDIO_SETTINGS_KEY', 'SETTINGS_KEY']
+  .map(name => String(env[name] ?? '')).filter(key => key.length >= MIN_KEY);
 
-function firstKey(env: Env): string {
-  const key = settingsKeys(env)[0];
-  if (!key) throw new SecretsError(503, 'Saving keys from the dashboard needs STUDIO_SETTINGS_KEY (32 or more characters) in the server settings.');
-  return key;
-}
-
-const derive = (key: string, salt: Buffer) => ({ enc: hmac(key, Buffer.from('enc'), salt), mac: hmac(key, Buffer.from('mac'), salt) });
-
-function keystream(enc: Buffer, nonce: Buffer, length: number): Buffer {
-  const blocks: Buffer[] = [];
-  for (let i = 0; i * 32 < length; i++) {
-    const counter = Buffer.alloc(4);
-    counter.writeUInt32BE(i);
-    blocks.push(hmac(enc, nonce, counter));
-  }
-  return Buffer.concat(blocks).subarray(0, length);
-}
-
-const xor = (a: Buffer, b: Buffer): Buffer => Buffer.from(a.map((byte, i) => byte ^ (b[i] ?? 0)));
-const fileOf = (env: Env): string => path.join(path.resolve(String(env.STUDIO_STATE_DIR ?? '')), FILE);
-
-function open(box: Record<string, string>, key: string): Record<string, string> | null {
+function openOld(box: Record<string, string>, key: string): Record<string, string> | null {
   const [salt, nonce, ct, mac] = (['salt', 'nonce', 'ct', 'mac'] as const)
     .map(name => Buffer.from(String(box[name]), 'base64')) as [Buffer, Buffer, Buffer, Buffer];
-  const keys = derive(key, salt);
-  const expected = hmac(keys.mac, salt, nonce, ct);
+  const encKey = hmac(key, Buffer.from('enc'), salt);
+  const macKey = hmac(key, Buffer.from('mac'), salt);
+  const expected = hmac(macKey, salt, nonce, ct);
   if (expected.length !== mac.length || !timingSafeEqual(expected, mac)) return null;
-  return JSON.parse(xor(ct, keystream(keys.enc, nonce, ct.length)).toString('utf8'));
+  const blocks: Buffer[] = [];
+  for (let i = 0; i * 32 < ct.length; i++) {
+    const counter = Buffer.alloc(4);
+    counter.writeUInt32BE(i);
+    blocks.push(hmac(encKey, nonce, counter));
+  }
+  const stream = Buffer.concat(blocks);
+  return JSON.parse(Buffer.from(ct.map((byte, i) => byte ^ (stream[i] ?? 0))).toString('utf8'));
+}
+
+// server.ts sets STUDIO_SECRETS_DIR to <code folder>/secrets when it starts and nothing else is given.
+const fileOf = (env: Env): string => {
+  const dir = String(env.STUDIO_SECRETS_DIR ?? '').trim();
+  if (!dir) throw new SecretsError(503, 'STUDIO_SECRETS_DIR is not set, so keys cannot be saved.');
+  return path.join(path.resolve(dir), FILE);
+};
+
+function writeFileAtomic(target: string, data: Record<string, string>): void {
+  fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+  const tmp = `${target}.tmp-${randomBytes(6).toString('hex')}`;
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, target);
+}
+
+function migrate(env: Env): void {
+  const stateDir = String(env.STUDIO_STATE_DIR ?? '').trim();
+  if (!stateDir || !String(env.STUDIO_SECRETS_DIR ?? '').trim() || fs.existsSync(fileOf(env))) return;
+  const old = path.join(path.resolve(stateDir), OLD_FILE);
+  let raw: string;
+  try {
+    raw = fs.readFileSync(old, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  const failure = new SecretsError(500, 'The old saved keys could not be opened. Check STUDIO_SETTINGS_KEY.');
+  let box: Record<string, string>;
+  try { box = JSON.parse(raw); } catch { throw failure; }
+  for (const key of oldKeys(env)) {
+    try {
+      const secrets = openOld(box, key);
+      if (!secrets) continue;
+      writeFileAtomic(fileOf(env), secrets);
+      fs.renameSync(old, `${old}.migrated`);
+      return;
+    } catch { /* try the next key */ }
+  }
+  throw failure;
 }
 
 /** All saved secrets, or {} when none were saved yet. */
 export function readSecrets(env: Env): Record<string, string> {
-  let raw: string;
+  if (!String(env.STUDIO_SECRETS_DIR ?? '').trim()) return {};
+  migrate(env);
   try {
-    raw = fs.readFileSync(fileOf(env), 'utf8');
+    return JSON.parse(fs.readFileSync(fileOf(env), 'utf8'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    throw error;
+    throw new SecretsError(500, 'The saved keys could not be read.');
   }
-  const keys = settingsKeys(env);
-  if (!keys.length) firstKey(env); // throws the 503 message
-  let box: Record<string, string>;
-  try {
-    box = JSON.parse(raw);
-  } catch {
-    throw new SecretsError(500, 'The saved keys could not be opened. Check STUDIO_SETTINGS_KEY.');
-  }
-  for (const key of keys) {
-    try {
-      const secrets = open(box, key);
-      if (secrets) return secrets;
-    } catch { /* try the next key */ }
-  }
-  throw new SecretsError(500, 'The saved keys could not be opened. Check STUDIO_SETTINGS_KEY.');
 }
 
 /** Save one value (the file is replaced atomically). */
 export function writeSecret(env: Env, name: string, value: string): void {
-  const key = firstKey(env);
-  const secrets = { ...readSecrets(env), [name]: value };
-  const salt = randomBytes(16);
-  const nonce = randomBytes(16);
-  const { enc, mac } = derive(key, salt);
-  const plain = Buffer.from(JSON.stringify(secrets), 'utf8');
-  const ct = xor(plain, keystream(enc, nonce, plain.length));
-  const box = {
-    v: 1, salt: salt.toString('base64'), nonce: nonce.toString('base64'), ct: ct.toString('base64'),
-    mac: hmac(mac, salt, nonce, ct).toString('base64'),
-  };
-  const target = fileOf(env);
-  fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-  const tmp = `${target}.tmp-${randomBytes(6).toString('hex')}`;
-  fs.writeFileSync(tmp, JSON.stringify(box), { mode: 0o600 });
-  fs.renameSync(tmp, target);
+  writeFileAtomic(fileOf(env), { ...readSecrets(env), [name]: value });
 }
 
 // ---- The settings the studio reads ----
@@ -132,9 +126,8 @@ export const SECRET_NAMES = [
 
 export const DEFAULT_MODEL = 'gpt-4.1-mini';
 
-/** The keys saved in the dashboard (STUDIO_STATE_DIR/secrets.enc), limited to the known names. */
+/** The keys saved in the dashboard (secrets/settings.json), limited to the known names. */
 export function readSavedKeys(env: Env): Record<string, string> {
-  if (!String(env.STUDIO_STATE_DIR ?? '').trim()) return {};
   const saved = readSecrets(env);
   return Object.fromEntries(Object.entries(saved).filter(([name, value]) => SECRET_NAMES.includes(name) && value)
     .map(([name, value]) => [name, String(value)]));

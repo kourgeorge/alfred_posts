@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react';
-import { connectTelegram, saveTelegram, type BotStatus } from '../api.ts';
+import { connectTelegram, saveTelegram, telegramValue, type BotStatus } from '../api.ts';
 import { botChanges, botStatusText } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t, number } from '../i18n/i18n.ts';
@@ -8,15 +8,30 @@ import { formatDate } from '../lib/utils.ts';
 
 function KeyField({ id, name, label, set, placeholder, off }: { id: string; name: string; label: string; set: boolean; placeholder: string; off: boolean }): ReactElement {
   const [show, setShow] = useState(false);
+  const [value, setValue] = useState('');
+  const [fetched, setFetched] = useState('');
+  const toggle = async () => {
+    if (!show && !value) {
+      try { const got = await telegramValue(name); setValue(got); setFetched(got); } catch { return; }
+    }
+    setShow(!show);
+  };
   return (
     <>
       <div className="bot-key"><label htmlFor={id}>{label}</label>
         <span className={`secret-state ${set ? 'set' : ''}`}>{set ? t('Configured') : t('Not configured')}</span><span className="visually-hidden">{label}</span></div>
-      <div className="secret-input"><input id={id} type={show ? 'text' : 'password'} name={name} dir="ltr" placeholder={placeholder} autoComplete="new-password" disabled={off} />
+      <div className="secret-input"><input id={id} type={show ? 'text' : 'password'} name={name} dir="ltr" placeholder={placeholder} autoComplete="new-password" disabled={off}
+        value={value} data-revealed={fetched} onChange={e => setValue(e.target.value)} />
         <button type="button" className="text-link secret-toggle" data-action="toggle-secret" data-target={id} aria-controls={id} aria-pressed={show} disabled={off}
-          aria-label={t(show ? 'Hide {label} replacement' : 'Show {label} replacement', { label: label.toLowerCase() })} onClick={() => setShow(!show)}>{show ? t('Hide') : t('Show')}</button></div>
+          aria-label={t(show ? 'Hide {label}' : 'Show {label}', { label: label.toLowerCase() })} onClick={() => void toggle()}>{show ? t('Hide') : t('Show')}</button></div>
     </>
   );
+}
+
+/** What was typed in a key field; empty when it is just the saved value that Show fetched. */
+function changed(form: HTMLFormElement, name: string): string {
+  const input = form.elements.namedItem(name) as HTMLInputElement;
+  return input.value === input.dataset.revealed ? '' : input.value;
 }
 
 function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
@@ -33,7 +48,7 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
     const data = new FormData(event.currentTarget);
     try {
       const value = botChanges(bot, { users: String(data.get('users')), model: String(data.get('model')),
-        token: String(data.get('TELEGRAM_BOT_TOKEN')), openai: String(data.get('OPENAI_API_KEY')) });
+        token: changed(event.currentTarget, 'TELEGRAM_BOT_TOKEN'), openai: changed(event.currentTarget, 'OPENAI_API_KEY') });
       setBusy(true); setError('');
       setBot(await saveTelegram(value));
       setBusy(false);
@@ -74,18 +89,17 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
           {models.map(id => <option key={id} value={id}>{id}</option>)}</select>
         <p className="field-hint">{t('Captions still follow your saved Photo and Video instructions.')} <button type="button" className="text-link" data-action="settings-view" data-view="model" disabled={off} onClick={onModel}>{t('Refresh the model list')} <Icon name="chevron" /></button></p>
       </section>
-      <section className="panel"><div className="section-title"><div><h2>{t('Bot keys')}</h2><p>{t('Paste a replacement to change a key. Blank fields keep the saved key.')}</p></div></div>
+      <section className="panel"><div className="section-title"><div><h2>{t('Bot keys')}</h2><p>{t('Paste a replacement to change a key. Press Show to see the saved key.')}</p></div></div>
         <KeyField id="bot-token" name="TELEGRAM_BOT_TOKEN" label={t('Bot token')} set={bot.token_set} placeholder={t('Paste a new token from @BotFather')} off={off} />
         <p className="field-hint">{t('A new token is checked with Telegram and connected automatically.')}</p>
         <KeyField id="bot-openai" name="OPENAI_API_KEY" label={t('OpenAI API key for the bot')} set={bot.openai_key_set} placeholder={t('Paste a new OpenAI API key')} off={off} />
         <p className="field-hint">{t('Saving a new OpenAI key in Connections also updates this one.')}</p>
-        {!bot.settings_key_set && <p className="form-error">{t('Saving keys here needs the gateway secret SETTINGS_KEY. Other settings can still be saved.')}</p>}
       </section>
       <div id="bot-error" className="form-error" role="alert">{error}</div>
       <div className="settings-save"><span><Icon name="lock" /> {t('Changes apply to the next message.')}</span><button type="submit" className="btn primary" disabled={off}><Icon name="check" /> {t('Save bot settings')}</button></div></form>
       <aside className="settings-aside"><div className="panel security-note"><span className="lock-tile"><Icon name="lock" /></span><h3>{t('Nothing posts without you.')}</h3>
         <p>{t('The bot suggests a caption and a time. A post is saved, scheduled or published only after you tap Approve in Telegram.')}</p>
-        <p>{t('Keys are encrypted by your gateway and saved in your private repository. They’re never returned to this page.')}</p></div>
+        <p>{t('Keys are saved as plain text on your own server. Press Show to see one.')}</p></div>
         <div className="plain-note"><Icon name="info" /> {t('Telegram lets bots download files up to 20 MB. Upload larger videos here in Create a post.')}</div></aside></div>
   );
 }

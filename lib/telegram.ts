@@ -6,10 +6,10 @@
 //
 // Nothing changes in the studio without an Approve tap. The bot answers only the Telegram accounts
 // that are allowed, in private chats.
-import { createHash, randomUUID, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { createHash, randomUUID, createDecipheriv } from 'node:crypto';
 import { UPLOAD_CHUNK, parseJson, uploadManifest, HttpError } from './auth.ts';
 import { validateCommand } from './state.ts';
-import { type Env, settingsKeys } from './secrets.ts';
+import { type Env } from './secrets.ts';
 import { ACCURACY, CAPTION_STYLES, openaiBaseUrl } from './openai.ts';
 import { postTypePrompt, TYPES, wallClock, zonedTime } from './schedule.ts';
 import { readLimited, parseIso } from './util.ts';
@@ -803,8 +803,7 @@ export async function handleTelegram(deps: BotDeps, request: { method: string; h
 
 // ---- Telegram settings (Settings > Telegram) ----
 // Telegram bot settings managed from the dashboard (Settings -> Telegram bot), port of gateway/telegram-settings.js.
-// Stored in telegram/settings.json. The bot token and the OpenAI key are encrypted (AES-GCM) with
-// STUDIO_SETTINGS_KEY (the old SETTINGS_KEY also opens existing files) and are never returned to a browser.
+// Stored in telegram/settings.json as plain JSON. The keys are only returned to a signed-in browser (Show).
 // Saved values take priority over server variables of the same name.
 
 const FILE = 'telegram/settings.json';
@@ -834,20 +833,12 @@ export interface SettingsDeps {
   log?: (...text: unknown[]) => void;
 }
 
+// Older versions saved the two keys encrypted ({iv, data}); those are still opened, new ones are plain.
 const aesKey = (key: string): Buffer => createHash('sha256').update(key).digest();
 
-function seal(env: Env, value: string): { iv: string; data: string } {
-  const key = settingsKeys(env)[0];
-  if (!key) throw new HttpError(503, 'Saving keys from the dashboard needs STUDIO_SETTINGS_KEY (32 or more characters) in the server settings.');
-  const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', aesKey(key), iv);
-  const data = Buffer.concat([cipher.update(value, 'utf8'), cipher.final(), cipher.getAuthTag()]);
-  return { iv: iv.toString('base64'), data: data.toString('base64') };
-}
-
-function open(env: Env, sealed: { iv: string; data: string }): string {
+function openOld(env: Env, sealed: { iv: string; data: string }): string {
   const bytes = Buffer.from(sealed.data, 'base64');
-  for (const key of settingsKeys(env)) {
+  for (const key of ['STUDIO_SETTINGS_KEY', 'SETTINGS_KEY'].map(name => String(env[name] ?? '')).filter(key => key.length >= 32)) {
     try {
       const decipher = createDecipheriv('aes-256-gcm', aesKey(key), Buffer.from(sealed.iv, 'base64'));
       decipher.setAuthTag(bytes.subarray(bytes.length - 16));
@@ -855,6 +846,18 @@ function open(env: Env, sealed: { iv: string; data: string }): string {
     } catch { /* try the next key */ }
   }
   throw new Error('Cannot open.');
+}
+
+/** The saved keys as plain text. */
+function plainSecrets(env: Env, saved: Json, log: (...text: unknown[]) => void): Record<string, string> {
+  const secrets: Record<string, string> = {};
+  for (const name of SECRET_FIELDS) {
+    const value = saved.secrets?.[name];
+    if (!value) continue;
+    if (typeof value === 'string') { secrets[name] = value; continue; }
+    try { secrets[name] = openOld(env, value); } catch { log('Telegram setting could not be opened', name); }
+  }
+  return secrets;
 }
 
 async function read(deps: SettingsDeps): Promise<{ saved: Json; sha: string | undefined }> {
@@ -868,11 +871,7 @@ const userList = (value: unknown): string[] => String(value ?? '').split(',').ma
 export async function botSettings(deps: SettingsDeps): Promise<BotSettings> {
   const { env } = deps;
   const { saved } = await read(deps);
-  const secrets: Record<string, string> = {};
-  for (const name of SECRET_FIELDS) {
-    if (!saved.secrets?.[name]) continue;
-    try { secrets[name] = open(env, saved.secrets[name]); } catch { (deps.log ?? console.error)('Telegram setting could not be decrypted', name); }
-  }
+  const secrets = plainSecrets(env, saved, deps.log ?? console.error);
   return {
     enabled: saved.enabled !== false,
     users: saved.users ? (saved.users as unknown[]).map(String) : userList(env.TELEGRAM_ALLOWED_USER_IDS),
@@ -904,7 +903,7 @@ export async function telegramStatus(origin: string, deps: SettingsDeps): Promis
   const settings = await botSettings(deps);
   const status: Json = { enabled: settings.enabled, users: settings.users, model: settings.model, revision: settings.revision,
     token_set: Boolean(settings.token), openai_key_set: Boolean(settings.openaiKey),
-    webhook_secret_set: Boolean(env.TELEGRAM_WEBHOOK_SECRET), settings_key_set: settingsKeys(env).length > 0,
+    webhook_secret_set: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
     bot: null, connected: false, pending_updates: 0, last_error: null, last_error_at: null };
   if (!settings.token) return status;
   try {
@@ -943,14 +942,14 @@ function validate(value: any): Json {
 export async function saveTelegram(origin: string, deps: SettingsDeps, input: unknown): Promise<Json> {
   const value = validate(input);
   if (value.TELEGRAM_BOT_TOKEN) await settingsTelegram(deps, value.TELEGRAM_BOT_TOKEN, 'getMe');
-  const sealed: Json = {};
-  for (const name of SECRET_FIELDS) if (value[name]) sealed[name] = seal(deps.env, value[name]);
+  const fresh: Json = {};
+  for (const name of SECRET_FIELDS) if (value[name]) fresh[name] = value[name];
   for (let attempt = 0; attempt < 4; attempt++) {
     const { saved, sha } = await read(deps);
     if ((saved.revision ?? 0) !== value.revision)
       throw new HttpError(409, 'These settings changed in another session. Reload them and try again.');
     const next: Json = { ...saved, revision: value.revision + 1, updated_at: new Date().toISOString(),
-      secrets: { ...saved.secrets, ...sealed } };
+      secrets: { ...plainSecrets(deps.env, saved, deps.log ?? console.error), ...fresh } };
     for (const name of ['enabled', 'users', 'model']) if (value[name] !== undefined) next[name] = value[name];
     if (value.OPENAI_BASE_URL !== undefined) next.openai_base = value.OPENAI_BASE_URL.trim();
     if (await deps.store.writeText(FILE, JSON.stringify(next), sha)) {

@@ -542,7 +542,7 @@ describe('Settings: Telegram bot', () => {
       expect((await w.api(url, null, { method, value: method === 'PUT' ? {} : undefined })).statusCode).toBe(401);
     const token = await w.login();
     const status = (await w.api('/api/telegram', token)).json();
-    expect([status.enabled, status.users, status.token_set, status.openai_key_set, status.settings_key_set]).toEqual([true, [String(OWNER), '2002'], true, true, true]);
+    expect([status.enabled, status.users, status.token_set, status.openai_key_set]).toEqual([true, [String(OWNER), '2002'], true, true]);
     const text = JSON.stringify(status);
     expect(text).not.toMatch(/secret-bot-token|private-ai-key/);
     expect(text).not.toContain(SECRET);
@@ -569,15 +569,12 @@ describe('Settings: Telegram bot', () => {
     expect(w.sent.at(-1)!.text).toMatch(/paused/);
   });
 
-  it('a new bot token and OpenAI key are checked, encrypted at rest, used by the bot, and connect the webhook', async () => {
+  it('a new bot token and OpenAI key are checked, saved as plain JSON, used by the bot, and connect the webhook', async () => {
     const w = await world({ ai: [said('Using the saved key')] });
     const token = await w.login();
     const newToken = '999999:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
     for (const bad of [{ TELEGRAM_BOT_TOKEN: 'not-a-token' }, { OPENAI_API_KEY: 'short' }, { users: ['abc'] }, { model: 'bad model!' }, { extra: true }])
       expect((await w.api('/api/telegram', token, { method: 'PUT', value: { revision: 0, ...bad } })).statusCode, JSON.stringify(bad)).toBe(400);
-    delete w.env.STUDIO_SETTINGS_KEY;
-    expect((await w.api('/api/telegram', token, { method: 'PUT', value: { revision: 0, TELEGRAM_BOT_TOKEN: newToken } })).statusCode).toBe(503);
-    w.env.STUDIO_SETTINGS_KEY = SETTINGS_KEY;
     const saved = await w.api('/api/telegram', token, { method: 'PUT', value: { revision: 0, TELEGRAM_BOT_TOKEN: newToken, OPENAI_API_KEY: 'sk-new-dashboard-key-1234567890' } });
     expect(saved.statusCode).toBe(200);
     const status = saved.json();
@@ -585,20 +582,22 @@ describe('Settings: Telegram bot', () => {
     const hook = w.sent.find(m => m.method === 'setWebhook' && m.token === newToken)!;
     expect([hook.url, hook.secret_token]).toEqual(['https://gateway.example/telegram/webhook', SECRET]);
     const stored = fs.readFileSync(path.join(w.dir, 'telegram', 'settings.json'), 'utf8');
-    expect(stored).not.toContain(newToken);
-    expect(stored).not.toContain('sk-new-dashboard-key');
+    expect(JSON.parse(stored).secrets).toEqual({ TELEGRAM_BOT_TOKEN: newToken, OPENAI_API_KEY: 'sk-new-dashboard-key-1234567890' });
+    // Show: only for a signed-in owner.
+    expect((await w.api('/api/telegram/TELEGRAM_BOT_TOKEN/value', null)).statusCode).toBe(401);
+    expect((await w.api('/api/telegram/TELEGRAM_BOT_TOKEN/value', token)).json()).toEqual({ value: newToken });
+    expect((await w.api('/api/telegram/OPENAI_API_KEY/value', token)).json()).toEqual({ value: 'sk-new-dashboard-key-1234567890' });
+    expect((await w.api('/api/telegram/STUDIO_PASSWORD/value', token)).statusCode).toBe(404);
     await w.webhook(message({ text: 'hello' }));
     expect(w.openai.map(r => r.authorization)).toEqual(['Bearer sk-new-dashboard-key-1234567890']);
     expect(w.sent.some(m => m.token === newToken && m.method === 'sendMessage' && m.text === 'Using the saved key')).toBe(true);
   });
 
-  it('opens settings sealed with the old SETTINGS_KEY, and connects with the saved token', async () => {
+  it('connects with the saved token', async () => {
     const w = await world({ env: { STUDIO_SETTINGS_KEY: '', SETTINGS_KEY: SETTINGS_KEY } });
     const token = await w.login();
     const saved = await w.api('/api/telegram', token, { method: 'PUT', value: { revision: 0, OPENAI_API_KEY: 'sk-sealed-with-old-key-123456' } });
     expect(saved.statusCode).toBe(200);
-    // Now the new name is set: the old file still opens.
-    w.env.STUDIO_SETTINGS_KEY = 'n'.repeat(40);
     const connect = await w.api('/api/telegram/connect', token, { method: 'POST' });
     expect(connect.statusCode).toBe(200);
     expect(w.sent.find(m => m.method === 'setWebhook')!.token).toBe('123:secret-bot-token');

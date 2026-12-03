@@ -104,9 +104,30 @@ describe('Settings page', () => {
     await waitFor(() => expect(document.querySelector('#settings-error')?.textContent).toBe('Change a setting or enter a replacement credential to save.'));
     const key = screen.getByLabelText('API key') as HTMLInputElement;
     expect(key.type).toBe('password');
-    fireEvent.click(screen.getByRole('button', { name: 'Show api key replacement' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show api key' }));
     expect(key.type).toBe('text');
-    expect(screen.getByRole('button', { name: 'Hide api key replacement' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Hide api key' })).toBeTruthy();
+  });
+
+  it('Show puts the saved key in the field, Hide hides it again, and the key is not sent back on save', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push(`${init?.method ?? 'GET'} ${url}`);
+      if (url === '/api/secrets') return new Response(JSON.stringify({ secrets: [{ name: 'OPENAI_API_KEY' }] }));
+      if (url === '/api/secrets/OPENAI_API_KEY/value') return new Response(JSON.stringify({ value: 'sk-real-saved-value' }));
+      return new Response(JSON.stringify({}));
+    }));
+    inStudio(fakeStudio(demoState(), { demo: false }), <Settings />);
+    const key = screen.getByLabelText('API key') as HTMLInputElement;
+    expect(key.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Show api key' }));
+    await waitFor(() => expect(key.value).toBe('sk-real-saved-value'));
+    expect(key.type).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide api key' }));
+    expect(key.type).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: /Save credentials/ }));
+    await waitFor(() => expect(document.querySelector('#settings-error')?.textContent).toBe('Change a setting or enter a replacement credential to save.'));
+    expect(calls.filter(call => call.startsWith('PUT'))).toEqual([]);
   });
 
   it('saves a changed setting in the demo without contacting a server', async () => {
@@ -182,7 +203,7 @@ describe('Settings page', () => {
   });
 
   it('loads the Telegram bot from the server and sends only the changed users', async () => {
-    const bot = { revision: 3, enabled: true, users: ['111'], model: '', token_set: true, openai_key_set: true, settings_key_set: true, connected: true, bot: { username: 'alfred_bot' } };
+    const bot = { revision: 3, enabled: true, users: ['111'], model: '', token_set: true, openai_key_set: true, connected: true, bot: { username: 'alfred_bot' } };
     const sent: unknown[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (url === '/api/secrets') return new Response(JSON.stringify({ secrets: [] }));
