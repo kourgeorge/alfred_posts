@@ -1,7 +1,7 @@
 // @ts-nocheck -- browser tests are written loosely (page.evaluate callbacks, sample state); running them is the check.
 import { test, expect } from '@playwright/test';
 
-// Opt-in read-only production check. Supply STUDIO_PASSWORD (and STUDIO_LIVE_URL, default the local server on port 8787) through the environment.
+// Opt-in read-only production check. Supply STUDIO_PASSWORD (and STUDIO_LIVE_URL, default the local server on port 9470) through the environment.
 // No post, schedule, or service secret is modified. STUDIO_PROMPT_SAVE_CHECK also
 // saves one prompt with its existing text to verify the full worker round trip.
 test('live login, private drafts and credential status',async({page})=> {
@@ -9,7 +9,7 @@ test('live login, private drafts and credential status',async({page})=> {
   const errors=[];page.on('pageerror',error=>errors.push(error.name));
   const password=process.env.STUDIO_PASSWORD;
   expect(Boolean(password),'STUDIO_PASSWORD must be configured').toBeTruthy();
-  await page.goto(process.env.STUDIO_LIVE_URL ?? 'http://127.0.0.1:8787/');
+  await page.goto(process.env.STUDIO_LIVE_URL ?? 'http://127.0.0.1:9470/');
   await expect(page.getByRole('heading',{name:'A space of your own.'})).toBeVisible();
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Open studio'}).click();
