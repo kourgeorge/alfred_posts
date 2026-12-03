@@ -27,7 +27,7 @@ describe('project layout', () => {
     expect(files.filter((f) => !f.includes('/')).sort()).toEqual(['.env.example', '.gitignore', 'README.md',
       'package-lock.json', 'package.json', 'server.ts', 'tsconfig.json', 'vite.config.ts', 'vitest.config.ts']);
     const folders = new Set(files.filter((f) => f.includes('/')).map((f) => f.split('/')[0]));
-    expect([...folders].sort()).toEqual(['.github', 'config', 'deploy', 'lib', 'test', 'web']);
+    expect([...folders].sort()).toEqual(['.github', 'config', 'deploy', 'lib', 'scripts', 'test', 'web']);
     expect(files.filter((f) => /\.tsx?$/.test(f) && !/^(lib|web|test)\//.test(f)).sort())
       .toEqual(['server.ts', 'vite.config.ts', 'vitest.config.ts']);
     for (const name of ['prompts.json', 'caption_styles.json']) expect(fs.existsSync(path.join(root, 'config', name))).toBe(true);
@@ -94,7 +94,36 @@ describe('project layout', () => {
   });
 
   it('the README update steps match the app', () => {
-    expect(text('README.md')).toContain('git pull && npm ci && npm run build && sudo systemctl restart alfred-web');
+    expect(text('README.md')).toContain('scripts/deploy.sh');
+  });
+});
+
+describe('scripts/deploy.sh', () => {
+  const file = path.join(root, 'scripts', 'deploy.sh');
+  const script = () => fs.readFileSync(file, 'utf8');
+  const commands = () => script().split('\n').filter((l) => !l.trim().startsWith('#'));
+
+  it('is executable and has valid bash syntax', () => {
+    expect(fs.statSync(file).mode & 0o111).toBeGreaterThan(0);
+    expect(spawnSync('bash', ['-n', file]).status).toBe(0);
+  });
+
+  it('has its body in main(), called on the last line', () => {
+    expect(script()).toContain('set -euo pipefail');
+    expect(script()).toMatch(/^main\(\) \{$/m);
+    const lines = script().trimEnd().split('\n');
+    expect(lines[lines.length - 1]).toBe('main "$@"; exit');
+  });
+
+  it('runs pull, ci, build and restart in order', () => {
+    const body = commands().join('\n');
+    const at = ['git pull --ff-only', 'npm ci', 'npm run build', 'sudo systemctl restart alfred-web'].map((s) => body.indexOf(s));
+    expect(at.every((n) => n >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  });
+
+  it('never mentions data/ or secrets/ in a command', () => {
+    expect(commands().join('\n')).not.toMatch(/\b(data|secrets)\//);
   });
 });
 

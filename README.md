@@ -32,6 +32,7 @@ npm run test:browser   # browser tests (needs Playwright browsers)
 - `config/`: `prompts.json` and `caption_styles.json`, the built-in AI prompts and caption styles.
 - `test/`: all tests (`test/*.test.ts`); the browser tests are in `test/browser/`.
 - `deploy/`: the server file: `alfred-web.service` (systemd).
+- `scripts/`: `deploy.sh`, the one command that updates the server.
 
 `.env.example` lists the settings the server reads. The main ones are `STUDIO_PASSWORD`,
 `SESSION_SECRET`, `STUDIO_SETTINGS_KEY` and `STUDIO_GATEWAY_URL`. Data is kept in `data/`
@@ -118,17 +119,18 @@ It needs Node 22.18 or newer (for running `.ts` files directly).
 First time (put your settings in `secrets/studio.env`, start from `.env.example`):
 
 ```
-npm ci && npm run build
-sudo cp deploy/alfred-web.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now alfred-web
 sudo ufw allow 9470/tcp   # only if ufw is on
+scripts/deploy.sh         # installs the service the first time
 ```
 
-Update:
+Make sure the Caddy block above is in place too.
+
+Update (the same command):
 
 ```
-git pull && npm ci && npm run build && sudo systemctl restart alfred-web
+scripts/deploy.sh
 ```
 
-After this change the service file changed too (it now runs `node server.ts`), so the first update
-also needs `sudo cp deploy/alfred-web.service /etc/systemd/system/alfred-web.service && sudo systemctl daemon-reload`
-before the restart.
+It checks Node, pulls, runs `npm ci` and `npm run build`, installs the service file if it
+changed, restarts `alfred-web` and waits for the site to answer. It may ask for the sudo password.
+It stops if there are local changes in the folder. It never touches `data/` or `secrets/`.
