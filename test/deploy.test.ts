@@ -27,7 +27,7 @@ describe('project layout', () => {
     expect(files.filter((f) => !f.includes('/')).sort()).toEqual(['.env.example', '.gitignore', 'README.md',
       'package-lock.json', 'package.json', 'server.ts', 'tsconfig.json', 'vite.config.ts', 'vitest.config.ts']);
     const folders = new Set(files.filter((f) => f.includes('/')).map((f) => f.split('/')[0]));
-    expect([...folders].sort()).toEqual(['.github', 'config', 'deploy', 'lib', 'scripts', 'test', 'web']);
+    expect([...folders].sort()).toEqual(['config', 'deploy', 'lib', 'scripts', 'test', 'web']);
     expect(files.filter((f) => /\.tsx?$/.test(f) && !/^(lib|web|test)\//.test(f)).sort())
       .toEqual(['server.ts', 'vite.config.ts', 'vitest.config.ts']);
     for (const name of ['prompts.json', 'caption_styles.json']) expect(fs.existsSync(path.join(root, 'config', name))).toBe(true);
