@@ -852,3 +852,14 @@ test('Activity shows Instagram stats for a published post and refreshes them, wi
   await page.getByRole('button',{name:'Refresh',exact:true}).click();
   await expect(page.getByText('Activity refreshed')).toBeVisible();
 });
+
+test('Open drafts on Overview lands on the Activity Drafts filter with every draft', async ({page}) => {
+  await demo(page);
+  await page.getByRole('link',{name:'Create a post',exact:true}).click();
+  await page.getByRole('button',{name:'Generate photo draft'}).click();
+  await expect(page.locator('#caption')).toBeVisible();
+  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await page.getByRole('link',{name:'Open drafts'}).click();
+  await expect(page.getByRole('button',{name:/^Drafts/})).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.activity-feed .activity-post')).toHaveCount(4);
+});

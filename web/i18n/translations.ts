@@ -322,6 +322,7 @@ export const translations: Record<string, [string, string]> = {
   "Missed · needs attention": ["הוחמץ · דורש בדיקה", "فائت · يحتاج إلى مراجعة"],
   "Mon": ["ב׳", "الاثنين"],
   "Move back to drafts": ["החזרה לטיוטות", "إعادة إلى المسودات"],
+  "Drafts": ["טיוטות", "المسودات"],
   "Needs attention": ["דורש בדיקה", "يحتاج إلى مراجعة"],
   "Needs pages_manage_posts and pages_read_engagement permission.": ["נדרשות הרשאות pages_manage_posts ו־pages_read_engagement.", "يلزم منح صلاحيتَي pages_manage_posts وpages_read_engagement."],
   "New drafts and recurring posts use the latest saved prompt. Existing drafts keep the captions you already reviewed.": ["טיוטות חדשות ופרסומים קבועים משתמשים בהנחיות השמורות האחרונות. טיוטות קיימות שומרות על הטקסט שכבר נבדק.", "تستخدم المسودات الجديدة والمنشورات المتكررة آخر تعليمات محفوظة. تحتفظ المسودات الحالية بالنصوص التي راجعتها."],

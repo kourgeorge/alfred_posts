@@ -14,9 +14,17 @@ const schedule = (extra: Partial<Schedule> = {}): Schedule => ({
 const stateWith = (extra: Partial<State>): State => ({ ...emptyState(NOW), ...extra });
 
 describe('activityItems', () => {
-  it('leaves out plain drafts and deleted posts', () => {
+  it('leaves out deleted posts, and lists plain drafts only under the Drafts filter', () => {
     const items = activityItems(stateWith({ drafts: [draft({ id: 'a' }), draft({ id: 'b', status: 'deleted' })] }), NOW);
-    expect(items).toEqual([]);
+    expect(items.map(i => i.id)).toEqual(['a']);
+    expect(filterActivity(items, 'drafts').map(i => i.id)).toEqual(['a']);
+    expect(filterActivity(items, 'all')).toEqual([]);
+    expect(filterActivity(items, 'attention')).toEqual([]);
+  });
+
+  it('shows every plain draft under the Drafts filter', () => {
+    const drafts = ['a', 'b', 'c', 'd', 'e'].map(id => draft({ id }));
+    expect(filterActivity(activityItems(stateWith({ drafts }), NOW), 'drafts')).toHaveLength(5);
   });
 
   it('puts published posts first by date and does not flag them', () => {

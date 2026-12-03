@@ -22,7 +22,7 @@ const scopeOf = (payload: Record<string, unknown>): string | null => {
 };
 
 const readRoute = (): Page => {
-  const hash = location.hash.slice(1);
+  const hash = location.hash.slice(1).split('?')[0] ?? '';
   return (PAGES as readonly string[]).includes(hash) ? hash as Page : 'overview';
 };
 

@@ -83,11 +83,11 @@ export function RunDueButton({ className = 'btn secondary' }: { className?: stri
 
 export function ActivityPage(): ReactElement {
   const { state, blocked, command } = useStudio();
-  const [filter, setFilter] = useState('all');
+  const [filter, setFilter] = useState(() => location.hash.includes('filter=drafts') ? 'drafts' : 'all');
   const all = useMemo(() => activityItems(state), [state]);
   const filtered = filterActivity(all, filter);
   const failedOps = state.operations.filter(op => op.status === 'failed' && op.action !== 'missed_schedule');
-  const filters: [string, string][] = [['all', t('All activity')], ['published', t('Published')], ['scheduled', t('Scheduled')], ['attention', t('Needs attention')]];
+  const filters: [string, string][] = [['all', t('All activity')], ['published', t('Published')], ['scheduled', t('Scheduled')], ['attention', t('Needs attention')], ['drafts', t('Drafts')]];
   const refresh = (action: string, label: string, done: string) => () => void command({ action }, label, done);
   return (
     <>

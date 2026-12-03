@@ -139,7 +139,7 @@ export function Overview(): ReactElement {
           <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('The studio checks for due posts every minute. Delayed posts can catch up within 24 hours.')}</div></section>
         <RecentPosts />
         <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
-          <a className="text-link" href="#create">{t('Open drafts')} <Icon name="arrow" /></a></div>
+          <a className="text-link" href="#activity?filter=drafts">{t('Open drafts')} <Icon name="arrow" /></a></div>
           {drafts.length ? drafts.slice(0, 3).map(d => <DraftRow key={d.id} draft={d} />) : <EmptyState icon="edit" title={t('Room for your next idea')} description={t('Create a photo, video, or question post to get started.')} />}</section>
       </div>
     </>

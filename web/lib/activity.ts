@@ -7,6 +7,8 @@ export interface ActivityItem {
   status: string;
   date: string | Date | null | undefined;
   attention: boolean;
+  // A plain draft: listed under the Drafts filter only.
+  plainDraft?: boolean;
   // Posts
   draft?: Draft;
   // Tasks
@@ -60,7 +62,11 @@ export function activityItems(
     }
   }
   for (const draft of state.drafts) {
-    if (['draft', 'deleted'].includes(draft.status)) continue;
+    if (draft.status === 'deleted') continue;
+    if (draft.status === 'draft') {
+      if (!records.has(`post:${draft.id}`)) records.set(`post:${draft.id}`, { ...postItem(draft), attention: false, plainDraft: true });
+      continue;
+    }
     records.set(`post:${draft.id}`, postItem(draft));
   }
   for (const schedule of state.schedules.filter(s => s.enabled)) {
@@ -77,6 +83,8 @@ export function activityItems(
 }
 
 export function filterActivity(items: ActivityItem[], filter: Activityfilter): ActivityItem[] {
+  if (filter === 'drafts') return items.filter(item => item.plainDraft);
+  items = items.filter(item => !item.plainDraft);
   if (filter === 'published') return items.filter(item => item.status === 'published');
   if (filter === 'attention') return items.filter(item => item.attention);
   // Upcoming work reads best in the order it will happen.
