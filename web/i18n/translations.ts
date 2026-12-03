@@ -371,6 +371,7 @@ export const translations: Record<string, [string, string]> = {
   "Prepare a draft for me to review": ["הכנת טיוטה לבדיקה שלי", "إعداد مسودة لأراجعها"],
   "Prepare draft": ["הכנת טיוטה", "إعداد مسودة"],
   "Prepare missed draft": ["הכנת טיוטה למועד שהוחמץ", "إعداد مسودة للموعد الفائت"],
+  "Run due tasks": ["הרצת משימות שהגיע מועדן", "تشغيل المهام المستحقة"],
   "Preparing": ["בהכנה", "قيد الإعداد"],
   "Preparing the missed draft…": ["הטיוטה למועד שהוחמץ מוכנה כעת…", "جارٍ إعداد مسودة الموعد الفائت…"],
   "Preview a new post": ["תצוגה מקדימה לפוסט חדש", "معاينة منشور جديد"],
