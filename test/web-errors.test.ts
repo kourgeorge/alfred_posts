@@ -6,6 +6,11 @@ import { api } from '../web/api.ts';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('explainError', () => {
+  it('keeps the save-the-keys instruction as the server wrote it', () => {
+    const text = 'Save the Facebook page access token, the Facebook page ID and the OpenAI API key, then test the connection again.';
+    expect(explainError(new Error(text)).message).toBe(text);
+  });
+
   it('turns "Failed to fetch" into one friendly network message and keeps the raw text', () => {
     const result = explainError(new TypeError('Failed to fetch'));
     expect(result.network).toBe(true);
