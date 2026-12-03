@@ -83,6 +83,8 @@ describe('deploy files', () => {
     expect(text).toContain('listen 80;');
     expect(text).toMatch(/location \/ \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:9470;/);
     for (const h of ['Host', 'X-Forwarded-For', 'X-Real-IP', 'X-Forwarded-Proto']) expect(text).toContain(h);
+    expect(text).toContain('$http_x_forwarded_proto');
+    expect(text).not.toMatch(/X-Forwarded-Proto\s+\$scheme/);
     expect(text).not.toMatch(/real_ip|\broot\b|try_files/);
   });
 
