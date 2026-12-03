@@ -31,7 +31,7 @@ npm run test:browser   # browser tests (needs Playwright browsers)
   `i18n/` (translations) and `styles/`.
 - `config/`: `prompts.json` and `caption_styles.json`, the built-in AI prompts and caption styles.
 - `test/`: all tests (`test/*.test.ts`); the browser tests are in `test/browser/`.
-- `deploy/`: the two server files: `alfred-web.service` (systemd) and `nginx-alfstudio.conf`.
+- `deploy/`: the server file: `alfred-web.service` (systemd).
 
 `.env.example` lists the settings the server reads. The main ones are `STUDIO_PASSWORD`,
 `SESSION_SECRET`, `STUDIO_SETTINGS_KEY` and `STUDIO_GATEWAY_URL`. Data is kept in `data/`
@@ -105,19 +105,22 @@ Facebook and Instagram before you do anything, and never retry a post whose resu
 ## Deploy
 
 The server is george-ubuntu, user george, code in `/home/george/repositories/alfred_posts`.
-The app listens on 0.0.0.0:9470 and nginx passes alfstudio.kour.me on port 80 to it.
+The app listens on 0.0.0.0:9470 and Caddy (on the Windows gateway, doing HTTPS) passes
+alfstudio.kour.me straight to it. Caddy block:
+
+```
+alfstudio.kour.me { reverse_proxy 192.168.1.77:9470 }
+```
+
+Caddy sets X-Forwarded-Proto and X-Forwarded-For; the app reads both.
 It needs Node 22.18 or newer (for running `.ts` files directly).
 
 First time (put your settings in `secrets/studio.env`, start from `.env.example`):
 
 ```
 npm ci && npm run build
-sudo cp deploy/alfred-web.service /etc/systemd/system/alfred-web.service
-sudo cp deploy/nginx-alfstudio.conf /etc/nginx/sites-available/alfstudio
-sudo ln -sf /etc/nginx/sites-available/alfstudio /etc/nginx/sites-enabled/alfstudio
-sudo systemctl daemon-reload
-sudo systemctl enable --now alfred-web
-sudo nginx -t && sudo systemctl reload nginx
+sudo cp deploy/alfred-web.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now alfred-web
+sudo ufw allow 9470/tcp   # only if ufw is on
 ```
 
 Update:

@@ -47,6 +47,14 @@ describe('sign-in and sessions', () => {
     expect(app).toBeTruthy();
   });
 
+  it('accepts a login POST the way Caddy sends it (Origin, Host, X-Forwarded-Proto, X-Forwarded-For)', async () => {
+    const { call } = await makeApp();
+    const response = await call('/api/login', { method: 'POST', value: { password: 'bad' },
+      headers: { ...base, 'x-real-ip': '', 'x-forwarded-for': '203.0.113.9' } });
+    expect(response.statusCode).toBe(401);
+    expect(response.headers['access-control-allow-origin']).toBe(ORIGIN);
+  });
+
   it('the studio address and another listed address can sign in; others cannot', async () => {
     const { call } = await makeApp({ env: { ALLOWED_ORIGINS: 'https://other.example, https://third.example' } });
     for (const origin of [ORIGIN, 'https://other.example']) {

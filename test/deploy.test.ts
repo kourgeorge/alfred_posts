@@ -99,8 +99,8 @@ describe('project layout', () => {
 });
 
 describe('deploy files', () => {
-  it('deploy holds only the service file and the nginx file', () => {
-    expect(fs.readdirSync(deploy).sort()).toEqual(['alfred-web.service', 'nginx-alfstudio.conf']);
+  it('deploy holds only the service file', () => {
+    expect(fs.readdirSync(deploy).sort()).toEqual(['alfred-web.service']);
   });
 
   it('web service has real values and runs node server.ts on 9470', () => {
@@ -113,17 +113,6 @@ describe('deploy files', () => {
     expect(service).toContain('STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data');
     expect(service).toContain('ExecStart=/usr/bin/node server.ts');
     expect(service).toContain('Restart=always');
-  });
-
-  it('nginx sends alfstudio.kour.me to 127.0.0.1:9470', () => {
-    const conf = read('nginx-alfstudio.conf');
-    expect(conf).toContain('server_name alfstudio.kour.me;');
-    expect(conf).toContain('listen 80;');
-    expect(conf).toMatch(/location \/ \{[^}]*proxy_pass http:\/\/127\.0\.0\.1:9470;/);
-    for (const h of ['Host', 'X-Forwarded-For', 'X-Real-IP', 'X-Forwarded-Proto']) expect(conf).toContain(h);
-    expect(conf).toContain('$http_x_forwarded_proto');
-    expect(conf).not.toMatch(/X-Forwarded-Proto\s+\$scheme/);
-    expect(conf).not.toMatch(/real_ip|\broot\b|try_files/);
   });
 
   it('has no secret values', () => {

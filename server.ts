@@ -2,7 +2,7 @@
 // It serves the dashboard (dist/web, made by `npm run build`, with index.html as the fallback),
 // /api/*, the public /media links and the Telegram webhook, and it runs the posting clock (the
 // runner), so commands and the schedule check happen in this one process. Listens on 0.0.0.0
-// behind nginx. Same session, throttle, origin and size rules as the old gateway.
+// behind Caddy. Same session, throttle, origin and size rules as the old gateway.
 //   STUDIO_PORT (default 9470), STUDIO_STATE_DIR, STUDIO_PASSWORD, SESSION_SECRET, STUDIO_WEB_DIR
 //   `node server.ts telegram-setup [https://your-gateway.example]` connects the Telegram bot instead.
 import fs from 'node:fs';
@@ -73,7 +73,7 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   const settingsDeps = (): SettingsDeps => ({ env: env(), store, fetchFn: options.fetchFn, log });
   const botDeps: BotDeps = { env: botEnv, store, dispatch: options.dispatch, fetchFn: options.fetchFn, log };
 
-  /** nginx sends the public host and scheme; the browser's Origin is compared with them. */
+  /** Caddy sends the public host and scheme; the browser's Origin is compared with them. */
   const ownOrigin = (request: FastifyRequest): string => {
     const proto = String(request.headers['x-forwarded-proto'] ?? '').split(',')[0]?.trim() || 'http';
     return `${proto}://${request.headers.host || '127.0.0.1'}`;

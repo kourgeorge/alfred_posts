@@ -54,14 +54,14 @@ export function authenticated(header: string | undefined, env: Env, now = Date.n
   }
 }
 
-/** The visitor's address behind nginx: X-Real-IP, else the last (nginx-added) X-Forwarded-For entry. */
+/** The visitor's address behind Caddy: the last X-Forwarded-For entry (Caddy adds it), else X-Real-IP, else the socket. */
 export function clientIp(headers: Record<string, string | string[] | undefined>, fallback: string): string {
   const one = (name: string): string => {
     const value = headers[name];
     return String(Array.isArray(value) ? value[0] : value ?? '');
   };
   const forwarded = one('x-forwarded-for').split(',').map(part => part.trim()).filter(Boolean).at(-1);
-  return one('x-real-ip').trim() || forwarded || fallback || 'unknown';
+  return forwarded || one('x-real-ip').trim() || fallback || 'unknown';
 }
 
 /** At most 10 login tries per address per 10 minutes, and at most 2048 addresses held. */
