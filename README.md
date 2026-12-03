@@ -21,12 +21,30 @@ npm run test:browser   # browser tests (needs Playwright browsers)
   pieces), `src/lib/` (helpers), `src/i18n/` (translations), `src/styles/`, and its tests (`test/`).
 - `shared/`: types and checks used by both sides.
 - `config/`: `prompts.json` and `caption_styles.json`, the default AI prompts and caption styles.
-- `deploy/`: the server files (systemd, nginx, deploy and backup scripts).
-- `docs/`: [STUDIO.md](docs/STUDIO.md) (what it does, Instagram, Telegram and Google Drive setup)
-  and [SERVER.md](docs/SERVER.md) (running and deploying it on the Ubuntu server).
+- `deploy/`: the two server files: `alfred-web.service` (systemd) and `nginx-alfstudio.conf`.
+- `docs/`: [STUDIO.md](docs/STUDIO.md) (what it does, Instagram, Telegram and Google Drive setup).
 
-`.env.example` and `deploy/studio.env.example` list the settings the server reads.
+`.env.example` and `docs/studio.env.example` list the settings the server reads.
 
 ## Deploy
 
-On the server run `deploy/deploy.sh`; see [docs/SERVER.md](docs/SERVER.md).
+The server is george-ubuntu, user george, code in `/home/george/repositories/alfred_posts`.
+The app listens on 0.0.0.0:9470 and nginx passes alfstudio.kour.me on port 80 to it.
+
+First time (put your settings in `secrets/studio.env`, start from `docs/studio.env.example`):
+
+```
+npm ci && npm run build
+sudo cp deploy/alfred-web.service /etc/systemd/system/alfred-web.service
+sudo cp deploy/nginx-alfstudio.conf /etc/nginx/sites-available/alfstudio
+sudo ln -sf /etc/nginx/sites-available/alfstudio /etc/nginx/sites-enabled/alfstudio
+sudo systemctl daemon-reload
+sudo systemctl enable --now alfred-web
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Update:
+
+```
+git pull && npm ci && npm run build && sudo systemctl restart alfred-web
+```

@@ -1,7 +1,7 @@
-// The Alfred Studio server: listens on 127.0.0.1 behind nginx and serves the dashboard, /api/*,
+// The Alfred Studio server: listens on 0.0.0.0 (behind nginx) and serves the dashboard, /api/*,
 // /media/<token> and /telegram/webhook. It also runs the studio itself (the runner), so commands
 // and the schedule check happen in this one process.
-//   STUDIO_PORT (default 8787), STUDIO_STATE_DIR, STUDIO_PASSWORD, SESSION_SECRET, STUDIO_WEB_DIR
+//   STUDIO_PORT (default 9470), STUDIO_STATE_DIR, STUDIO_PASSWORD, SESSION_SECRET, STUDIO_WEB_DIR
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { FastifyInstance } from 'fastify';
@@ -30,9 +30,9 @@ export async function start(env: Env = process.env): Promise<Started> {
     dispatch: command => { void runner.command(command); },
     webDir: env.STUDIO_WEB_DIR || path.resolve(process.cwd(), 'dist/web'),
   });
-  await app.listen({ host: '0.0.0.0', port: Number(env.STUDIO_PORT || 8787) });
+  await app.listen({ host: '0.0.0.0', port: Number(env.STUDIO_PORT || 9470) });
   const address = app.server.address();
-  const port = typeof address === 'object' && address ? address.port : Number(env.STUDIO_PORT || 8787);
+  const port = typeof address === 'object' && address ? address.port : Number(env.STUDIO_PORT || 9470);
   runner.start();
   console.log(`Alfred Studio listening on 0.0.0.0:${port}`);
   return {

@@ -2,8 +2,8 @@
 
 Alfred Studio is a private website for making and posting Facebook and Instagram posts. It is
 written in TypeScript. One Node server (`backend/`) serves the website (`frontend/`), the API,
-the temporary media links, the Telegram bot webhook and the poster that runs schedules. Setup,
-updating and logs are in [SERVER.md](SERVER.md).
+the temporary media links, the Telegram bot webhook and the poster that runs schedules. Setup and
+deploying are in the README.
 
 ## What you can do
 
@@ -26,7 +26,7 @@ npm run build   # builds the server into dist/server and the website into dist/w
 npm start       # runs node dist/server/index.js
 ```
 
-The values it reads are listed in `deploy/studio.env.example` (copy it to `secrets/studio.env`).
+The values it reads are listed in `docs/studio.env.example` (copy it to `secrets/studio.env`).
 The main ones are `STUDIO_PASSWORD`, `SESSION_SECRET`, `STUDIO_SETTINGS_KEY` (32 or more random
 characters) and `STUDIO_GATEWAY_URL` (the public https address, used for Instagram media links).
 Data is kept in `data/` (`state.json`, previews, uploads, `secrets.enc`). It is ignored by git.

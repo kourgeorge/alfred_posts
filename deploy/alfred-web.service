@@ -1,18 +1,18 @@
 [Unit]
-Description=Alfred Studio local web service
+Description=Alfred Studio web service
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-User=@USER@
-WorkingDirectory=@APP_DIR@
-EnvironmentFile=@ENV_FILE@
-Environment=STUDIO_PORT=8789
-Environment=STUDIO_CODE_DIR=@APP_DIR@
-Environment=STUDIO_STATE_DIR=@STATE_DIR@
+User=george
+WorkingDirectory=/home/george/repositories/alfred_posts
+EnvironmentFile=/home/george/repositories/alfred_posts/secrets/studio.env
+Environment=STUDIO_PORT=9470
+Environment=STUDIO_CODE_DIR=/home/george/repositories/alfred_posts
+Environment=STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data
 ExecStart=/usr/bin/node dist/server/index.js
-Restart=on-failure
+Restart=always
 RestartSec=5
 
 [Install]
