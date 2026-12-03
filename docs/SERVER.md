@@ -10,7 +10,7 @@ Everything lives in one folder: the code folder (`~/repositories/alfred_posts`).
 
 `secrets/` and `data/` are ignored by git.
 
-The server runs one service, `alfred-web`: a Node program (`node dist/server/index.js`, built from TypeScript) on 127.0.0.1:8787. It serves the website, the API, the media files and the Telegram webhook, and it runs the poster itself. nginx only passes every request on to it.
+The server runs one service, `alfred-web`: a Node program (`node dist/server/index.js`, built from the TypeScript in `backend/` and `shared/`; the website in `dist/web` is built from `frontend/`) on 127.0.0.1:8787. The default prompts and caption styles are read from `config/` in the code folder. It serves the website, the API, the media files and the Telegram webhook, and it runs the poster itself. nginx only passes every request on to it.
 
 ## Setup (one time)
 

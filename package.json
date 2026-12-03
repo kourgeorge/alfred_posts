@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.server.json && vite build --config src/web/vite.config.ts",
+    "build": "tsc -p backend && vite build --ssr backend/src/index.ts --outDir dist/server --emptyOutDir && vite build --config frontend/vite.config.ts",
     "test": "tsc --noEmit && vitest run",
     "start": "node dist/server/index.js",
-    "dev": "tsx src/server/index.ts",
-    "dev:web": "vite --config src/web/vite.config.ts --host 127.0.0.1",
-    "test:browser": "playwright test",
-    "telegram:setup": "node scripts/telegram_setup.mjs"
+    "dev": "tsx backend/src/index.ts",
+    "dev:web": "vite --config frontend/vite.config.ts --host 127.0.0.1",
+    "test:browser": "playwright test --config frontend/playwright.config.ts",
+    "telegram:setup": "node backend/scripts/telegram_setup.mjs"
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",
