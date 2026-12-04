@@ -254,6 +254,18 @@ export function demoCommand(state: State, command: DemoCommand): string | undefi
         draft.instagram = draft.type === 'news' ? { status: 'skipped', reason: 'link' } : { status: 'published', id: `demo-instagram-${draft.id}` };
       result = draft.id; break;
     }
+    case 'regenerate_caption': {
+      if (draft.type === 'news') throw new Error('News captions are written from the story. Create a new news draft for another caption.');
+      const hint = String(command.hint ?? '').trim();
+      const sample = demoState().drafts.find(d => d.type === draft.type)!;
+      const base = styledSample(sample.text, draft.caption_style ?? undefined);
+      const lines = base.split('\n\n');
+      // Always different from the current caption, so the change is visible.
+      const alt = `${lines[0]} ✨`;
+      Object.assign(draft, { text: [draft.text.startsWith(alt) ? lines[0] : alt, ...(hint ? [`(${hint})`] : []), ...lines.slice(1)].join('\n\n'),
+        revision: draft.revision + 1, error: null });
+      result = draft.id; break;
+    }
     case 'delete_draft': draft.status = 'deleted'; break;
     case 'save_schedule': {
       const existing = state.schedules.find(s => s.id === command.schedule_id);

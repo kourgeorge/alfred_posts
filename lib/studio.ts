@@ -10,7 +10,7 @@ import * as instagram from './instagram.ts';
 import { CAPTION_LIMIT } from './instagram.ts';
 import { nowIso, mediaUrl, type FileStore } from './store.ts';
 import * as content from './openai.ts';
-import { captionPrompt, schedulePrompt, instagramLinesPrompt, openaiModels, saveModel, type ModelsApi, instagramCaptionText, applyModel } from './openai.ts';
+import { captionPrompt, hintPrompt, schedulePrompt, instagramLinesPrompt, openaiModels, saveModel, type ModelsApi, instagramCaptionText, applyModel } from './openai.ts';
 import { RunError, safeError, UserError, isInt, parseIso, pyLen, pyStr, pyStrip, decoder, sha256Hex, readLimited } from './util.ts';
 import { captureMissed, findMissed, remember, runId, deletePostType, postTypeList, postTypePrompt, resolvePostType, savePostType, syncFormatPrompt, POST_TYPE_ERROR, SOURCE_ERROR, TYPES, draftTargets, dueSlot, parseFuture, validateSchedule, validateTargets, deleteSource, folderFor, resolveSource, saveSource, sourceList } from './schedule.ts';
 import { Google, questionsWithImages, questionKey } from './google.ts';
@@ -34,7 +34,7 @@ export interface StudioStore {
 }
 
 /** What the studio uses from MediaService. Tests pass fakes. */
-export type StudioMedia = Pick<MediaService, 'config' | 'prepare' | 'prepareUpload' | 'prepareUploadText' | 'checkUpload'
+export type StudioMedia = Pick<MediaService, 'config' | 'prepare' | 'prepareUpload' | 'regenerateText' | 'prepareUploadText' | 'checkUpload'
   | 'instagramCaption' | 'download' | 'publish' | 'videoStatus' | 'publishInstagram' | 'finishInstagram'
   | 'instagramStatus' | 'instagramStats' | 'removeMedia'>;
 
@@ -228,6 +228,24 @@ export class Studio {
   }
 
   /** Swap a draft's photo or video for an upload, saving the caption sent with it. */
+  /** A new caption for an open draft: same source, post type and style, plus an optional hint. */
+  async regenerateCaption(command: Json): Promise<string> {
+    const { state } = await this.store.read();
+    const draft = findDraft(state, command.draft_id);
+    if (!['draft', 'scheduled', 'failed'].includes(draft.status))
+      throw new UserError('This post is already being published or has been published.');
+    if (command.revision !== draft.revision) throw new UserError('This draft changed in another session. Refresh before editing.');
+    if (draft.type === 'news') throw new UserError('News captions are written from the story. Create a new news draft for another caption.');
+    const schedule: Json | null = draft.schedule_id ? ((state.schedules ?? []) as Json[]).find(s => s.id === draft.schedule_id) ?? null : null;
+    let prompt: string | null = postTypePrompt(state as any, draft.type, draft.post_type_id ?? null);
+    if (schedule) prompt = schedulePrompt(draft.type, prompt, schedule.instructions);
+    prompt = captionPrompt(draft.type, prompt, draft.caption_style ?? 'default');
+    prompt = hintPrompt(draft.type, prompt, command.hint);
+    await this.step('Writing a new caption…');
+    const text = await (await this.getMedia()).regenerateText(draft, prompt);
+    return this.store.change((current: Json) => editDraft(current, { draft_id: draft.id, revision: command.revision, text }).id);
+  }
+
   async replaceMedia(command: Json): Promise<string> {
     const postType = command.type;
     if (postType !== 'image' && postType !== 'video') throw new UserError('Choose a photo or video for your upload.');
@@ -498,6 +516,7 @@ export class Studio {
         targets: command.targets, postTypeId: command.post_type_id });
     }
     if (action === 'create_upload_draft') return this.createUploadDraft(command);
+    if (action === 'regenerate_caption') return this.regenerateCaption(command);
     if (action === 'replace_media') return this.replaceMedia(command);
     if (action === 'publish') return this.publish(command);
     if (action === 'save_draft' || action === 'schedule_draft' || action === 'cancel_draft') {
@@ -951,6 +970,16 @@ export class MediaService {
     }
     source.sha256 = digest(data);
     return { source, text, preview: postType === 'video' ? null : await this.deps.images.thumbnail(data) };
+  }
+
+  /** A new caption for the draft's own source (the file is not picked again). */
+  async regenerateText(draft: Json, prompt: string | null): Promise<string> {
+    const c = this.config, source = draft.source ?? {}, text = this.deps.text;
+    if (source.upload_id) return text.uploadText(c, draft.type, source.description ?? '', prompt);
+    if (draft.type === 'question')
+      return text.questionText(c, { form_title: source.name, question: { text: source.question }, answers: source.answers ?? [] } as any, prompt);
+    if (draft.type === 'video') return text.videoText(c, source.name ?? '', prompt);
+    return text.imageText(c, source.id, source.name ?? '', prompt);
   }
 
   /** A separate Instagram caption made from the shared one and the post type's Instagram lines. */

@@ -173,6 +173,17 @@ export function captionPrompt(postType: string, prompt: string | null | undefine
   );
 }
 
+/** Add the owner's short wish for a new caption ("shorter", "more formal") to a prompt. */
+export function hintPrompt(postType: string, prompt: string | null | undefined, hint: unknown): string | null {
+  if (hint !== undefined && hint !== null && typeof hint !== 'string') throw new UserError('The hint must be text.');
+  const extra = pyStrip(hint ?? '');
+  if (!extra) return prompt ?? null;
+  if ([...extra].length > 300) throw new UserError('The hint must contain at most 300 characters.');
+  return (prompt || defaultPrompt(postType))
+    + `\n\nThe owner asked for a new version of this caption. Their request: ${extra}\n`
+    + 'Follow it together with the instructions above, but keep the facts, required details and links.';
+}
+
 /** Add a schedule's own instructions on top of the saved ones, for that post only. */
 export function schedulePrompt(postType: string, prompt: string | null | undefined, instructions: unknown): string | null {
   const extra = typeof instructions === 'string' ? pyStrip(instructions) : '';

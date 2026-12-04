@@ -78,6 +78,8 @@ export function Create(): ReactElement {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [description, setDescription] = useState('');
   const [uploadError, setUploadError] = useState('');
+  const [hint, setHint] = useState('');
+  const [undo, setUndo] = useState<{ id: string; text: string } | null>(null);
   const cameraPhoto = useRef<HTMLInputElement>(null);
   const cameraVideo = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
@@ -133,6 +135,14 @@ export function Create(): ReactElement {
       ...(send && (d.instagram_text || edit?.instagramText !== undefined) ? { instagram_text: separate ? igText : '' } : {}), ...extra };
   }
   const change = (patch: Parameters<typeof setEdit>[1]) => draft && setEdit(draft.id, patch);
+  // A new caption for this draft. The caption it replaces is kept here so one click can bring it back.
+  function regenerate() {
+    if (!draft || !canEdit || draft.type === 'news') return;
+    const payload = { action: 'regenerate_caption', draft_id: draft.id, revision: edit?.revision ?? draft.revision, hint: hint.trim() };
+    setUndo({ id: draft.id, text });
+    clearEdit(draft.id);
+    void command(payload, t('Writing a new caption…'), t('New caption ready'));
+  }
 
   function clearSelection(keepUrl = false) {
     setSelection(prev => { if (prev && !keepUrl && !uploadedMedia.has(prev.id)) URL.revokeObjectURL(prev.url); return null; });
@@ -334,7 +344,16 @@ export function Create(): ReactElement {
           <label htmlFor="caption">{t('Post caption')} <span>{t('Hebrew supported')}</span></label>
           <textarea id="caption" dir="auto" maxLength={12000} readOnly={readonly} value={text} onChange={e => change({ text: e.target.value, revision: edit?.revision ?? draft.revision })} />
           <div className="caption-meta"><span id="caption-count" className={overLimit ? 'over' : ''}>{count(text)}</span><span id="edit-state">{unsaved ? t('Unsaved changes') : t('Saved draft')}</span></div>
-          {canEdit && <p id="instagram-limit" className="form-error" role="status">{overLimit ? t(TOO_LONG) : ''}</p>}
+          {canEdit && draft.type !== 'news' && (
+            <div className="regenerate-caption">
+              <label htmlFor="regenerate-hint">{t('Hint for a new caption (optional)')}</label>
+              <input id="regenerate-hint" type="text" dir="auto" maxLength={300} disabled={dis} value={hint} onChange={e => setHint(e.target.value)}
+                placeholder={t('For example: shorter, or more formal')} />
+              <div className="regenerate-actions">
+                <button type="button" className="btn secondary" data-action="regenerate-caption" disabled={dis} onClick={regenerate}><Icon name="spark" /> {t('Regenerate caption')}</button>
+                {undo?.id === draft.id && <button type="button" className="text-link" data-action="undo-regenerate" disabled={dis}
+                  onClick={() => { change({ text: undo.text, revision: edit?.revision ?? draft.revision }); setUndo(null); }}>{t('Undo: restore the previous caption')}</button>}</div></div>)}
+          {canEdit && <p id="instagram-limit"className="form-error" role="status">{overLimit ? t(TOO_LONG) : ''}</p>}
           {draft.type !== 'news' && targets.length === 2 && (igText === null
             ? canEdit && <button type="button" className="text-link" data-action="ig-separate" disabled={dis} onClick={() => change({ instagramText: text, revision: edit?.revision ?? draft.revision })}><NetworkIcon network="instagram" /> {t('Write a separate Instagram caption')}</button>
             : (
