@@ -168,6 +168,8 @@ export interface State {
   sources?: Source[];
   post_types?: PostType[];
   ai_settings?: { model: string; revision: number };
+  /** The studio name (used until Facebook gives the page name) and the timezone for one-time posts and the footer. */
+  studio_settings?: { name: string; timezone: string };
   model_catalog?: { ids: string[]; refreshed_at?: IsoTime; [more: string]: unknown };
   openai_test?: { ok: boolean; reason?: string; status?: number; models?: unknown; checked_at: IsoTime };
   connection_check?: { checked_at: IsoTime; ok: boolean; checks: ConnectionCheckItem[] };
@@ -200,6 +202,11 @@ export function isState(value: unknown): value is State {
     });
 }
 
+/** True when the name is a timezone this system knows. */
+export function isTimezone(zone: string): boolean {
+  try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; }
+}
+
 // ---- Dashboard commands and their checks ----
 // Dashboard commands (POST /api/commands) and the checks every command must pass.
 // A copy of validateCommand in gateway/core.js; the messages are the same.
@@ -209,7 +216,7 @@ export const ACTIONS = [
   'schedule_draft', 'cancel_draft', 'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule',
   'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
   'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection',
-  'test_openai', 'refresh_stats',
+  'test_openai', 'refresh_stats', 'save_studio',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -350,5 +357,8 @@ export function validateCommand(input: unknown): Command {
   if (action === 'save_model' && (!isText(command.model) || !/^[a-zA-Z0-9._-]{1,150}$/.test(command.model)
     || !isInt(command.revision) || command.revision < 0))
     fail('Invalid model setting.');
+  if (action === 'save_studio' && (typeof command.name !== 'string' || command.name.length > 100
+    || typeof command.timezone !== 'string' || !isTimezone(command.timezone)))
+    fail('Invalid studio settings.');
   return command;
 }

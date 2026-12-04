@@ -449,6 +449,11 @@ export class Studio {
       await this.store.change((state: Json) => { state.openai_test = result; });
       return null;
     }
+    if (action === 'save_studio') {
+      const name = String(command.name).trim(), timezone = String(command.timezone);
+      await this.store.change((state: Json) => { state.studio_settings = { name, timezone }; });
+      return null;
+    }
     if (action === 'save_model') {
       await saveModel(this.store, command, this.models);
       return null;

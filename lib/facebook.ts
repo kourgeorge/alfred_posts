@@ -188,7 +188,7 @@ export async function checkConnection(
       checks.push(mk('facebook', 'page_id_missing', false));
     } else {
       const kind = String(info.type ?? '').toUpperCase();
-      let fields = 'id,name' + (instagram ? ',instagram_business_account' : '');
+      let fields = 'id,name,picture.type(square)' + (instagram ? ',instagram_business_account' : '');
       if (kind === 'USER') fields += ',access_token';
       try {
         page = await graphGet(config, fetchFn, pageId, { fields });
@@ -203,6 +203,7 @@ export async function checkConnection(
         mk('facebook', ok ? 'page_access' : 'page_no_access', ok, {
           page_id: pageId,
           page_name: ok ? (page?.name ?? null) : null,
+          ...(ok && page?.picture?.data?.url ? { page_picture: String(page.picture.data.url) } : {}),
           token_type: kind.toLowerCase() || null,
         }),
       );

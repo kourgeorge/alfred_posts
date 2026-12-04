@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Layout } from '../web/components/Layout.tsx';
+import { Layout, initials, studioProfile } from '../web/components/Layout.tsx';
+import { emptyState } from '../lib/state.ts';
 
 beforeEach(() => { window.scrollTo = vi.fn(); });
 afterEach(cleanup);
@@ -14,6 +15,26 @@ describe('Layout', () => {
     view.rerender(<Layout page="overview" connectionFailed onLanguage={vi.fn()} onLock={vi.fn()}>x</Layout>);
     expect(screen.getByText('Studio not reachable. Retrying…')).toBeTruthy();
     expect(document.querySelector('.connection-status.failed')).not.toBeNull();
+  });
+
+  it('shows the configured studio name, initials and timezone in the sidebar and footer', () => {
+    const state = emptyState();
+    state.studio_settings = { name: 'Dana Levi', timezone: 'Europe/London' };
+    render(<Layout page="overview" profile={studioProfile(state)} onLanguage={vi.fn()} onLock={vi.fn()}>x</Layout>);
+    expect(document.querySelector('.workspace-card strong')?.textContent).toBe('Dana Levi');
+    expect(document.querySelector('.workspace-card .avatar')?.textContent).toBe('DL');
+    expect(screen.getByText('Times shown in Europe/London time unless specified')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Alfred Kour');
+  });
+
+  it('prefers the Facebook page name and picture when connected', () => {
+    const state = emptyState();
+    state.studio_settings = { name: 'Fallback', timezone: 'UTC' };
+    state.connection_check = { checked_at: '2026-01-01T00:00:00Z', ok: true, checks: [
+      { network: 'facebook', id: 'page_access', ok: true, page_name: 'My Page', page_picture: 'https://example.com/p.jpg' }] };
+    expect(studioProfile(state)).toMatchObject({ name: 'My Page', initials: 'MP', picture: 'https://example.com/p.jpg', facebook: true });
+    expect(initials('אלפרד קור')).toBe('אק');
+    expect(studioProfile(emptyState()).timezone).toBe('Asia/Jerusalem');
   });
 
   it('has a skip link that moves focus to the main content', () => {

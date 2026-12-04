@@ -7,6 +7,25 @@ import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList
 import { NetworkChoices } from './NetworkChoices.tsx';
 import { useStudio, type Studio } from '../lib/studio.ts';
 import { dayNames, postTargets } from '../lib/utils.ts';
+import { studioProfile } from './Layout.tsx';
+
+/** Every IANA timezone this browser knows (a short list where the browser cannot list them), plus the one in use. */
+export function timezoneList(current = ''): string[] {
+  const all = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone')
+    ?? ['Asia/Jerusalem', 'Europe/London', 'Europe/Paris', 'America/New_York', 'America/Los_Angeles', 'Asia/Dubai'];
+  return [...new Set([...all, 'UTC', current].filter(Boolean))].sort();
+}
+
+/** A dropdown of timezones. */
+export function TimezoneSelect({ id, name, value, onChange, disabled = false }: {
+  id: string; name?: string; value: string; onChange: (value: string) => void; disabled?: boolean;
+}): ReactElement {
+  return (
+    <select id={id} name={name} value={value} disabled={disabled} dir="ltr" onChange={e => onChange(e.target.value)}>
+      {timezoneList(value).map(zone => <option key={zone} value={zone}>{zone}</option>)}
+    </select>
+  );
+}
 
 /** A picker of the Drive folders of one format; `chosen` is used when it exists, else the first one. */
 export function SourceSelect({ id, name, format, chosen, onChange, describedBy, disabled = false }: {
@@ -22,15 +41,15 @@ export function SourceSelect({ id, name, format, chosen, onChange, describedBy, 
   );
 }
 
-const NEW_SCHEDULE: Pick<Schedule, 'name' | 'type' | 'time' | 'timezone' | 'mode' | 'days' | 'enabled'> =
-  { name: '', type: 'image', time: '09:00', timezone: 'Asia/Jerusalem', mode: 'draft', days: [0, 1, 2, 3, 4], enabled: true };
+const NEW_SCHEDULE: Pick<Schedule, 'name' | 'type' | 'time' | 'mode' | 'days' | 'enabled'> =
+  { name: '', type: 'image', time: '09:00', mode: 'draft', days: [0, 1, 2, 3, 4], enabled: true };
 
 /** The add / edit form of a recurring schedule, shown in the dialog. */
 export function ScheduleForm({ id }: { id?: string }): ReactElement {
   const studio = useStudio();
   const { state, command, closeModal } = studio;
   const saved = state.schedules.find(s => s.id === id);
-  const schedule = saved ?? NEW_SCHEDULE;
+  const schedule = saved ?? { ...NEW_SCHEDULE, timezone: studioProfile(state).timezone };
   const types = postTypeList(state);
   const mediaTypes = types.filter(type => ['image', 'video', 'question'].includes(type.format));
   // The schedule's post type (old schedules: the first of their format) gives the default source.
@@ -85,8 +104,7 @@ export function ScheduleForm({ id }: { id?: string }): ReactElement {
         <label key={i}><input type="checkbox" name="days" value={i} checked={days.includes(i)}
           onChange={e => setDays(prev => e.target.checked ? [...prev, i].sort() : prev.filter(d => d !== i))} /><span>{day}</span></label>))}</div>
       <label htmlFor="schedule-zone">{t('Timezone')}</label>
-      <input id="schedule-zone" name="timezone" value={timezone} onChange={e => setTimezone(e.target.value)} list="timezones" required />
-      <datalist id="timezones"><option value="Asia/Jerusalem" /><option value="Europe/London" /><option value="America/New_York" /><option value="UTC" /></datalist>
+      <TimezoneSelect id="schedule-zone" name="timezone" value={timezone} onChange={setTimezone} />
       <label htmlFor="schedule-mode">{t('When it’s time')}</label>
       <select id="schedule-mode" name="mode" value={mode} onChange={e => setMode(e.target.value as ScheduleMode)}>
         <option value="draft">{t('Prepare a draft for me to review')}</option><option value="publish">{t('Generate and publish automatically')}</option></select>

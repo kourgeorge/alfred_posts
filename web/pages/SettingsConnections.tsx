@@ -7,6 +7,8 @@ import { sourceMessage, t } from '../i18n/i18n.ts';
 import { folderLink, schedulesUsingSource, sourceList } from '../lib/postTypes.ts';
 import { TypeIcon } from '../components/Shared.tsx';
 import { SecretInput } from '../components/SecretInput.tsx';
+import { studioProfile } from '../components/Layout.tsx';
+import { TimezoneSelect } from '../components/ScheduleForm.tsx';
 import { useStudio, type Studio } from '../lib/studio.ts';
 import { explainError } from '../lib/errors.ts';
 import { formatDate } from '../lib/utils.ts';
@@ -97,6 +99,33 @@ export function SourcesPanel(): ReactElement {
       {!Array.isArray(state.sources) && sources.length > 0 && <p className="field-hint">{t('These come from your earlier folder settings. They are saved as sources the first time you change one.')}</p>}
       <p className="field-hint">{t('Share each folder with the service account email. Replace the service account in Settings → Accounts.')}</p>
     </section></div>
+  );
+}
+
+/** Settings → Accounts: the studio name (used until Facebook gives the page name) and the studio timezone. */
+export function StudioPanel(): ReactElement {
+  const { state, demo, blocked, command, patchState, toast } = useStudio();
+  const profile = studioProfile(state);
+  const [name, setName] = useState(state.studio_settings?.name ?? '');
+  const [zone, setZone] = useState(profile.timezone);
+  const changed = name.trim() !== (state.studio_settings?.name ?? '') || zone !== profile.timezone;
+  function save(event: FormEvent) {
+    event.preventDefault();
+    const next = { name: name.trim(), timezone: zone };
+    if (demo) { patchState(s => ({ ...s, studio_settings: next })); toast(t('Studio settings saved')); return; }
+    void command({ action: 'save_studio', ...next }, t('Saving your studio settings…'), t('Studio settings saved'));
+  }
+  return (
+    <div className="settings-layout"><form className="settings-form" id="studio-form" onSubmit={save}><section className="panel">
+      <div className="section-title"><div><h2>{t('Studio')}</h2><p>{t('The name and timezone used across the studio.')}</p></div></div>
+      <label htmlFor="studio-name">{t('Studio name')}</label>
+      <input id="studio-name" name="studio_name" dir="auto" maxLength={100} value={name} onChange={e => setName(e.target.value)} />
+      <p className="field-hint">{t('Shown in the sidebar and previews. When Facebook is connected, the page name and picture are used instead.')}</p>
+      <label htmlFor="studio-zone">{t('Studio timezone')}</label>
+      <TimezoneSelect id="studio-zone" name="studio_timezone" value={zone} onChange={setZone} />
+      <p className="field-hint">{t('Used for one-time posts, new schedules and the times shown in the footer.')}</p>
+      <div className="settings-save"><button type="submit" className="btn primary" data-action="save-studio" disabled={blocked || !changed}><Icon name="check" /> {t('Save studio settings')}</button></div>
+    </section></form></div>
   );
 }
 
@@ -205,6 +234,7 @@ export function Connections({ section, secretNames, secretsLoaded, secretsError 
   const accounts = section === 'accounts';
   return (
     <>
+      {accounts && <StudioPanel />}
       <div className="settings-layout">
         <form id="settings-form" className="settings-form" onSubmit={e => void submit(e)}>
           {accounts && <><section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>{t('The page you’re sharing with.')}</p></div></div>{configured('FB_PAGE_ACCESS_TOKEN')}</div>

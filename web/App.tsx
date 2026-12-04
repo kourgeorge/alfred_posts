@@ -10,7 +10,7 @@ import { Icon } from './components/icons.tsx';
 import { ProgressOverlay } from './components/ProgressOverlay.tsx';
 import { explainError, type Explained } from './lib/errors.ts';
 import { applyLocale, setLocale, sourceMessage, t, type Language } from './i18n/i18n.ts';
-import { Layout, PAGES, type Page } from './components/Layout.tsx';
+import { Layout, PAGES, studioProfile, type Page } from './components/Layout.tsx';
 import { Login } from './pages/Login.tsx';
 import { Overview } from './pages/Overview.tsx';
 import { StudioContext, type DraftEdit, type SettingsMemory, type ModalContent, type Pending, type SettingsIntent, type Studio, type UploadJob } from './lib/studio.ts';
@@ -270,7 +270,7 @@ export function App(): ReactElement {
     <>
       {signedIn ? (
         <StudioContext.Provider value={studio}>
-          <Layout page={page} demo={demo} connectionFailed={errorState?.source === 'refresh'} onLanguage={changeLanguage} onLock={askLock}>
+          <Layout page={page} profile={studioProfile(state)} demo={demo} connectionFailed={errorState?.source === 'refresh'} onLanguage={changeLanguage} onLock={askLock}>
             {page === 'overview' && <Overview />}
             {page === 'create' && <Create />}
             {page === 'schedule' && <SchedulePage />}

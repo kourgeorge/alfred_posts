@@ -7,6 +7,7 @@ import { number, sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
 import { NetworkChoices } from '../components/NetworkChoices.tsx';
+import { studioProfile } from '../components/Layout.tsx';
 import { SourceSelect } from '../components/ScheduleForm.tsx';
 import { useStudio, type UploadJob } from '../lib/studio.ts';
 import { INSTAGRAM_CAPTION_LIMIT, editable, formatDate, inZone, newsUrl, postTargets, sourceUrl, typeName, zonedParts } from '../lib/utils.ts';
@@ -15,7 +16,6 @@ type SourceMode = 'library' | 'upload' | 'news';
 interface Selection { id: string; file: File; details: FileDetails; url: string; manifest: UploadManifest | null }
 const styles = captionStyles as Record<string, { label: string; description: string }>;
 const TOO_LONG = 'The caption is too long for Instagram. Keep it to 2,200 characters, or post to Facebook only.';
-const PAGE_NAME = 'מורה נהיגה - אלפרד קור';
 const MEDIA_TYPES = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,.mov';
 export { uploadedMedia };
 
@@ -34,12 +34,13 @@ export function publishOutcome(draft: Draft | undefined): [string, boolean] | nu
 }
 
 function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): ReactElement {
-  const p = zonedParts(new Date(Date.now() + 3600000), 'Asia/Jerusalem');
+  const { timezone } = studioProfile(useStudio().state);
+  const p = zonedParts(new Date(Date.now() + 3600000), timezone);
   const [error, setError] = useState('');
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     try {
-      const when = inZone(String(new FormData(event.currentTarget).get('date')), 'Asia/Jerusalem');
+      const when = inZone(String(new FormData(event.currentTarget).get('date')), timezone);
       if (when <= new Date()) throw new Error(t('Choose a time in the future.'));
       onSchedule(when);
     } catch (failure) { setError(t(sourceMessage((failure as Error).message))); }
@@ -47,7 +48,7 @@ function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): Reac
   const { closeModal } = useStudio();
   return (
     <form id="one-time-form" onSubmit={submit}>
-      <label htmlFor="post-date">{t('Date & time · Asia/Jerusalem')}</label>
+      <label htmlFor="post-date">{t('Date & time · {zone}', { zone: timezone })}</label>
       <input id="post-date" name="date" type="datetime-local" defaultValue={`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`} required />
       <div id="one-time-error" className="form-error" role="alert">{error}</div>
       <div className="modal-actions"><button className="btn secondary" type="button" onClick={closeModal}>{t('Cancel')}</button>
@@ -58,6 +59,7 @@ function OneTimeForm({ onSchedule }: { onSchedule: (when: Date) => void }): Reac
 
 export function Create(): ReactElement {
   const studio = useStudio();
+  const profile = studioProfile(studio.state);
   const { demo, editNewsPrompts, state, uploading, setUploading, blocked, command, toast, fail, selectedDraft, selectDraft, edits, setEdit, clearEdit, openModal, closeModal, seed } = studio;
   // The draft is shown as it was when it was opened. A background update does not replace the caption or the
   // revision being reviewed; it is picked up when another draft is opened or a request finishes.
@@ -200,9 +202,9 @@ export function Create(): ReactElement {
     const both = targets.length === 2, ig = targets.includes('instagram');
     const tooLong = ig && igFinal.length > INSTAGRAM_CAPTION_LIMIT;
     const description = demo ? (ig ? t('This is a demo. Nothing will be sent to Facebook or Instagram.') : t('This is a demo. No post will be sent to Facebook.'))
-      : both ? t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page and Instagram account.')
-      : ig ? t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Instagram account.')
-        : t('This publishes the selected media and the caption shown in your preview to Alfred Kour’s Facebook page.');
+      : both ? t('This publishes the selected media and the caption shown in your preview to the Facebook page and Instagram account of {name}.', { name: profile.name })
+      : ig ? t('This publishes the selected media and the caption shown in your preview to the Instagram account of {name}.', { name: profile.name })
+        : t('This publishes the selected media and the caption shown in your preview to the Facebook page of {name}.', { name: profile.name });
     const label = demo ? t('Simulate publishing') : both ? t('Publish to Facebook and Instagram') : ig ? t('Publish to Instagram') : t('Publish to Facebook');
     const payload = draftCommand('publish');
     openModal({ title: t('Ready for your audience?'), description, body: (
@@ -225,7 +227,7 @@ export function Create(): ReactElement {
         }}>{t('Delete draft')}</button></div>) });
   }
   function askSchedule() {
-    openModal({ title: t('Give this post its moment.'), description: t('Choose a time in Israel. Your post will publish at the next schedule check after that time.'),
+    openModal({ title: t('Give this post its moment.'), description: t('Choose a time in {zone}. Your post will publish at the next schedule check after that time.', { zone: profile.timezone }),
       body: <OneTimeForm onSchedule={when => { closeModal(); void command(draftCommand('schedule_draft', { scheduled_at: when.toISOString() }), t('Scheduling your post…'), t('Post scheduled')); }} /> });
   }
 
@@ -378,15 +380,15 @@ export function Create(): ReactElement {
       <section className="preview-column">
         <div className="preview-heading"><span className="eyebrow">{t('LIVE PREVIEW')}</span><span>{shown.map(n => <span key={n}><NetworkIcon network={n} /> {networkNames[n]} </span>)}</span></div>
         {shown.includes('facebook') && (
-          <article className="facebook-card"><div className="facebook-header"><div className="avatar">AK</div><div><strong>{PAGE_NAME}</strong><span>{t('Post preview')} · <Icon name="globe" /></span></div><span className="facebook-more">···</span></div>
+          <article className="facebook-card"><div className="facebook-header"><div className="avatar">{profile.picture ? <img src={profile.picture} alt="" referrerPolicy="no-referrer" /> : profile.initials}</div><div><strong>{profile.name}</strong><span>{t('Post preview')} · <Icon name="globe" /></span></div><span className="facebook-more">···</span></div>
             <div id="preview-caption" className="preview-caption" dir="auto">{draft ? text : t('Your next post starts with an idea.\nGenerate a draft to see it here.')}</div>
             <MediaPreview draft={draft} />
             <div className="facebook-reactions"><span>♡</span><span>{t('Like')}</span><span>{t('Comment')}</span><span>{t('Share')}</span></div></article>)}
         {draft && targets.includes('instagram') && (
-          <article className="instagram-card" aria-label="Instagram"><div className="instagram-header"><div className="avatar">AK</div><strong dir="auto">{PAGE_NAME}</strong><span className="facebook-more">···</span></div>
+          <article className="instagram-card" aria-label="Instagram"><div className="instagram-header"><div className="avatar">{profile.picture ? <img src={profile.picture} alt="" referrerPolicy="no-referrer" /> : profile.initials}</div><strong dir="auto">{profile.name}</strong><span className="facebook-more">···</span></div>
             <div className={`instagram-media${draft.type === 'video' ? ' reel' : ''}`}><MediaPreview draft={draft} /></div>
             <div className="instagram-actions"><span>♡</span><span><Icon name="message" /></span><span><Icon name="send" /></span></div>
-            <div id="instagram-caption" className="instagram-caption" dir="auto"><strong>{PAGE_NAME}</strong> {igCut ? igWords.slice(0, 125).join('').trimEnd() : igWords.join('')}{igCut && <>… <span className="instagram-more">{t('more')}</span></>}</div>
+            <div id="instagram-caption" className="instagram-caption" dir="auto"><strong>{profile.name}</strong> {igCut ? igWords.slice(0, 125).join('').trimEnd() : igWords.join('')}{igCut && <>… <span className="instagram-more">{t('more')}</span></>}</div>
             <p className="instagram-limit-hint">{t('Instagram captions can have up to 2,200 characters.')}</p></article>)}
         <p className="preview-note"><Icon name="info" /> {t('A close preview of your post. Facebook may display media and line breaks differently.')}</p>
         <div className="result-links">

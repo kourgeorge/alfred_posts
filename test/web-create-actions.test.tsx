@@ -34,6 +34,25 @@ describe('Create action bar', () => {
   });
 });
 
+describe('one-time posts', () => {
+  it('use the studio timezone setting, not a fixed Asia/Jerusalem', () => {
+    const studio = studioFor(null);
+    studio.state.studio_settings = { name: 'Test Studio', timezone: 'America/New_York' };
+    studio.selectedDraft = studio.state.drafts.find(d => d.status === 'draft')!.id;
+    const { container } = render(<StudioContext.Provider value={studio}><Create /></StudioContext.Provider>);
+    expect(container.querySelector('.facebook-header strong')?.textContent).toBe('Test Studio');
+    fireEvent.click(container.querySelector('[data-action="schedule-draft"]')!);
+    const modal = (studio.openModal as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(modal.description).toContain('America/New_York');
+    const view = render(<StudioContext.Provider value={studio}>{modal.body}</StudioContext.Provider>);
+    expect(view.container.querySelector('label[for="post-date"]')?.textContent).toContain('America/New_York');
+    fireEvent.change(view.container.querySelector('#post-date')!, { target: { value: '2099-01-01T10:00' } });
+    fireEvent.submit(view.container.querySelector('#one-time-form')!);
+    const payload = (studio.command as ReturnType<typeof vi.fn>).mock.calls[0]![0];
+    expect(payload.scheduled_at).toBe('2099-01-01T15:00:00.000Z'); // 10:00 in New York (UTC-5), not 08:00Z as in Jerusalem
+  });
+});
+
 describe('deleting a draft with unsaved edits', () => {
   it('clears that draft\'s edits so the leave warning does not stay on', () => {
     const studio = studioFor(null);
