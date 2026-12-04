@@ -14,6 +14,7 @@ import { Layout, PAGES, type Page } from './components/Layout.tsx';
 import { Login } from './pages/Login.tsx';
 import { Overview } from './pages/Overview.tsx';
 import { StudioContext, type DraftEdit, type SettingsMemory, type ModalContent, type Pending, type SettingsIntent, type Studio, type UploadJob } from './lib/studio.ts';
+import { confirmLeave, hasUnsavedEdits } from './components/unsavedGuard.ts';
 import { downloadUpload } from './lib/uploads.ts';
 import { sourceUrl } from './lib/utils.ts';
 
@@ -73,6 +74,10 @@ export function App(): ReactElement {
   const demoRef = useRef(false);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const editsRef = useRef(edits);
+  editsRef.current = edits;
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const intent = useRef<SettingsIntent | null>(null);
   const settingsMemory = useRef<SettingsMemory>({});
   const polling = useRef(false);
@@ -96,10 +101,23 @@ export function App(): ReactElement {
 
   useEffect(() => { applyLocale(); });
   useEffect(() => {
-    const onHash = () => setPage(readRoute());
+    const onHash = () => {
+      const next = readRoute();
+      // Leaving Create with unsaved caption edits: ask first, and stay if the answer is no.
+      if (pageRef.current === 'create' && next !== 'create' && !confirmLeave(editsRef.current)) { location.hash = 'create'; return; }
+      setPage(next);
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+  // Closing or reloading the tab with unsaved caption edits: the browser asks first.
+  useEffect(() => {
+    const onUnload = (event: BeforeUnloadEvent) => { if (hasUnsavedEdits(editsRef.current)) { event.preventDefault(); event.returnValue = ''; } };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, []);
+  /** Lock because the person asked to: ask first when caption edits would be lost. */
+  const askLock = () => { if (confirmLeave(editsRef.current)) lock(); };
 
   function lock() {
     uploadingRef.current?.controller.abort();
@@ -238,7 +256,7 @@ export function App(): ReactElement {
     setEdit: (id, patch) => setEdits(prev => ({ ...prev, [id]: { ...prev[id], ...patch } })),
     clearEdit: id => setEdits(prev => { const { [id]: _gone, ...rest } = prev; return rest; }),
     openModal, closeModal, watchVideo, sync,
-    demo, patchState: change => setState(change), lock,
+    demo, patchState: change => setState(change), lock: askLock,
     editNewsPrompts: () => { intent.current = { view: 'prompts', format: 'news', stage: 'news_selection' }; location.hash = 'settings'; },
     settingsMemory: settingsMemory.current,
     takeIntent: () => { const taken = intent.current; intent.current = null; return taken; },
@@ -252,7 +270,7 @@ export function App(): ReactElement {
     <>
       {signedIn ? (
         <StudioContext.Provider value={studio}>
-          <Layout page={page} demo={demo} connectionFailed={errorState?.source === 'refresh'} onLanguage={changeLanguage} onLock={lock}>
+          <Layout page={page} demo={demo} connectionFailed={errorState?.source === 'refresh'} onLanguage={changeLanguage} onLock={askLock}>
             {page === 'overview' && <Overview />}
             {page === 'create' && <Create />}
             {page === 'schedule' && <SchedulePage />}

@@ -486,6 +486,7 @@ export const translations: Record<string, [string, string]> = {
   "Toggle navigation": ["פתיחה או סגירה של תפריט הניווט", "فتح قائمة التنقل أو إغلاقها"],
   "Tue": ["ג׳", "الثلاثاء"],
   "Turn your ideas into a steady rhythm of posts.": ["הופכים רעיונות לשגרה של פרסומים.", "حوّل أفكارك إلى منشورات منتظمة."],
+  "You have unsaved caption changes. Leave without saving?": ["יש שינויים בכיתוב שלא נשמרו. לצאת בלי לשמור?", "لديك تغييرات غير محفوظة في النص. هل تريد المغادرة دون حفظ؟"],
   "Unsaved changes": ["שינויים שלא נשמרו", "تغييرات غير محفوظة"],
   "Update your connections in one place. Saved keys stay private.": ["עדכון החיבורים במקום אחד. המפתחות השמורים נשארים פרטיים.", "حدّث اتصالاتك في مكان واحد. تبقى المفاتيح المحفوظة خاصة."],
   "Updating your draft…": ["הטיוטה מתעדכנת…", "جارٍ تحديث المسودة…"],

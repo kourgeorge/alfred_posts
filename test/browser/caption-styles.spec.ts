@@ -28,7 +28,7 @@ test('manual library requests carry the style and publishing keeps the reviewed 
   for (const [type, format, style] of [['image', 'Photo', 'funny'], ['video', 'Video', 'professional'], ['question', 'Question', 'educational']]) {
     await page.getByRole('button', { name: format, exact: true }).click();
     await page.getByLabel('Caption style', { exact: true }).selectOption(style);
-    if (type === 'question') await expect(page.locator('#caption-style-scope')).toContainText('question and answers stay unchanged');
+    if (type === 'question') await expect(page.locator('#caption-style-hint')).toContainText('question and answers stay unchanged');
     await page.getByRole('button', { name: `Generate ${format.toLowerCase()} draft`, exact: true }).click();
     await expect(page.locator('.draft-style')).toHaveText(`Generated style: ${style[0].toUpperCase()}${style.slice(1)}`);
     expect(requests.at(-1)).toMatchObject({ action: 'generate', type, caption_style: style });
@@ -68,7 +68,7 @@ for (const [language, width] of [['en', 1440], ['he', 390], ['ar', 320]]) {
     }
     await expect(page.locator('#caption-style option')).toHaveText(styles.map(style => label(language, style)));
     await expect(page.getByLabel(label(language, 'Caption style'), { exact: true })).toHaveValue('storytelling');
-    await expect(page.locator('#caption-style-hint')).toHaveText(label(language, 'A relatable moment with a useful takeaway.'));
+    await expect(page.locator('#caption-style-hint')).toContainText(label(language, 'A relatable moment with a useful takeaway.'));
     await expect(page.locator('#upload-description')).toHaveValue('מתרגלים חניה במקביל');
     expect(await page.locator('#media-upload').evaluate(input => input.files[0].name)).toBe('upload-photo.png');
     await page.getByRole('button', { name: label(language, 'Generate caption'), exact: true }).click();

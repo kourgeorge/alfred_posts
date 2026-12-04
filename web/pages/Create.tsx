@@ -234,11 +234,10 @@ export function Create(): ReactElement {
   const styleHint = t(styles[captionStyle]?.description ?? '');
   const stylePicker = (
     <div className="caption-style-picker"><label htmlFor="caption-style">{t('Caption style')}</label>
-      <select id="caption-style" aria-describedby="caption-style-hint caption-style-scope" disabled={dis} value={captionStyle}
+      <select id="caption-style" aria-describedby="caption-style-hint" disabled={dis} value={captionStyle}
         onChange={e => Object.hasOwn(styles, e.target.value) && setCaptionStyle(e.target.value)}>
         {Object.entries(styles).map(([value, style]) => <option key={value} value={value}>{t(style.label)}</option>)}</select>
-      <p id="caption-style-hint" className="field-hint" role="status">{styleHint}</p>
-      <p id="caption-style-scope" className="field-hint">{t(sourceMode === 'library' && selectedType === 'question' ? 'Styles the next introduction. The question and answers stay unchanged.' : 'Applies to the next caption you generate.')}</p></div>
+      <p id="caption-style-hint" className="field-hint" role="status">{styleHint} {t(sourceMode === 'library' && selectedType === 'question' ? 'Styles the next introduction. The question and answers stay unchanged.' : 'Applies to the next caption you generate.')}</p></div>
   );
   const generate = (
     <button className="btn primary generate-btn" data-action="generate" disabled={dis} onClick={() => {
@@ -270,7 +269,7 @@ export function Create(): ReactElement {
         </>)}
       {sourceMode === 'library' && (
         <>
-          <div className="format-picker post-type-choice" role="group" aria-label={t('Post type')}>{mediaTypes.map(item => {
+          <div className={`format-picker post-type-choice${mediaTypes.length === 1 ? ' single' : ''}`} role="group" aria-label={t('Post type')}>{mediaTypes.map(item => {
             const on = item.id === current?.id;
             return (
               <button className={`format-option ${on ? 'selected' : ''}`} key={item.id} data-action="type" data-type={item.format} data-id={item.id} aria-pressed={on} disabled={dis}
@@ -354,9 +353,16 @@ export function Create(): ReactElement {
           {draft.error && <div className="form-error">{t(sourceMessage(draft.error))}</div>}
           {draft.status === 'scheduled' && <div className="inline-note"><Icon name="calendar" /> {t('Scheduled for {date}', { date: formatDate(draft.scheduled_at) })}</div>}
           {canEdit && (
-            <div className="editor-actions"><button className="text-link" data-action="revert-edits" disabled={dis} onClick={() => clearEdit(draft.id)}>{t('Revert edits')}</button>
-              <button className="btn secondary" data-action="save-draft" disabled={dis} onClick={() => void command(draftCommand('save_draft'), t('Saving your draft…'), t('Draft saved'))}><Icon name="check" /> {t('Save draft')}</button>
-              <button className="icon-btn danger" data-action="delete-draft" aria-label={t('Delete draft')} disabled={dis} onClick={askDelete}><Icon name="trash" /></button></div>)}
+            <>
+              <div className="step-title publish-step"><span>03</span><h2>{t('Publish')}</h2></div>
+              <div className="action-bar">
+                <button className="btn primary" data-action="publish" disabled={dis} onClick={askPublish}><Icon name="send" /> {t('Publish now')}</button>
+                <button className="btn secondary" data-action="schedule-draft" disabled={dis} onClick={askSchedule}><Icon name="calendar" /> {draft.status === 'scheduled' ? t('Change time') : t('Schedule post')}</button>
+                <button className="btn secondary" data-action="save-draft" disabled={dis} onClick={() => void command(draftCommand('save_draft'), t('Saving your draft…'), t('Draft saved'))}><Icon name="check" /> {t('Save draft')}</button>
+                <button className="text-link" data-action="revert-edits" disabled={dis} onClick={() => clearEdit(draft.id)}>{t('Revert edits')}</button>
+                <button className="icon-btn danger" data-action="delete-draft" aria-label={t('Delete draft')} disabled={dis} onClick={askDelete}><Icon name="trash" /></button></div>
+              {draft.status === 'scheduled' && <button className="text-link cancel-schedule" data-action="cancel-draft" disabled={dis} onClick={() => void command(draftCommand('cancel_draft'), t('Updating your draft…'), t('Post moved back to drafts'))}>{t('Move back to drafts')}</button>}
+            </>)}
         </>) : <EmptyState icon="edit" title={t('A fresh draft starts here')} description={t('Generate a post or open a saved draft to edit the caption.')} />}
     </div>
   );
@@ -368,12 +374,6 @@ export function Create(): ReactElement {
     <>
       <Heading title={t('Good ideas, ready to share.')} description={t('Pick a format, make it yours, and see exactly what goes out.')} />
       <div className="composer-layout"><section className="composer-controls">{sourcePanel}{captionPanel}
-        {draft && canEdit && (
-          <>
-            <div className="publish-actions"><button className="btn secondary" data-action="schedule-draft" disabled={dis} onClick={askSchedule}><Icon name="calendar" /> {draft.status === 'scheduled' ? t('Change time') : t('Schedule post')}</button>
-              <button className="btn primary" data-action="publish" disabled={dis} onClick={askPublish}><Icon name="send" /> {t('Publish now')}</button></div>
-            {draft.status === 'scheduled' && <button className="text-link cancel-schedule" data-action="cancel-draft" disabled={dis} onClick={() => void command(draftCommand('cancel_draft'), t('Updating your draft…'), t('Post moved back to drafts'))}>{t('Move back to drafts')}</button>}
-          </>)}
       </section>
       <section className="preview-column">
         <div className="preview-heading"><span className="eyebrow">{t('LIVE PREVIEW')}</span><span>{shown.map(n => <span key={n}><NetworkIcon network={n} /> {networkNames[n]} </span>)}</span></div>

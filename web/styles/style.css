@@ -3976,3 +3976,27 @@ and the Source pickers. */
 .drafts-panel {
   margin-bottom: 22px;
 }
+.format-picker.single {
+  grid-template-columns: 1fr;
+}
+.format-picker.single .format-option {
+  flex-direction: row;
+  min-height: 52px;
+  padding: 12px;
+}
+.publish-step {
+  margin-top: 26px;
+}
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px;
+  margin-top: 12px;
+}
+.action-bar .btn.primary {
+  flex: 1 1 160px;
+}
+.action-bar .icon-btn {
+  margin-inline-start: auto;
+}

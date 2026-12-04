@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { demoState } from '../web/lib/demo.ts';
+import { Create } from '../web/pages/Create.tsx';
+import { confirmLeave, hasUnsavedEdits } from '../web/components/unsavedGuard.ts';
+import { StudioContext, type Studio } from '../web/lib/studio.ts';
+
+beforeEach(() => { window.scrollTo = vi.fn(); });
+afterEach(cleanup);
+
+function studioFor(selectedDraft: string | null): Studio {
+  return {
+    state: demoState(), demo: true, patchState: vi.fn(), editNewsPrompts: vi.fn(), takeIntent: () => null, settingsMemory: {}, lock: vi.fn(),
+    pending: null, uploading: null, setUploading: vi.fn(), blocked: false, command: vi.fn(async () => {}), toast: vi.fn(), fail: vi.fn(),
+    selectedDraft, selectDraft: vi.fn(), openDraft: vi.fn(), newPost: vi.fn(), seed: { type: 'image', nonce: 0 }, edits: {},
+    setEdit: vi.fn(), clearEdit: vi.fn(), openModal: vi.fn(), closeModal: vi.fn(), watchVideo: vi.fn(), sync: vi.fn(async () => {}),
+  };
+}
+
+describe('Create action bar', () => {
+  it('shows Publish, Schedule, Save draft and Revert in that order under a 03 step', () => {
+    const studio = studioFor(null);
+    const draft = studio.state.drafts.find(d => d.status === 'draft');
+    expect(draft).toBeDefined();
+    studio.selectedDraft = draft!.id;
+    const { container } = render(<StudioContext.Provider value={studio}><Create /></StudioContext.Provider>);
+    const bar = container.querySelector('.action-bar')!;
+    expect(bar).not.toBeNull();
+    const actions = [...bar.querySelectorAll('[data-action]')].map(el => el.getAttribute('data-action'));
+    expect(actions.slice(0, 4)).toEqual(['publish', 'schedule-draft', 'save-draft', 'revert-edits']);
+    expect(container.querySelector('.publish-step span')?.textContent).toBe('03');
+    expect(container.querySelectorAll('.caption-style-picker .field-hint')).toHaveLength(1);
+  });
+});
+
+describe('leaving with unsaved edits', () => {
+  it('asks first only when there are unsaved edits', () => {
+    const ask = vi.fn(() => false);
+    expect(confirmLeave({}, ask)).toBe(true);
+    expect(confirmLeave({ a: { revision: 1 } }, ask)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    const edits = { a: { text: 'changed', revision: 1 } };
+    expect(hasUnsavedEdits(edits)).toBe(true);
+    expect(confirmLeave(edits, ask)).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(confirmLeave(edits, () => true)).toBe(true);
+  });
+});
