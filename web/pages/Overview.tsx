@@ -4,10 +4,9 @@ import { Icon } from '../components/icons.tsx';
 import { locale, t } from '../i18n/i18n.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, NetworkBadges, TargetIcons, TypeIcon } from '../components/Shared.tsx';
 import { DraftRow } from '../components/DraftRow.tsx';
-import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
 import { useTypeLabel } from '../components/useTypeLabel.ts';
 import { useStudio } from '../lib/studio.ts';
-import { formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
+import { dayNames, formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
 
 export function instagramTotals(drafts: Draft[], now: Date = new Date()): { posts: number; likes: number; comments: number; reach: number } {
   const totals = { posts: 0, likes: 0, comments: 0, reach: 0 };
@@ -49,8 +48,9 @@ function UpcomingRows(): ReactElement {
   return (
     <>{items.map((item, i) => (
       <div className="upcoming-row" key={i}><TypeIcon type={item.type} />
-        <div><strong dir="auto">{item.name}</strong><span><span className="post-type-name" dir="auto">{item.label}</span> <b>·</b> {formatDate(item.date)} <b>·</b>{' '}
-          {item.status ? statusText[item.status] : item.mode === 'draft' ? t('Prepare draft') : t('Auto-publish')}</span></div>
+        <div><strong dir="auto">{item.name}</strong>
+          <span className="upcoming-details" dir="auto">{[item.label, formatDate(item.date), item.status ? statusText[item.status] : item.mode === 'draft' ? t('Prepare draft') : t('Auto-publish')]
+            .filter(part => part && String(part).trim()).join(' · ')}</span></div>
         <TargetIcons targets={item.targets} /></div>))}</>
   );
 }
@@ -74,31 +74,44 @@ function RecentPosts(): ReactElement | null {
   );
 }
 
+function WeekStrip(): ReactElement {
+  const { state } = useStudio();
+  const counts = dayNames().map((day, i) => `${day} ${state.schedules.filter(sc => sc.enabled && sc.days.includes(i)).length || '—'}`);
+  return (
+    <p className="week-strip" id="week-strip" aria-label={t('This week')}><Icon name="calendar" /> <strong>{t('This week')}</strong> {counts.join(' · ')}{' '}
+      <a href="#schedule" className="text-link">{t('Manage schedules')} <Icon name="arrow" /></a></p>
+  );
+}
+
 export function Overview(): ReactElement {
   const { state, newPost } = useStudio();
-  const drafts = state.drafts.filter(d => ['draft', 'failed'].includes(d.status));
+  const attention = state.drafts.filter(d => ['failed', 'uncertain'].includes(d.status));
+  const drafts = state.drafts.filter(d => d.status === 'draft');
   const published = state.drafts.filter(d => d.status === 'published');
   const scheduled = state.schedules.filter(s => s.enabled);
   const two = new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2 });
   const stats: [number, string, string, string][] = [
-    [published.length, t('Posts published'), 'send', t('Your ideas, out in the world')],
-    [drafts.length, t('Drafts to review'), 'edit', t('A fresh perspective is waiting')],
-    [scheduled.length, t('Active schedules'), 'calendar', t('A rhythm that works for you')],
+    [published.length, t('Posts published'), 'send', t('Sent to your pages')],
+    [drafts.length, t('Drafts to review'), 'edit', t('Waiting for your review')],
+    [scheduled.length, t('Active schedules'), 'calendar', t('Repeating posts that are turned on')],
   ];
   return (
     <>
-      <Heading title={t('Your content, on autopilot.')} description={t('A clear head. A full content calendar. A little time back.')}
+      <Heading title={t('Overview')} description={t('What needs you today, and what is coming up.')}
         action={<button className="btn primary" data-action="new" onClick={() => newPost()}><Icon name="plus" /> {t('Create a post')}</button>} />
       <section className="stats-grid" aria-label={t('Workspace totals')}>{stats.map(([n, label, icon, note]) => (
         <div className="stat-card" key={label}><div><span className="stat-label">{label}</span><strong>{two.format(n)}</strong><small>{note}</small></div><span className="stat-icon"><Icon name={icon} /></span></div>))}</section>
-      <InstagramTotals /><WeeklyCalendar onOverview />
+      {attention.length > 0 && (
+        <section className="panel attention-panel"><div className="section-title"><div><h2>{t('Needs attention')} <span className="count-chip">{attention.length}</span></h2><p>{t('These posts did not go out. Open one to fix it.')}</p></div></div>
+          {attention.slice(0, 3).map(d => <DraftRow key={d.id} draft={d} />)}</section>)}
+      <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
+        <a className="text-link" href="#activity?filter=drafts">{t('Open drafts')} <Icon name="arrow" /></a></div>
+        {drafts.length ? drafts.slice(0, 3).map(d => <DraftRow key={d.id} draft={d} />) : <EmptyState icon="edit" title={t('Room for your next idea')} description={t('Create a photo, video, or question post to get started.')} />}</section>
+      <InstagramTotals /><WeekStrip />
       <div className="overview-grid">
         <section className="panel next-panel"><div className="section-title"><h2>{t('Coming up next')}</h2><a href="#schedule" className="text-link">{t('View all')} <Icon name="arrow" /></a></div>
-          <UpcomingRows /><div className="cadence-note"><Icon name="clock" /> {t('The studio checks for due posts every minute.')}</div></section>
+          <UpcomingRows /></section>
         <RecentPosts />
-        <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
-          <a className="text-link" href="#activity?filter=drafts">{t('Open drafts')} <Icon name="arrow" /></a></div>
-          {drafts.length ? drafts.slice(0, 3).map(d => <DraftRow key={d.id} draft={d} />) : <EmptyState icon="edit" title={t('Room for your next idea')} description={t('Create a photo, video, or question post to get started.')} />}</section>
       </div>
     </>
   );

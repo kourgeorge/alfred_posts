@@ -8,14 +8,13 @@ import { useStudio } from '../lib/studio.ts';
 import { dayNames, postTargets } from '../lib/utils.ts';
 
 /** The week at a glance: every enabled recurring schedule under its days. */
-export function WeeklyCalendar({ onOverview = false }: { onOverview?: boolean }): ReactElement {
+export function WeeklyCalendar(): ReactElement {
   const studio = useStudio();
   const { state } = studio;
   const typeLabel = useTypeLabel();
   return (
     <section className="panel week-panel">
-      <div className="section-title"><div><h2>{onOverview ? t('Publishing calendar') : t('Your weekly rhythm')}</h2><p>{t('Recurring schedules · each schedule’s local time')}</p></div>
-        {onOverview && <a href="#schedule" className="text-link">{t('Manage schedules')} <Icon name="arrow" /></a>}</div>
+      <div className="section-title"><div><h2>{t('Your weekly rhythm')}</h2><p>{t('Recurring schedules · each schedule’s local time')}</p></div></div>
       <div className="week-grid">{dayNames().map((day, i) => {
         const events = state.schedules.filter(s => s.enabled && s.days.includes(i));
         return (

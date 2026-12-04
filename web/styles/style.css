@@ -471,7 +471,7 @@ small {
   justify-content: space-between;
   gap: 20px;
   font-size: var(--fs-xs);
-  color: var(--muted);
+  color: #a0b5a2;
   align-items: center;
 }
 .login-footer .icon {
@@ -970,7 +970,7 @@ main {
   min-width: 0;
 }
 .draft-row:hover .draft-row-main strong {
-  color: var(--muted);
+  color: var(--ok);
 }
 .draft-row>.type-icon {
   width: 37px;
@@ -1282,7 +1282,7 @@ details[open]>summary .icon {
   stroke-width: 1.4;
 }
 .format-option.selected {
-  color: var(--muted);
+  color: var(--ok);
   background: #edf3e4;
   border-color: #a5b88d;
 }
@@ -1788,7 +1788,7 @@ details[open]>summary .icon {
 }
 .filter-bar button.selected {
   background: var(--white);
-  color: var(--muted);
+  color: var(--ok);
   box-shadow: 0 1px 4px #3450130c;
 }
 .activity-main {
@@ -2119,7 +2119,7 @@ dialog::backdrop {
 .day-picker input:checked+span {
   background: #e4edd8;
   border-color: #9cb581;
-  color: var(--muted);
+  color: var(--ok);
 }
 .day-picker input:focus-visible+span {
   outline: 2px solid #90a976;
@@ -3920,4 +3920,29 @@ and the Source pickers. */
 }
 .week-event .target-icons {
   margin-inline-start: var(--space-1);
+}
+.upcoming-row > div > .upcoming-details {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.week-strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  margin: 0 0 22px;
+}
+.week-strip .icon {
+  width: 14px;
+  height: 14px;
+}
+.week-strip .text-link {
+  margin-left: auto;
+}
+.attention-panel,
+.drafts-panel {
+  margin-bottom: 22px;
 }

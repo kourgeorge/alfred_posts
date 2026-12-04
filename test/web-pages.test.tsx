@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import type { State } from '../lib/state.ts';
 import { demoState } from '../web/lib/demo.ts';
 import { ScheduleForm } from '../web/components/ScheduleForm.tsx';
+import { Overview } from '../web/pages/Overview.tsx';
 import { SchedulePage } from '../web/pages/SchedulePage.tsx';
 import { Settings } from '../web/pages/Settings.tsx';
 import { StudioContext, type Studio } from '../web/lib/studio.ts';
@@ -221,5 +222,21 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save bot settings/ }));
     await waitFor(() => expect(studio.toast).toHaveBeenCalledWith('Bot settings saved. They apply to the next message.'));
     expect(sent).toEqual([{ revision: 3, users: ['111', '222'] }]);
+  });
+});
+
+describe('overview layout', () => {
+  it('shows drafts before the week strip, coming up and recent posts, and has no full calendar', () => {
+    const { container } = inStudio(fakeStudio(demoState()), <Overview />);
+    const order = ['.drafts-panel', '#week-strip', '.next-panel'].map(sel => container.querySelector(sel));
+    order.forEach(el => expect(el).not.toBeNull());
+    for (let i = 0; i < order.length - 1; i++) {
+      expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    const recent = container.querySelector('.recent-panel');
+    if (recent) expect(order[2]!.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector('.week-grid')).toBeNull();
+    expect(container.querySelector('.cadence-note')).toBeNull();
+    container.querySelectorAll('.upcoming-details').forEach(el => expect(el.textContent).not.toMatch(/^\s*·/));
   });
 });

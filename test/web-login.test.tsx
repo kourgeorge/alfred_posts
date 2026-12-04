@@ -57,7 +57,7 @@ describe('App sign in', () => {
     const fetchMock = stubServer(new Response(JSON.stringify({ token: 'abc', backend: 'local' })));
     render(<App />);
     typePassword('right');
-    await screen.findByRole('heading', { name: 'Your content, on autopilot.' });
+    await screen.findByRole('heading', { name: 'Overview' });
     expect(fetchMock.mock.calls.map(c => c[0])).toEqual(['/api/login', '/api/state']);
     expect(screen.getByText('photo.jpg')).toBeTruthy();
   });
@@ -67,7 +67,7 @@ describe('App sign in', () => {
     render(<App />);
     typePassword('nope');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Wrong password.'));
-    expect(screen.queryByRole('heading', { name: 'Your content, on autopilot.' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Overview' })).toBeNull();
   });
 
   it('shows a saved draft on the Create page and the Activity page', async () => {
