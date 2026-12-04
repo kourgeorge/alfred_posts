@@ -66,7 +66,7 @@ html[lang="ar"] { font-family: Tahoma, Arial, sans-serif; }
   [dir="rtl"] .settings-title { flex: 1; }
   [dir="rtl"] .prompt-tools { flex-wrap: wrap; }
   [dir="rtl"] .modal-heading h2 { font-size: 24px; }
-  [dir="rtl"] .day-picker span { font-size: 11px; }
+  [dir="rtl"] .day-picker span { font-size: var(--fs-xs); }
 }
 
 /* Hebrew labels and supporting copy need more room than the compact Latin UI. */

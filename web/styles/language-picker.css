@@ -21,7 +21,7 @@
   box-shadow: 0 12px 36px #253d3424, 0 2px 8px #253d340a;
 }
 .language-menu[hidden] { display: none; }
-.language-menu-label { padding: 7px 10px 9px; color: #6d7e65; font-size: 13px; line-height: 1.5; }
+.language-menu-label { padding: 7px 10px 9px; color: var(--muted); font-size: 13px; line-height: 1.5; }
 .language-option {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   width: 100%; min-height: 48px; padding: 11px 12px; margin: 2px 0;
