@@ -93,7 +93,8 @@ test('a failed chunk upload retries with the same file and dispatches only its r
   await page.getByLabel('Describe your image or video',{exact:true}).fill('Parking with a beginner');
   await page.getByLabel('Caption style',{exact:true}).selectOption('funny');
   await page.getByRole('button',{name:'Generate caption',exact:true}).click();
-  await expect(page.locator('#upload-error')).toContainText('Temporary upload issue');
+  await expect(page.locator('#toast .error-notice')).toContainText('Temporary upload issue');
+  await page.locator('#toast').getByRole('button',{name:'Dismiss'}).click();
   await expect(page.getByLabel('Caption style',{exact:true})).toHaveValue('funny');
   expect(requests.filter(r=>r.path==='/api/commands')).toHaveLength(0);
   await page.getByRole('button',{name:'Generate caption',exact:true}).click();
@@ -191,4 +192,40 @@ for(const width of [1440,390]) test(`a saved draft's caption and media can both 
   await expect(page.locator('.news-source')).toBeVisible();
   await expect(page.getByRole('button',{name:'Replace photo or video'})).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+for(const outcome of ['progress','failure']) test(`an upload's ${outcome} shows in the overlay after leaving the Create page`,async({page})=> {
+  const remote=demoState();const gates=[];const fail=outcome==='failure';
+  await page.route('**/api/**',async route=> {
+    const path=new URL(route.request().url()).pathname;
+    if(path.includes('/parts/')) {
+      await new Promise(resolve=>gates.push(resolve));
+      if(fail)return route.fulfill({status:500,contentType:'application/json',body:JSON.stringify({error:'Storage is unavailable.'})}).catch(()=>{});
+      return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({size:1})}).catch(()=>{});
+    }
+    const body=path==='/api/login'?{token:'test-session',repository:'kourgeorge/alfred_posts_automation'}:remote;
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+  });
+  await openStudio(page);
+  await page.getByRole('button',{name:'Upload image or video',exact:true}).click();
+  const bytes=Buffer.concat([photo,Buffer.alloc(3*1024*1024,0)]);
+  await page.getByLabel('Choose an image or video',{exact:true}).setInputFiles({name:'parking.png',mimeType:'image/png',buffer:bytes});
+  await page.getByLabel('Describe your image or video',{exact:true}).fill('Parking');
+  await page.getByRole('button',{name:'Generate caption',exact:true}).click();
+  await expect(page.locator('#toast #upload-progress')).toBeVisible();
+  await expect.poll(()=>gates.length).toBe(1);
+  await page.getByRole('link',{name:'Schedule',exact:true}).click();
+  await expect(page.locator('main #upload-progress')).toHaveCount(0);
+  await expect(page.locator('#toast #upload-progress')).toBeVisible();
+  gates.shift()();
+  if(outcome==='progress') {
+    await expect(page.locator('#toast #upload-progress')).toContainText(/[1-9]\d*%/);
+    await page.locator('#toast').getByRole('button',{name:/Cancel/}).click();
+  } else {
+    await expect(page.locator('#toast .error-notice')).toContainText('Storage is unavailable');
+    await page.getByRole('link',{name:'Overview',exact:true}).click();
+    await expect(page.locator('#toast .error-notice')).toBeVisible();
+    await page.locator('#toast').getByRole('button',{name:'Dismiss'}).click();
+    await expect(page.locator('#toast .error-notice')).toHaveCount(0);
+  }
 });

@@ -3,7 +3,6 @@ import type { Draft, Network, PostType } from '../../lib/state.ts';
 import captionStyles from '../../config/caption_styles.json' with { type: 'json' };
 import { fileDetails, uploadFile, uploadedMedia, type FileDetails, type UploadManifest } from '../lib/uploads.ts';
 import { Icon } from '../components/icons.tsx';
-import { explainError } from '../lib/errors.ts';
 import { number, sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
@@ -166,7 +165,9 @@ export function Create(): ReactElement {
         t('Writing your caption…'), t('Your uploaded post is ready to review'));
     } catch (failure) {
       setUploading(null);
-      setUploadError((failure as Error).name === 'AbortError' ? t('Upload cancelled. You can try again.') : explainError(failure).message);
+      // Shown in the overlay, so it is not lost if the owner has left this page.
+      if ((failure as Error).name === 'AbortError') toast(t('Upload cancelled. You can try again.'));
+      else fail(failure);
     }
   }
 
