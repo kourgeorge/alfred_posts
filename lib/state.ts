@@ -218,7 +218,7 @@ export const ACTIONS = [
   'schedule_draft', 'cancel_draft', 'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule',
   'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
   'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection',
-  'test_openai', 'refresh_stats', 'save_studio', 'set_pause_all',
+  'test_openai', 'refresh_stats', 'save_studio', 'set_pause_all', 'regenerate_caption',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 

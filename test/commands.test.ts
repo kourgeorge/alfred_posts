@@ -114,6 +114,11 @@ describe('validateCommand', () => {
     for (const action of ACTIONS) expect(outcome(validateCommand, { id: 'check-1', action })).not.toBe('Invalid studio command.');
   });
 
+  it('lets a regenerate_caption command through', () => {
+    const command = { id: 'regen-1', action: 'regenerate_caption', draft_id: 'd1', revision: 1, hint: 'shorter' };
+    expect(validateCommand(command)).toBe(command);
+  });
+
   it('gives the expected answer and message for every sample', () => {
     samples.forEach((sample, i) => expect(outcome(validateCommand, sample), JSON.stringify(sample)).toBe(expected[i]));
   });
