@@ -9,13 +9,13 @@ const style = readFileSync(join(dir, 'style.css'), 'utf8');
 function token(name: string): string {
   const m = style.match(new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{3,6})\\s*;`));
   if (!m) throw new Error(`missing colour variable --${name}`);
-  return m[1];
+  return m[1] ?? '';
 }
 
 function luminance(hex: string): number {
   let h = hex.slice(1);
   if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  const [r, g, b] = [0, 2, 4].map((i) => {
+  const [r = 0, g = 0, b = 0] = [0, 2, 4].map((i) => {
     const c = parseInt(h.slice(i, i + 2), 16) / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   });
@@ -23,7 +23,8 @@ function luminance(hex: string): number {
 }
 
 function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const hi = Math.max(luminance(a), luminance(b));
+  const lo = Math.min(luminance(a), luminance(b));
   return (hi + 0.05) / (lo + 0.05);
 }
 
@@ -47,7 +48,7 @@ describe('style tokens', () => {
 
   it('main text colours reach 4.5:1 on the page background', () => {
     const bg = token('cream');
-    for (const name of ['text', 'ink', 'muted', 'ok', 'warn']) {
+    for (const name of ['text', 'ink', 'muted', 'ok', 'warn', 'danger', 'info']) {
       expect(contrast(token(name), bg), `--${name}`).toBeGreaterThanOrEqual(4.5);
     }
   });
