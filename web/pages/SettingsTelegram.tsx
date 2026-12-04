@@ -43,7 +43,7 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
     const data = new FormData(event.currentTarget);
     try {
       const value = botChanges(bot, { users: String(data.get('users')), model: String(data.get('model')),
-        token: changed(event.currentTarget, 'TELEGRAM_BOT_TOKEN'), openai: changed(event.currentTarget, 'OPENAI_API_KEY') });
+        token: changed(event.currentTarget, 'TELEGRAM_BOT_TOKEN'), openai: '' });
       setBusy(true); setError('');
       setBot(await saveTelegram(value));
       setBusy(false);
@@ -83,16 +83,15 @@ function BotForm({ bot, busy, setBusy, setBot, reload, onModel }: {
         <label htmlFor="bot-users">{t('Telegram user IDs')}</label>
         <input id="bot-users" name="users" inputMode="numeric" dir="ltr" defaultValue={bot.users.join(', ')} placeholder="266148622, 123456789" autoComplete="off" disabled={off} />
         <p className="field-hint">{t('Separate IDs with commas. Someone not on the list who sends /start gets their ID from the bot.')}</p>
-        <label htmlFor="bot-model">{t('Bot model')}</label>
+        <label htmlFor="bot-model">{t('Bot model (optional)')}</label>
         <select id="bot-model" name="model" dir="ltr" defaultValue={bot.model} disabled={off}><option value="">{shared ? t('Same as the studio ({model})', { model: shared }) : t('Same as the studio')}</option>
           {models.map(id => <option key={id} value={id}>{id}</option>)}</select>
-        <p className="field-hint">{t('Captions still follow your saved Photo and Video instructions.')} <button type="button" className="text-link" data-action="settings-view" data-view="model" disabled={off} onClick={onModel}>{t('Refresh the model list')} <Icon name="chevron" /></button></p>
+        <p className="field-hint">{t('Captions still follow your saved Photo and Video instructions.')} <button type="button" className="text-link" data-action="settings-view" data-view="model" onClick={onModel}>{t('Refresh the model list')} <Icon name="chevron" /></button></p>
       </section>
       <section className="panel"><div className="section-title"><div><h2>{t('Bot keys')}</h2><p>{t('Paste a replacement to change a key. Press Show to see the saved key.')}</p></div></div>
         <KeyField id="bot-token" name="TELEGRAM_BOT_TOKEN" label={t('Bot token')} set={bot.token_set} placeholder={t('Paste a new token from @BotFather')} off={off} />
         <p className="field-hint">{t('A new token is checked with Telegram and connected automatically.')}</p>
-        <KeyField id="bot-openai" name="OPENAI_API_KEY" label={t('OpenAI API key for the bot')} set={bot.openai_key_set} placeholder={t('Paste a new OpenAI API key')} off={off} />
-        <p className="field-hint">{t('Saving a new OpenAI key in Connections also updates this one.')}</p>
+        <p className="field-hint">{bot.openai_key_set ? t('The bot uses the OpenAI key from Settings → AI.') : t('Add your OpenAI key in Settings → AI so the bot can write captions.')}</p>
       </section>
       <div id="bot-error" className="form-error" role="alert">{error}</div>
       <div className="settings-save"><span><Icon name="lock" /> {t('Changes apply to the next message.')}</span><button type="submit" className="btn primary" disabled={off}><Icon name="check" /> {t('Save bot settings')}</button></div></form>

@@ -121,6 +121,7 @@ describe('Settings page', () => {
 
   it('asks for a change when nothing was typed, and shows a typed key only on request', async () => {
     inStudio(fakeStudio(demoState()), <Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
     fireEvent.click(screen.getByRole('button', { name: /Save credentials/ }));
     await waitFor(() => expect(document.querySelector('#settings-error')?.textContent).toBe('Change a setting or enter a replacement credential to save.'));
     const key = screen.getByLabelText('API key') as HTMLInputElement;
@@ -139,6 +140,7 @@ describe('Settings page', () => {
       return new Response(JSON.stringify({}));
     }));
     inStudio(fakeStudio(demoState(), { demo: false }), <Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
     const key = screen.getByLabelText('API key') as HTMLInputElement;
     expect(key.value).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Show api key' }));
@@ -168,9 +170,10 @@ describe('Settings page', () => {
     state.model_catalog = { ids: ['gpt-4.1-mini', 'gpt-4.1'], refreshed_at: '2026-01-01T00:00:00Z' };
     const studio = fakeStudio(state);
     inStudio(studio, <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI model' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
     const save = screen.getByRole('button', { name: /Save model/ }) as HTMLButtonElement;
-    expect(save.disabled).toBe(false); // the models of the old per-format settings are all the same, so one can be saved
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByText(/per-format/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Shared OpenAI model'), { target: { value: 'gpt-4.1' } });
     fireEvent.click(screen.getByRole('button', { name: /Save model/ }));
     expect(studio.command).toHaveBeenCalledWith({ action: 'save_model', model: 'gpt-4.1', revision: 0 }, 'Checking and saving your model…', 'Model saved for all future posts');
@@ -179,14 +182,14 @@ describe('Settings page', () => {
   it('edits a prompt, keeps the edit while tabs change and sends the post type with its revision', () => {
     const studio = fakeStudio(demoState());
     inStudio(studio, <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
     const save = () => screen.getByRole('button', { name: /Save prompt/ }) as HTMLButtonElement;
     expect(save().disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('Photo prompt'), { target: { value: 'Write a short caption.' } });
     expect(save().disabled).toBe(false);
     expect(document.querySelector('#prompt-state')?.textContent).toBe('Unsaved changes');
-    fireEvent.click(screen.getByRole('button', { name: 'AI model' }));
-    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
     expect((screen.getByLabelText('Photo prompt') as HTMLTextAreaElement).value).toBe('Write a short caption.');
     fireEvent.click(save());
     expect(studio.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'save_post_type', post_type_id: 'type-image', revision: 0,
@@ -196,7 +199,7 @@ describe('Settings page', () => {
   it('keeps the tab and unsaved prompt when Settings is left and opened again', () => {
     const studio = fakeStudio(demoState());
     const first = inStudio(studio, <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
     fireEvent.change(screen.getByLabelText('Photo prompt'), { target: { value: 'MY UNSAVED PROMPT' } });
     first.unmount();
     inStudio(studio, <Settings />);
@@ -206,7 +209,7 @@ describe('Settings page', () => {
   it('refuses a post type name another one already has', () => {
     const studio = fakeStudio(demoState());
     inStudio(studio, <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
     fireEvent.change(screen.getByLabelText('Post type name'), { target: { value: 'video' } });
     fireEvent.click(screen.getByRole('button', { name: /Save prompt/ }));
     expect(document.querySelector('#prompt-error')?.textContent).toBe('Another post type already has this name.');
@@ -216,7 +219,7 @@ describe('Settings page', () => {
 
   it('clears the inline prompt error on discard and when another post type is picked', () => {
     inStudio(fakeStudio(demoState()), <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
     const save = () => {
       fireEvent.change(screen.getByLabelText('Post type name'), { target: { value: 'video' } });
       fireEvent.click(screen.getByRole('button', { name: /Save prompt/ }));
@@ -235,7 +238,7 @@ describe('Settings page', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     inStudio(fakeStudio(demoState()), <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Telegram bot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Telegram' }));
     const panel = screen.getByRole('heading', { name: 'Telegram bot', level: 3 }).closest('.panel') as HTMLElement;
     expect(within(panel).getByText(/Available after you sign in/)).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -251,7 +254,7 @@ describe('Settings page', () => {
     }));
     const studio = fakeStudio(demoState(), { demo: false });
     inStudio(studio, <Settings />);
-    fireEvent.click(screen.getByRole('button', { name: 'Telegram bot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Telegram' }));
     await screen.findByRole('heading', { name: '@alfred_bot' });
     fireEvent.change(screen.getByLabelText('Telegram user IDs'), { target: { value: '111, abc' } });
     fireEvent.click(screen.getByRole('button', { name: /Save bot settings/ }));
@@ -260,6 +263,41 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: /Save bot settings/ }));
     await waitFor(() => expect(studio.toast).toHaveBeenCalledWith('Bot settings saved. They apply to the next message.'));
     expect(sent).toEqual([{ revision: 3, users: ['111', '222'] }]);
+  });
+});
+
+describe('Settings tabs and the one OpenAI key', () => {
+  it('switches tabs while a request is running, but still blocks buttons that start another request', () => {
+    const studio = fakeStudio(demoState(), { blocked: true, pending: { id: 'x', action: 'refresh_models' } as any });
+    inStudio(studio, <Settings />);
+    for (const name of ['Accounts', 'Post types', 'AI', 'Telegram']) expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled, name).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
+    expect(screen.getByRole('button', { name: 'AI' }).getAttribute('aria-pressed')).toBe('true');
+    expect((screen.getByRole('button', { name: /Refresh models/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
+    expect((document.querySelector('[data-action="new-source"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('keeps Google Drive sources in their own section on the Post types tab, not in Accounts', () => {
+    inStudio(fakeStudio(demoState()), <Settings />);
+    expect(document.querySelector('#sources-section')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Refresh saved values/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Post types' }));
+    expect(document.querySelector('#sources-section')).not.toBeNull();
+    expect(document.querySelector('#settings-form')).toBeNull();
+  });
+
+  it('shows the OpenAI key once, on the AI tab, and the Telegram tab has no second key', async () => {
+    const bot = { revision: 3, enabled: true, users: ['111'], model: '', token_set: true, openai_key_set: true, connected: true, bot: { username: 'alfred_bot' } };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/secrets' ? new Response(JSON.stringify({ secrets: [] })) : new Response(JSON.stringify(bot))));
+    inStudio(fakeStudio(demoState(), { demo: false }), <Settings />);
+    expect(document.querySelector('#openai-key')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'AI' }));
+    expect(document.querySelector('#openai-key')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Telegram' }));
+    await screen.findByRole('heading', { name: '@alfred_bot' });
+    expect(document.querySelector('#bot-openai')).toBeNull();
+    expect(screen.getByLabelText('Bot model (optional)')).toBeTruthy();
   });
 });
 

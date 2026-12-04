@@ -156,7 +156,7 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
               <label className="target-option" htmlFor="post-type-ig-separate"><input id="post-type-ig-separate" type="checkbox" checked={caption.separate} disabled={Boolean(pending)}
                 onChange={e => change({ instagram_caption: { separate: e.target.checked, lines: caption.lines } })} /><span>{t('Write a separate Instagram caption when posting to both')}</span></label>
             </>)}
-          <p className="field-hint">{t('Format: {format}.', { format: typeName(format) })} {format === 'news' ? t('News posts search the web, so they have no Drive source.') : t('New posts of this type are picked from this Google Drive folder. Add folders in Settings → Connections.')}</p>
+          <p className="field-hint">{t('Format: {format}.', { format: typeName(format) })} {format === 'news' ? t('News posts search the web, so they have no Drive source.') : t('New posts of this type are picked from this Google Drive folder. Add folders under Google Drive sources below.')}</p>
         </>)}
       <label htmlFor="prompt-text">{label}</label>
       <textarea id="prompt-text" name="prompt" dir="auto" maxLength={PROMPT_LIMIT} rows={16} required spellCheck={false} readOnly={Boolean(pending)} value={text} onChange={e => change({ text: e.target.value })}></textarea>

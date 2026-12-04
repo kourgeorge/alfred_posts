@@ -66,11 +66,11 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
   app.removeAllContentTypeParsers();
   app.addContentTypeParser('*', { parseAs: 'buffer', bodyLimit: MAX_REQUEST }, (_request, body, done) => done(null, body));
 
-  // The bot reads the saved keys too (the OpenAI key saved in Settings). A key file that cannot be opened is ignored.
+  // The bot uses the studio's one OpenAI key (saved in Settings); an older bot-only key still wins. A key file that cannot be opened is ignored.
   const botEnv = (): Env => {
     try { return effectiveEnv(env()); } catch { return env(); }
   };
-  const settingsDeps = (): SettingsDeps => ({ env: env(), store, fetchFn: options.fetchFn, log });
+  const settingsDeps = (): SettingsDeps => ({ env: botEnv(), store, fetchFn: options.fetchFn, log });
   const botDeps: BotDeps = { env: botEnv, store, dispatch: options.dispatch, fetchFn: options.fetchFn, log };
 
   /** Caddy sends the public host and scheme; the browser's Origin is compared with them. */

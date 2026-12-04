@@ -10,9 +10,7 @@ export interface ModelEdit { model: string; revision: number }
 export function ModelPage({ edit, setEdit }: { edit: ModelEdit | null; setEdit: (edit: ModelEdit | null) => void }): ReactElement {
   const { state, demo, pending, blocked, command } = useStudio();
   const revision = edit?.revision ?? state.ai_settings?.revision ?? 0;
-  const values = state.connection_settings?.values ?? {};
-  const legacy = [values.OPENAI_MODEL, values.OPENAI_MODEL_VIDEO, values.OPENAI_MODEL_QUESTION].filter(Boolean) as string[];
-  const current = state.ai_settings?.model ?? (legacy.length === 3 && new Set(legacy).size === 1 ? legacy[0]! : '');
+  const current = state.ai_settings?.model ?? '';
   const selected = edit?.model ?? current;
   const catalog = state.model_catalog;
   const ids = [...new Set([...(catalog?.ids ?? []), current, selected].filter(Boolean))];
@@ -27,11 +25,7 @@ export function ModelPage({ edit, setEdit }: { edit: ModelEdit | null; setEdit: 
         <option value="">{t('Choose a model')}</option>
         {ids.map(id => <option key={id} value={id}>{id}{!catalog?.ids.includes(id) ? ` (${t('current / saved choice')})` : ''}</option>)}</select>
       <p id="model-help" className="field-hint">{t('The list includes text-model candidates. Saving checks compatibility with a small OpenAI request, which may incur a small API charge. Your current model stays active if the check fails.')}</p>
-      {!state.ai_settings?.model ? (
-        <>
-          <p className="field-hint">{t('Until you save a shared model, existing per-format settings remain active.')}</p>
-          {legacy.length > 0 && <p className="field-hint" dir="auto">{t('Photo')}: <bdi>{values.OPENAI_MODEL || '—'}</bdi> · {t('Video')}: <bdi>{values.OPENAI_MODEL_VIDEO || '—'}</bdi> · {t('Question')}: <bdi>{values.OPENAI_MODEL_QUESTION || '—'}</bdi></p>}
-        </>) : <p className="field-hint">{t('Active model')}: <bdi>{current}</bdi></p>}
+      {current && <p className="field-hint">{t('Active model')}: <bdi>{current}</bdi></p>}
       <div className="settings-save">
         <button type="button" className="text-link" data-action="discard-model" disabled={Boolean(pending) || !edit} onClick={() => setEdit(null)}>{t('Discard changes')}</button>
         <button type="button" className="btn primary" data-action="save-model" disabled={Boolean(pending) || !selected || (!edit && Boolean(state.ai_settings?.model))}

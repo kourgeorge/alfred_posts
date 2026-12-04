@@ -26,6 +26,17 @@ describe('captureSettings', () => {
     }
   });
 
+  it('moves the old per-format model across once and never overwrites a saved shared model', () => {
+    const state: Json = {};
+    captureSettings(state, { GITHUB_RUN_NUMBER: '1', OPENAI_MODEL_VIDEO: 'gpt-4.1' });
+    expect(state.ai_settings).toEqual({ model: 'gpt-4.1', revision: 0 });
+    captureSettings(state, { GITHUB_RUN_NUMBER: '2', OPENAI_MODEL: 'other' });
+    expect(state.ai_settings.model).toBe('gpt-4.1');
+    const none: Json = {};
+    captureSettings(none, { GITHUB_RUN_NUMBER: '1' });
+    expect(none.ai_settings).toBeUndefined();
+  });
+
   it('the Instagram account ID is visible and optional', () => {
     expect(VISIBLE_SETTINGS).toContain('IG_USER_ID');
     const state: Json = {};

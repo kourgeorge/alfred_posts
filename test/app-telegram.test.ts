@@ -7,6 +7,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it, vi } from 'vitest';
 import { Runner } from '../lib/runner.ts';
+import { writeSecret } from '../lib/secrets.ts';
 import { MediaService, Studio, type StudioMedia } from '../lib/studio.ts';
 import { makeApp, type TestApp } from './app-helpers.ts';
 
@@ -591,6 +592,28 @@ describe('Settings: Telegram bot', () => {
     await w.webhook(message({ text: 'hello' }));
     expect(w.openai.map(r => r.authorization)).toEqual(['Bearer sk-new-dashboard-key-1234567890']);
     expect(w.sent.some(m => m.token === newToken && m.method === 'sendMessage' && m.text === 'Using the saved key')).toBe(true);
+  });
+
+  it('the bot uses the studio\'s one OpenAI key saved in Settings, with no key of its own', async () => {
+    const w = await world({ env: { OPENAI_API_KEY: '' }, ai: [said('Hi')] });
+    const token = await w.login();
+    expect((await w.api('/api/telegram', token)).json().openai_key_set).toBe(false);
+    writeSecret(w.env, 'OPENAI_API_KEY', 'sk-main-studio-key-1234567890');
+    expect((await w.api('/api/telegram', token)).json().openai_key_set).toBe(true);
+    await w.webhook(message({ text: 'hello' }));
+    expect(w.openai.map(r => r.authorization)).toEqual(['Bearer sk-main-studio-key-1234567890']);
+    expect(fs.existsSync(path.join(w.dir, 'telegram', 'settings.json'))).toBe(false);
+  });
+
+  it('an older saved bot key still works and is used before the main key', async () => {
+    const w = await world({ ai: [said('Hi')] });
+    const token = await w.login();
+    writeSecret(w.env, 'OPENAI_API_KEY', 'sk-main-studio-key-1234567890');
+    fs.mkdirSync(path.join(w.dir, 'telegram'), { recursive: true });
+    fs.writeFileSync(path.join(w.dir, 'telegram', 'settings.json'), JSON.stringify({ revision: 1, secrets: { OPENAI_API_KEY: 'sk-old-bot-key-1234567890' } }));
+    await w.webhook(message({ text: 'hello' }));
+    expect(w.openai.map(r => r.authorization)).toEqual(['Bearer sk-old-bot-key-1234567890']);
+    expect((await w.api('/api/telegram', token)).json().openai_key_set).toBe(true);
   });
 
   it('connects with the saved token', async () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { secretsStatus, telegramStatus, type BotStatus } from '../api.ts';
 import { postTypeList } from '../lib/postTypes.ts';
-import { Connections } from './SettingsConnections.tsx';
+import { Connections, SourcesPanel } from './SettingsConnections.tsx';
 import { ModelPage, type ModelEdit } from './SettingsModel.tsx';
 import { Prompts, type NewsStage, type PromptEdits } from './SettingsPrompts.tsx';
 import { TelegramPage } from './SettingsTelegram.tsx';
@@ -14,7 +14,7 @@ type View = 'connections' | 'prompts' | 'model' | 'telegram';
 
 /** The Settings page: connections, AI prompts, AI model and the Telegram bot. Unsaved edits stay while the tabs change. */
 export function Settings(): ReactElement {
-  const { state, demo, pending, blocked, takeIntent, settingsMemory: memory } = useStudio();
+  const { state, demo, pending, takeIntent, settingsMemory: memory } = useStudio();
   const [intent] = useState(takeIntent);
   const [view, setView] = useState<View>(intent?.view ?? memory.view ?? 'connections');
   const [promptEdits, setPromptEdits] = useState<PromptEdits>(memory.promptEdits ?? {});
@@ -33,7 +33,7 @@ export function Settings(): ReactElement {
 
   // Which credentials are saved (names only), loaded when Connections is first shown.
   useEffect(() => {
-    if (demo || secretsLoaded || view !== 'connections') return;
+    if (demo || secretsLoaded || (view !== 'connections' && view !== 'model')) return;
     secretsStatus().then(names => { if (live.current) { setSecretNames(names); setSecretsLoaded(true); setSecretsError(''); } },
       (error: unknown) => { if (live.current) setSecretsError(explainError(error).message); });
   }, [demo, secretsLoaded, view]);
@@ -64,16 +64,19 @@ export function Settings(): ReactElement {
   }, [pending, state.operations]);
 
   const prompts = view === 'prompts';
-  const views: [View, string][] = [['connections', t('Connections')], ['prompts', t('AI prompts')], ['model', t('AI model')], ['telegram', t('Telegram bot')]];
+  const views: [View, string][] = [['connections', t('Accounts')], ['prompts', t('Post types')], ['model', t('AI')], ['telegram', t('Telegram')]];
   return (
     <>
       <Heading title={prompts ? t('Your voice, in every post.') : t('The keys to your studio.')}
         description={prompts ? t('Shape the tone, language, and style of each kind of post.') : t('Update your connections in one place. Saved keys stay private.')} />
       <div className="filter-bar settings-views" role="group" aria-label={t('Settings sections')}>{views.map(([value, label]) => (
-        <button key={value} data-action="settings-view" data-view={value} aria-pressed={view === value} className={view === value ? 'selected' : ''} disabled={blocked} onClick={() => setView(value)}>{label}</button>))}</div>
-      {view === 'connections' && <Connections secretNames={secretNames} secretsLoaded={secretsLoaded} secretsError={secretsError} bot={bot} setBot={setBot} setView={setView} />}
-      {view === 'prompts' && <Prompts edits={promptEdits} setEdits={change => setPromptEdits(change)} typeId={promptType} setTypeId={setPromptType} stage={newsStage} setStage={setNewsStage} />}
-      {view === 'model' && <ModelPage edit={modelEdit} setEdit={setModelEdit} />}
+        <button key={value} data-action="settings-view" data-view={value} aria-pressed={view === value} className={view === value ? 'selected' : ''} onClick={() => setView(value)}>{label}</button>))}</div>
+      {view === 'connections' && <Connections section="accounts" secretNames={secretNames} secretsLoaded={secretsLoaded} secretsError={secretsError} />}
+      {view === 'prompts' && <>
+        <Prompts edits={promptEdits} setEdits={change => setPromptEdits(change)} typeId={promptType} setTypeId={setPromptType} stage={newsStage} setStage={setNewsStage} />
+        <SourcesPanel /></>}
+      {view === 'model' && <><Connections section="ai" secretNames={secretNames} secretsLoaded={secretsLoaded} secretsError={secretsError} />
+        <ModelPage edit={modelEdit} setEdit={setModelEdit} /></>}
       {view === 'telegram' && <TelegramPage bot={bot} error={botError} busy={botBusy} setBusy={setBotBusy} setBot={setBot} reload={() => { setBot(null); setBotError(''); }} onModel={() => setView('model')} />}
     </>
   );

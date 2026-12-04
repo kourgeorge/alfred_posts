@@ -1,6 +1,6 @@
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useEffect, useState, type FormEvent, type ReactElement } from 'react';
 import type { SourceKind } from '../../lib/state.ts';
-import { saveSecrets, saveTelegram, secretValue, telegramStatus, type BotStatus } from '../api.ts';
+import { saveSecrets, secretValue } from '../api.ts';
 import { changedValues, checkConnectionValues, checkKind, checkText, openaiTestText, parseDriveFolder, SOURCE_NAME_ERROR } from '../lib/forms.ts';
 import { Icon } from '../components/icons.tsx';
 import { sourceMessage, t } from '../i18n/i18n.ts';
@@ -75,13 +75,14 @@ function askDeleteSource(studio: Studio, id: string): void {
         <button className="btn danger-solid" data-action="confirm-delete-source" onClick={() => { studio.closeModal(); void studio.command({ action: 'delete_source', source_id: id }, t('Deleting your source…'), t('Source deleted')); }}>{t('Delete source')}</button></div>) });
 }
 
-function SourcesPanel(): ReactElement {
+/** Settings → Post types: the Google Drive folders posts are picked from, as a section of their own. */
+export function SourcesPanel(): ReactElement {
   const studio = useStudio();
   const { state, blocked } = studio;
   const sources = sourceList(state);
   const href = (folder: string) => /^[A-Za-z0-9_-]{1,200}$/.test(folder) ? folderLink(folder) : '';
   return (
-    <div className="sources-block"><div className="sources-head"><h3>{t('Sources')}</h3>
+    <div className="settings-layout"><section className="panel sources-block" id="sources-section"><div className="sources-head"><h2>{t('Google Drive sources')}</h2>
       <button type="button" className="btn secondary" data-action="new-source" disabled={blocked} onClick={() => openSourceModal(studio)}><Icon name="plus" /> {t('Add a source')}</button></div>
       <p className="field-hint">{t('Shared Google Drive folders. Each holds photos, videos or question forms. You choose one when you create a post or a schedule.')}</p>
       {sources.length ? (
@@ -94,7 +95,8 @@ function SourcesPanel(): ReactElement {
               <button type="button" className="icon-btn danger" data-action="delete-source" data-id={s.id} aria-label={t('Delete {name}', { name: s.name })} disabled={blocked} onClick={() => askDeleteSource(studio, s.id)}><Icon name="trash" /></button></div></li>))}</ul>)
         : <p className="field-hint">{t('No sources yet. Add a shared Google Drive folder to get started.')}</p>}
       {!Array.isArray(state.sources) && sources.length > 0 && <p className="field-hint">{t('These come from your earlier folder settings. They are saved as sources the first time you change one.')}</p>}
-    </div>
+      <p className="field-hint">{t('Share each folder with the service account email. Replace the service account in Settings → Accounts.')}</p>
+    </section></div>
   );
 }
 
@@ -140,12 +142,15 @@ function OpenAiTest(): ReactElement {
 
 const SETTING_FIELDS = ['FB_PAGE_ID', 'IG_USER_ID', 'OPENAI_BASE_URL'];
 
-export function Connections({ secretNames, secretsLoaded, secretsError, bot, setBot, setView }: {
-  secretNames: Set<string>; secretsLoaded: boolean; secretsError: string;
-  bot: BotStatus | null; setBot: (bot: BotStatus) => void; setView: (view: 'model') => void;
+/** The credentials form. `accounts` shows Facebook, Instagram, Tavily and Google; `ai` shows the one OpenAI key for the whole studio. */
+export function Connections({ section, secretNames, secretsLoaded, secretsError }: {
+  section: 'accounts' | 'ai'; secretNames: Set<string>; secretsLoaded: boolean; secretsError: string;
 }): ReactElement {
   const studio = useStudio();
-  const { state, demo, blocked, toast, command, patchState } = studio;
+  const { state, demo, blocked, toast, command, patchState, sync } = studio;
+  // Saved values (page ID and so on) load by themselves when they are not here yet.
+  const missing = !state.connection_settings;
+  useEffect(() => { if (!demo && missing) void sync(); }, [demo, missing, sync]);
   const saved = (name: string): string => state.connection_settings?.values?.[name] ?? '';
   // What the owner typed: settings only once they differ from what is saved; replacement keys as typed.
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -178,7 +183,6 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
 
   const fieldsNow = (): Record<string, { value: string; saved?: string }> => Object.fromEntries(Object.entries(typed).map(([name, value]) =>
     [name, SETTING_FIELDS.includes(name) ? { value, saved: saved(name) } : { value }]));
-  const hasChanges = (): boolean => Object.entries(typed).some(([name, value]) => value !== (SETTING_FIELDS.includes(name) ? saved(name) : ''));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -187,14 +191,6 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
       const values = checkConnectionValues(changedValues(fieldsNow()));
       setBusy(true); setError('');
       if (!demo) await saveSecrets(values);
-      // The bot keeps its own copy of the OpenAI key.
-      if (!demo && (values.OPENAI_API_KEY || values.OPENAI_BASE_URL)) {
-        await (async () => {
-          const next = await saveTelegram({ revision: (bot ?? await telegramStatus()).revision,
-            ...(values.OPENAI_API_KEY ? { OPENAI_API_KEY: values.OPENAI_API_KEY } : {}), ...(values.OPENAI_BASE_URL ? { OPENAI_BASE_URL: values.OPENAI_BASE_URL } : {}) });
-          setBot(next);
-        })().catch(() => toast(t('The OpenAI key was saved, but the Telegram bot still has the old key. Update it in Settings → Telegram bot.'), true));
-      }
       setAdded(prev => new Set([...prev, ...Object.keys(values)]));
       setTyped({}); setShown({}); setRevealed({});
       const changedSettings = Object.fromEntries(Object.entries(values).filter(([name]) => SETTING_FIELDS.includes(name)));
@@ -206,44 +202,34 @@ export function Connections({ secretNames, secretsLoaded, secretsError, bot, set
     } catch (failure) { setBusy(false); setError(explainError(failure).message); }
   }
 
-  function refresh() {
-    if (hasChanges()) { toast(t('Save or clear your changes before refreshing saved values.')); return; }
-    void command({ action: 'refresh' }, t('Loading saved connection settings…'), t('Saved connection settings refreshed'));
-  }
-
+  const accounts = section === 'accounts';
   return (
     <>
-      <div className="settings-values-info"><div><strong>{t('Saved connection settings')}</strong>
-        <p id="settings-values-status">{state.connection_settings?.updated_at ? t('Page, folder and model values from the last refresh: {date}.', { date: formatDate(state.connection_settings.updated_at) })
-          : t('Use Refresh saved values to load your page, folder and model settings. Keys and tokens remain private.')}</p>
-        <p>{t('Show reveals the saved key or token.')}</p></div>
-        <button type="button" className="btn secondary" data-action="refresh-settings" disabled={blocked} onClick={refresh}><Icon name="refresh" /> {t('Refresh saved values')}</button></div>
       <div className="settings-layout">
         <form id="settings-form" className="settings-form" onSubmit={e => void submit(e)}>
-          <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>{t('The page you’re sharing with.')}</p></div></div>{configured('FB_PAGE_ACCESS_TOKEN')}</div>
+          {accounts && <><section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol facebook-symbol">f</span><div><h2>Facebook</h2><p>{t('The page you’re sharing with.')}</p></div></div>{configured('FB_PAGE_ACCESS_TOKEN')}</div>
             {secret('fb-token', 'FB_PAGE_ACCESS_TOKEN', t('Page access token'), t('Paste a new page access token'))}
             <p className="field-hint">{t('Needs pages_manage_posts and pages_read_engagement permission.')}</p>
             {field('fb-page', 'FB_PAGE_ID', t('Facebook page ID'))}</section>
           <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol instagram-symbol" aria-hidden="true">◎</span><div><h2>Instagram</h2><p>{t('Your Instagram business or creator account.')}</p></div></div></div>
             {field('ig-user', 'IG_USER_ID', t('Instagram account ID'))}
             <p className="field-hint">{t('Instagram uses the Facebook page access token above. Create that token with the instagram_basic and instagram_content_publish permissions.')}</p>
-            <ConnectionTest /></section>
-          <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol openai-symbol"><Icon name="spark" /></span><div><h2>OpenAI</h2><p>{t('A little help finding the right words.')}</p></div></div>{configured('OPENAI_API_KEY')}</div>
+            <ConnectionTest /></section></>}
+          {!accounts && <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol openai-symbol"><Icon name="spark" /></span><div><h2>OpenAI</h2><p>{t('A little help finding the right words.')}</p></div></div>{configured('OPENAI_API_KEY')}</div>
             {secret('openai-key', 'OPENAI_API_KEY', t('API key'), t('Paste a new OpenAI API key'))}
             {field('openai-base', 'OPENAI_BASE_URL', t('API base URL (optional)'))}
             <p className="field-hint">{t('For LiteLLM or another OpenAI-compatible server. Leave empty to use OpenAI. To go back to OpenAI, enter https://api.openai.com/v1.')}</p>
-            <OpenAiTest /><p className="field-hint">{t('Used to generate Hebrew captions. API usage is billed to your OpenAI account.')}</p>
-            <button type="button" className="text-link" data-action="settings-view" data-view="model" disabled={blocked} onClick={() => setView('model')}>{t('Choose the model for all posts')} <Icon name="chevron" /></button></section>
-          <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol news-symbol"><Icon name="news" /></span><div><h2>Tavily</h2><p>{t('Recent stories, ready to share.')}</p></div></div>{configured('TAVILY_API_KEY')}</div>
+            <OpenAiTest /><p className="field-hint">{t('One key for the whole studio, including the Telegram bot. API usage is billed to your OpenAI account.')}</p></section>}
+          {accounts && <><section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol news-symbol"><Icon name="news" /></span><div><h2>Tavily</h2><p>{t('Recent stories, ready to share.')}</p></div></div>{configured('TAVILY_API_KEY')}</div>
             {secret('tavily-key', 'TAVILY_API_KEY', t('Tavily API key'), t('Paste a new Tavily API key'))}
             <p className="field-hint">{t('Used to search news and find article images. Search usage is billed to your Tavily account.')}</p></section>
           <section className="panel"><div className="section-title"><div className="settings-title"><span className="service-symbol google-symbol"><Icon name="image" /></span><div><h2>Google Drive & Forms</h2><p>{t('Your library of photos, videos, and questions.')}</p></div></div>{configured('GOOGLE_SERVICE_ACCOUNT_JSON')}</div>
-            <SourcesPanel />
+            <p className="field-hint">{t('Add the folders themselves under Post types → Google Drive sources.')}</p>
             <details><summary>{t('Replace service account')} <Icon name="chevron" /></summary>
               <label htmlFor="google-key">{t('Service account JSON')}</label>
               <textarea id="google-key" name="GOOGLE_SERVICE_ACCOUNT_JSON" className="credential-textarea" placeholder={t('Paste the new service account JSON')} spellCheck={false} autoComplete="off" disabled={blocked}
                 value={typed.GOOGLE_SERVICE_ACCOUNT_JSON ?? ''} onChange={e => setTyped(prev => ({ ...prev, GOOGLE_SERVICE_ACCOUNT_JSON: e.target.value }))}></textarea>
-              <p className="field-hint">{t('Share each media folder and question form with the service account email.')}</p></details></section>
+              <p className="field-hint">{t('Share each media folder and question form with the service account email.')}</p></details></section></>}
           <div id="settings-error" className="form-error" role="alert">{error ? error : t(sourceMessage(secretsError))}</div>
           <div className="settings-save"><span><Icon name="lock" /> {t('Blank fields keep existing values.')}</span>
             <button type="submit" className="btn primary" disabled={blocked || busy}>{busy ? t('Saving…') : <><Icon name="check" /> {t('Save credentials')}</>}</button></div>
