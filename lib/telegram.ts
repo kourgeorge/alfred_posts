@@ -1076,6 +1076,61 @@ export async function notify(command: Json, store: { read(): Promise<{ state: Js
   }
 }
 
+export interface AlertStore { read(): Promise<{ state: Json }>; change<T>(mutate: (state: any) => T | Promise<T>): Promise<T> }
+
+const oneLine = (text: unknown): string => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+const userIds = (value: unknown): string[] => String(value ?? '').split(',').map(id => id.trim()).filter(Boolean);
+
+/** Failures in the saved state, each with a key that stays the same for the same failure. */
+function pendingAlerts(state: Json, now: Date): { key: string; text: string }[] {
+  const found: { key: string; text: string }[] = [];
+  for (const draft of (state.drafts ?? []) as Json[]) {
+    if (draft.status !== 'failed') continue;
+    const error = oneLine(draft.error) || 'unknown error';
+    found.push({ key: `draft:${draft.id}:${error}`, text: `A post failed (${draft.id}): ${error}` });
+  }
+  for (const run of (state.missed_runs ?? []) as Json[]) {
+    if (run.status !== 'missed' && run.status !== 'failed') continue;
+    const created = Date.parse(run.created_at);
+    if (Number.isFinite(created) && now.getTime() - created > 24 * 60 * 60 * 1000) continue; // Old news.
+    const error = oneLine(run.error);
+    const what = run.status === 'failed' ? 'failed' : 'was missed';
+    found.push({ key: `missed:${run.id}:${run.status}`,
+      text: `Scheduled run "${run.name || run.schedule_id}" ${what} (${run.slot})${error ? `: ${error}` : '.'}` });
+  }
+  return found;
+}
+
+/** Tell the owner chat about new failures, once each. Does nothing when the bot is not set up. Never throws. */
+export async function alertFailures(store: AlertStore, options: NotifyOptions & { now?: Date }): Promise<void> {
+  try {
+    const token = options.env.TELEGRAM_BOT_TOKEN;
+    const chatId = userIds(options.env.TELEGRAM_ALLOWED_USER_IDS)[0];
+    if (!token || !chatId) return;
+    const now = options.now ?? new Date();
+    // Mark them as told first, so the same failure is never sent twice.
+    const fresh = await store.change((state: Json) => {
+      const told: string[] = state.alerted ?? [];
+      const pending = pendingAlerts(state, now).filter(item => !told.includes(item.key));
+      if (!pending.length) return [] as { key: string; text: string }[];
+      state.alerted = [...told, ...pending.map(item => item.key)].slice(-300);
+      return pending;
+    });
+    for (const item of fresh.slice(0, 5)) {
+      try {
+        await (options.fetchFn ?? fetch)(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(20000),
+          body: JSON.stringify({ chat_id: chatId, text: item.text }),
+        });
+      } catch {
+        (options.log ?? console.log)('Telegram alert failed.'); // The address has the bot token: never log the error.
+      }
+    }
+  } catch {
+    (options.log ?? console.log)('Telegram alert failed.');
+  }
+}
+
 // ---- Connecting the bot from the command line (npm run telegram:setup) ----
 //   TELEGRAM_BOT_TOKEN=... TELEGRAM_WEBHOOK_SECRET=... npm run telegram:setup -- https://your-gateway.example
 // Without a gateway address it only prints the current connection. Never prints the token.
