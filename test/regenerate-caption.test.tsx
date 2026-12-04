@@ -29,6 +29,21 @@ describe('regenerate caption: the server', () => {
     expect(draft).toMatchObject({ type: 'image', text: 'New caption', revision: 2, source: { key: 'file-1', id: 'file-1', name: 'road.jpg' } });
     await expect(app.command({ id: 'regen-0002', action: 'regenerate_caption', draft_id: 'd1', revision: 1 })).rejects.toThrow(/another session/);
   });
+
+  it('keeps the Instagram caption lines for Instagram-only drafts', async () => {
+    const prompts: unknown[] = [];
+    const media = new MediaService({ timezone: 'Asia/Jerusalem' } as any, undefined, { text: {
+      imageText: async (_c: unknown, _id: string, _n: string, prompt: string | null) => { prompts.push(prompt); return 'New caption'; },
+    } as any });
+    const store = new MemoryStore();
+    store.state.post_types = [{ id: 'ig', name: 'IG', format: 'image', prompt: null, source_id: null, targets: ['instagram'],
+      instagram_caption: { separate: false, lines: 'IG-LINES-XYZ' }, revision: 0 }] as any;
+    store.state.drafts = [{ id: 'd1', type: 'image', status: 'draft', revision: 1, text: 'Old', post_type_id: 'ig', targets: ['instagram'],
+      source: { key: 'f', id: 'f', name: 'a.jpg', sha256: 'abc' }, preview: 'p' }];
+    const app = new Service(store, () => media as unknown as StudioMedia);
+    await app.command({ id: 'regen-0003', action: 'regenerate_caption', draft_id: 'd1', revision: 1 });
+    expect(String(prompts[0])).toContain('IG-LINES-XYZ');
+  });
 });
 
 describe('regenerate caption: the page', () => {

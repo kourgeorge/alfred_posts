@@ -227,7 +227,6 @@ export class Studio {
     return draftId;
   }
 
-  /** Swap a draft's photo or video for an upload, saving the caption sent with it. */
   /** A new caption for an open draft: same source, post type and style, plus an optional hint. */
   async regenerateCaption(command: Json): Promise<string> {
     const { state } = await this.store.read();
@@ -240,12 +239,18 @@ export class Studio {
     let prompt: string | null = postTypePrompt(state as any, draft.type, draft.post_type_id ?? null);
     if (schedule) prompt = schedulePrompt(draft.type, prompt, schedule.instructions);
     prompt = captionPrompt(draft.type, prompt, draft.caption_style ?? 'default');
+    const targets = draft.targets as string[] | undefined;
+    if (targets && targets.length === 1 && targets[0] === 'instagram') {
+      const kind = resolvePostType(postTypeList(state as any), draft.type, draft.post_type_id ?? undefined);
+      prompt = instagramLinesPrompt(prompt, draft.type, ((kind?.instagram_caption ?? {}) as Json).lines);
+    }
     prompt = hintPrompt(draft.type, prompt, command.hint);
     await this.step('Writing a new caption…');
     const text = await (await this.getMedia()).regenerateText(draft, prompt);
     return this.store.change((current: Json) => editDraft(current, { draft_id: draft.id, revision: command.revision, text }).id);
   }
 
+  /** Swap a draft's photo or video for an upload, saving the caption sent with it. */
   async replaceMedia(command: Json): Promise<string> {
     const postType = command.type;
     if (postType !== 'image' && postType !== 'video') throw new UserError('Choose a photo or video for your upload.');
