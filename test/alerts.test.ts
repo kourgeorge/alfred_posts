@@ -21,6 +21,18 @@ describe('failure alerts', () => {
     expect(body.text).toContain('Facebook said no');
   });
 
+  it('alerts for an uncertain post (Facebook error) and again when a retry fails the same way', async () => {
+    const store = new MemoryStore();
+    store.state.drafts = [{ id: 'd2', status: 'uncertain', error: 'Facebook did not return a confirmed result.', attempt_id: 'a1' }];
+    const fetchFn = okFetch();
+    await alertFailures(store, { env: ENV, fetchFn: fetchFn as any });
+    await alertFailures(store, { env: ENV, fetchFn: fetchFn as any });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    store.state.drafts[0].attempt_id = 'a2';
+    await alertFailures(store, { env: ENV, fetchFn: fetchFn as any });
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
   it('alerts about a missed scheduled run', async () => {
     const store = new MemoryStore();
     const now = new Date('2026-01-05T10:05:00Z');

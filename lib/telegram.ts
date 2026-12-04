@@ -1085,9 +1085,11 @@ const userIds = (value: unknown): string[] => String(value ?? '').split(',').map
 function pendingAlerts(state: Json, now: Date): { key: string; text: string }[] {
   const found: { key: string; text: string }[] = [];
   for (const draft of (state.drafts ?? []) as Json[]) {
-    if (draft.status !== 'failed') continue;
+    // A Facebook publish error is saved as "uncertain" (with an error), so it counts as a failure too.
+    if (draft.status !== 'failed' && !(draft.status === 'uncertain' && draft.error)) continue;
     const error = oneLine(draft.error) || 'unknown error';
-    found.push({ key: `draft:${draft.id}:${error}`, text: `A post failed (${draft.id}): ${error}` });
+    const word = draft.status === 'uncertain' ? 'failed (result unclear)' : 'failed';
+    found.push({ key: `draft:${draft.id}:${draft.attempt_id ?? ''}:${error}`, text: `A post ${word} (${draft.id}): ${error}` });
   }
   for (const run of (state.missed_runs ?? []) as Json[]) {
     if (run.status !== 'missed' && run.status !== 'failed') continue;
