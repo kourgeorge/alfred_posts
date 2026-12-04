@@ -13,7 +13,7 @@ test('live login, private drafts and credential status',async({page})=> {
   await expect(page.getByRole('heading',{name:'A space of your own.'})).toBeVisible();
   await page.getByLabel('Password',{exact:true}).fill(password);
   await page.getByRole('button',{name:'Open studio'}).click();
-  await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
   await expect(page.locator('.connection-status')).toContainText('Studio connected');
   for(const type of ['image','video','question']) {
     await page.getByRole('link',{name:'Overview',exact:true}).click();
