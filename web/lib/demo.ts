@@ -266,7 +266,8 @@ export function demoCommand(state: State, command: DemoCommand): string | undefi
     case 'delete_source': deleteSource(state, command); break;
     case 'save_post_type': result = savePostType(state, command); break;
     case 'delete_post_type': deletePostType(state, command); break;
-    case 'toggle_schedule': Object.assign(state.schedules.find(s => s.id === command.schedule_id)!, { enabled: command.enabled, starts_at: new Date().toISOString() }); break;
+    case 'set_pause_all': state.publishing_paused = command.paused === true; break;
+    case 'toggle_schedule':Object.assign(state.schedules.find(s => s.id === command.schedule_id)!, { enabled: command.enabled, starts_at: new Date().toISOString() }); break;
     case 'delete_schedule': state.schedules = state.schedules.filter(s => s.id !== command.schedule_id); break;
   }
   state.operations.unshift({ id: command.id, action: command.action, status: 'complete', result, created_at: new Date().toISOString() });
