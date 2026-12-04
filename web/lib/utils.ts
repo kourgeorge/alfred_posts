@@ -6,8 +6,11 @@ export const typeName = (type: string): string =>
   ({ image: t('Photo'), video: t('Video'), question: t('Question'), news: t('News post') } as Record<string, string>)[type] ?? type;
 export const editable = (draft: Draft | undefined | null): boolean =>
   ['draft', 'scheduled', 'failed'].includes(draft?.status ?? '');
+let displayZone = 'Asia/Jerusalem';
+/** The studio timezone every shown time uses. Set by Layout before the pages draw. */
+export const setDisplayZone = (zone: string): void => { displayZone = zone || 'Asia/Jerusalem'; };
 export const formatDate = (value: string | Date | null | undefined): string =>
-  value ? new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Jerusalem' }).format(new Date(value)) : '—';
+  value ? new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: displayZone }).format(new Date(value)) : '—';
 
 export function zonedParts(date: Date, timezone: string): Record<string, string> {
   return Object.fromEntries(new Intl.DateTimeFormat('en-CA', {

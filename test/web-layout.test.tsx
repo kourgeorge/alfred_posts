@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Layout, initials, studioProfile } from '../web/components/Layout.tsx';
 import { emptyState } from '../lib/state.ts';
+import { formatDate } from '../web/lib/utils.ts';
 
 beforeEach(() => { window.scrollTo = vi.fn(); });
 afterEach(cleanup);
@@ -25,6 +26,16 @@ describe('Layout', () => {
     expect(document.querySelector('.workspace-card .avatar')?.textContent).toBe('DL');
     expect(screen.getByText('Times shown in Europe/London time unless specified')).toBeTruthy();
     expect(document.body.textContent).not.toContain('Alfred Kour');
+  });
+
+  it('shows every time in the studio timezone', () => {
+    const state = emptyState();
+    state.studio_settings = { name: 'Dana', timezone: 'America/New_York' };
+    render(<Layout page="overview" profile={studioProfile(state)} onLanguage={vi.fn()} onLock={vi.fn()}>x</Layout>);
+    expect(formatDate('2026-07-01T12:00:00Z')).toMatch(/8:00/);
+    state.studio_settings = { name: 'Dana', timezone: 'Asia/Jerusalem' };
+    render(<Layout page="overview" profile={studioProfile(state)} onLanguage={vi.fn()} onLock={vi.fn()}>x</Layout>);
+    expect(formatDate('2026-07-01T12:00:00Z')).toMatch(/3:00/);
   });
 
   it('prefers the Facebook page name and picture when connected', () => {

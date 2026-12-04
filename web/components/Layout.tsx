@@ -3,6 +3,7 @@ import { Icon } from './icons.tsx';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { t, type Language } from '../i18n/i18n.ts';
 import { Brand } from './Shared.tsx';
+import { setDisplayZone } from '../lib/utils.ts';
 import type { State } from '../../lib/state.ts';
 
 export const DEFAULT_TIMEZONE = 'Asia/Jerusalem';
@@ -30,6 +31,7 @@ export type Page = typeof PAGES[number];
 export function Layout({ page, profile = { name: t('Your studio'), initials: initials(t('Your studio')), picture: '', timezone: DEFAULT_TIMEZONE, facebook: false }, demo = false, connectionFailed = false, onLanguage, onLock, children }: {
   page: Page; profile?: StudioProfile; demo?: boolean; connectionFailed?: boolean; onLanguage: (language: Language) => void; onLock: () => void; children: ReactNode;
 }): ReactElement {
+  setDisplayZone(profile.timezone);
   const [navOpen, setNavOpen] = useState(false);
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 650px)').matches ?? false);
   const sidebar = useRef<HTMLElement>(null);
