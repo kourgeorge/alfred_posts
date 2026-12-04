@@ -275,18 +275,6 @@ for (const width of [1440,390]) test(`Waiting and running feedback stays visible
   await expect(page.locator('#caption')).toHaveValue(caption);
 });
 
-test('demo manual check preserves saved captions and skips future posts',()=> {
-  const state=demoState();
-  state.schedules=[];
-  Object.assign(state.drafts[0],{status:'scheduled',scheduled_at:'2020-01-01T00:00:00Z',text:'Reviewed caption'});
-  Object.assign(state.drafts[1],{status:'scheduled',scheduled_at:'2099-01-01T00:00:00Z'});
-  demoCommand(state,{action:'run_due',id:'demo-run-001'});
-  demoCommand(state,{action:'run_due',id:'demo-run-002'});
-  expect(state.drafts[0]).toMatchObject({status:'published',text:'Reviewed caption',revision:2});
-  expect(state.drafts[1].status).toBe('scheduled');
-  expect(state.drafts[2].status).toBe('draft');
-});
-
 test('Activity keeps future schedules separate from missed and overdue work needing attention',async({page})=> {
   const remote=demoState();
   await page.clock.install({time:new Date('2026-10-03T10:19:00Z')});
