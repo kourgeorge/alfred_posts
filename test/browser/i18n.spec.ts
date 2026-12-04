@@ -261,7 +261,7 @@ for (const language of ['he', 'ar']) test(`${language} Instagram choices, news n
   await page.getByRole('button', { name: label(language, 'Publish now'), exact: true }).tap();
   await expect(page.getByRole('dialog')).toContainText(label(language, 'This is a demo. Nothing will be sent to Facebook or Instagram.'));
   await page.getByRole('button', { name: label(language, 'Keep editing'), exact: true }).tap();
-  await page.getByRole('button', { name: label(language, 'News Post'), exact: true }).tap();
+  await page.getByRole('button', { name: label(language, 'News post'), exact: true }).tap();
   await page.getByRole('button', { name: label(language, 'Find news & prepare post'), exact: true }).tap();
   await expect(page.locator('.target-note')).toHaveText(label(language, "Instagram skipped: link posts can't go to Instagram"));
   await navigate(page, 'settings');

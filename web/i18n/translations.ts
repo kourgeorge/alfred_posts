@@ -137,6 +137,7 @@ export const translations: Record<string, [string, string]> = {
   "The model changed in another session. Discard your change and choose again.": ["המודל השתנה בחיבור אחר. בטלו את השינוי ובחרו מחדש.", "تغيّر النموذج في جلسة أخرى. تجاهل التغيير واختر مجددًا."],
   "Choose a model from the refreshed OpenAI list.": ["בחרו מודל מרשימת OpenAI המעודכנת.", "اختر نموذجًا من قائمة OpenAI المحدّثة."],
   "News post": ["פוסט חדשות", "منشور إخباري"],
+  "News Post": ["פוסט חדשות", "منشور إخباري"],
   "Find a story worth sharing": ["מוצאים סיפור ששווה לשתף", "اعثر على خبر يستحق المشاركة"],
   "Search recent news from Israel and around the world. Alfred picks an interesting story and prepares a caption with the original article or video preview.": ["חיפוש חדשות עדכניות מישראל ומהעולם. אלפרד בוחר סיפור מעניין ומכין טקסט עם תצוגה מקדימה של הכתבה או הסרטון המקוריים.", "ابحث في الأخبار الحديثة من إسرائيل والعالم. يختار ألفريد خبرًا مثيرًا للاهتمام ويجهّز نصًا مع معاينة المقال أو الفيديو الأصلي."],
   "Road safety & accidents": ["בטיחות בדרכים ותאונות", "السلامة المرورية والحوادث"],

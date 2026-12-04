@@ -187,7 +187,7 @@ for(const width of [1440,390]) test(`a saved draft's caption and media can both 
   await expect(page.getByRole('button',{name:'Watch selected video',exact:true})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await page.screenshot({path:`test-results/replace-media-${width}.png`,fullPage:true});
-  await page.getByRole('button',{name:'News Post',exact:true}).click();
+  await page.getByRole('button',{name:'News post',exact:true}).click();
   await page.getByRole('button',{name:'Find news & prepare post'}).click();
   await expect(page.locator('.news-source')).toBeVisible();
   await expect(page.getByRole('button',{name:'Replace photo or video'})).toHaveCount(0);

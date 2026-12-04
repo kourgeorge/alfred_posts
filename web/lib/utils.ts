@@ -3,7 +3,7 @@ import { locale, t } from '../i18n/i18n.ts';
 
 export const dayNames = (): string[] => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => t(day));
 export const typeName = (type: string): string =>
-  ({ image: t('Photo'), video: t('Video'), question: t('Question'), news: t('News Post') } as Record<string, string>)[type] ?? type;
+  ({ image: t('Photo'), video: t('Video'), question: t('Question'), news: t('News post') } as Record<string, string>)[type] ?? type;
 export const editable = (draft: Draft | undefined | null): boolean =>
   ['draft', 'scheduled', 'failed'].includes(draft?.status ?? '');
 export const formatDate = (value: string | Date | null | undefined): string =>

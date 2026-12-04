@@ -13,7 +13,7 @@ for(const [language,width] of [['en',1440],['he',390],['ar',320]])test(`model pi
   await page.goto('/#create');
   await page.getByRole('button',{name:'Explore the demo',exact:true}).click();
   await page.locator('main [data-action="new"]').click();
-  await page.getByRole('button',{name:'News Post',exact:true}).click();
+  await page.getByRole('button',{name:'News post',exact:true}).click();
   await page.getByRole('button',{name:'Edit news prompts',exact:true}).click();
   await expect(page.getByLabel('News selection prompt')).toHaveValue(/careful news editor/);
   await page.getByLabel('News selection prompt').fill('Prefer local public transport stories.');

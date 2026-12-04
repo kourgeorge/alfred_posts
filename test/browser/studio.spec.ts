@@ -688,7 +688,7 @@ test('post editor picks Facebook and Instagram, checks the Instagram caption lim
 test('news posts skip Instagram and recurring schedules save their networks', async ({page}) => {
   await demo(page);
   await page.getByRole('button',{name:'Create a post',exact:true}).click();
-  await page.getByRole('button',{name:'News Post',exact:true}).click();
+  await page.getByRole('button',{name:'News post',exact:true}).click();
   await page.getByRole('button',{name:'Find news & prepare post'}).click();
   await expect(page.locator('.news-source')).toBeVisible();
   await expect(page.getByRole('checkbox',{name:'Instagram',exact:true})).toBeDisabled();

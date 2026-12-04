@@ -19,7 +19,7 @@ for (const [language, width] of [['en', 1440], ['he', 390], ['ar', 320]]) {
       await page.locator('[data-language]').click();
       await page.getByRole('menuitemradio', { name: languages[language], exact: true }).click();
     }
-    await page.getByRole('button', { name: label(language, 'News Post'), exact: true }).click();
+    await page.getByRole('button', { name: label(language, 'News post'), exact: true }).click();
     await expect(page.getByRole('heading', { name: label(language, 'Find a story worth sharing') })).toBeVisible();
     await page.locator('#caption-style').selectOption('neutral');
     await page.getByRole('button', { name: label(language, 'Find news & prepare post'), exact: true }).click();
@@ -64,7 +64,7 @@ test('news generation sends the style, disables duplicate requests and displays 
   await page.goto('/#create');
   await page.getByLabel('Password', { exact: true }).fill('test-password');
   await page.getByRole('button', { name: 'Open studio', exact: true }).click();
-  await page.getByRole('button', { name: 'News Post', exact: true }).click();
+  await page.getByRole('button', { name: 'News post', exact: true }).click();
   await page.getByLabel('Caption style', { exact: true }).selectOption('educational');
   const generate = page.getByRole('button', { name: 'Find news & prepare post', exact: true });
   await generate.click();
