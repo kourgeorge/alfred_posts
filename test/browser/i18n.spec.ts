@@ -38,7 +38,7 @@ for (const language of ['he', 'ar']) for (const width of [320, 390, 844, 1440]) 
     await fits(page, width);
     await page.getByRole('button', { name: label(language, 'Explore the demo'), exact: true }).tap();
     await expect(page.locator('.app-layout')).toBeVisible();
-    await expect(page.locator('h1')).toHaveText(label(language, 'Your content, on autopilot.'));
+    await expect(page.locator('h1')).toHaveText(label(language, 'Overview'));
     await fits(page, width);
 
     await navigate(page, 'create');

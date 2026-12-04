@@ -8,7 +8,7 @@ import { activityItems, filterActivity } from '../../web/lib/activity.ts';
 async function demo(page) {
   await page.goto('/');
   await page.getByRole('button', {name:'Explore the demo'}).click();
-  await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
 }
 
 test('login gate, demo, and lock preserve no credentials', async ({page}) => {
@@ -169,7 +169,7 @@ test('Password login, dispatch payload and saved credentials use the studio serv
   await page.goto('/');
   await page.getByLabel('Password',{exact:true}).fill('test-password');
   await page.getByRole('button',{name:'Open studio'}).click();
-  await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
   await page.getByRole('link',{name:'Settings',exact:true}).click();
   await page.getByLabel('API key',{exact:true}).fill('openai-test-secret');
   await page.getByRole('button',{name:'Save credentials'}).click();
@@ -642,7 +642,7 @@ test('wrong password stays locked and an expired session clears private content'
   await expect(page.getByRole('alert')).toContainText('Incorrect password');
   await page.getByLabel('Password',{exact:true}).fill('test-password');
   await page.getByRole('button',{name:'Open studio'}).click();
-  await expect(page.getByRole('heading',{name:'Your content, on autopilot.'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Overview'})).toBeVisible();
   await page.getByRole('link',{name:'Activity',exact:true}).click();
   authorized = false;
   await page.getByRole('button',{name:'Refresh',exact:true}).click();
