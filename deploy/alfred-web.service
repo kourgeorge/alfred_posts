@@ -8,6 +8,9 @@ Wants=network-online.target
 Type=simple
 User=george
 WorkingDirectory=@REPO@
+# studio.env must NOT set STUDIO_STATE_DIR, STUDIO_CODE_DIR or STUDIO_SECRETS_DIR:
+# values in EnvironmentFile override the Environment= lines below, and a stale path
+# makes the studio start with empty data. scripts/deploy.sh refuses to run if it finds them.
 EnvironmentFile=@REPO@/secrets/studio.env
 Environment=STUDIO_PORT=9470
 Environment=STUDIO_CODE_DIR=@REPO@

@@ -9,7 +9,8 @@
 set -euo pipefail
 
 main() {
-  local repo service_src service_dst service_new env_file node_bin major short url i
+  local repo service_src service_dst service_new env_file node_bin major short url i bad_line data_dir fresh=0
+  if [ "${1:-}" = "--fresh" ]; then fresh=1; fi
   repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
   cd "$repo"
   service_src="deploy/alfred-web.service"
@@ -31,6 +32,22 @@ main() {
     echo "Missing $env_file. The service reads its settings from there." >&2
     echo "If the folder was renamed or moved, move secrets/ and data/ from the old folder" >&2
     echo "(for example ~/repositories/alfred_posts) into $repo first, then run this again." >&2
+    return 1
+  fi
+  # studio.env overrides the service file's Environment= lines, so a stale path there
+  # (for example the old alfred_posts folder) makes the studio start with empty data.
+  bad_line="$(grep -nE '^[[:space:]]*(export[[:space:]]+)?STUDIO_(STATE|CODE|SECRETS)_DIR[[:space:]]*=' "$env_file" | head -n 1 || true)"
+  if [ -n "$bad_line" ]; then
+    echo "$env_file sets a folder path (line $bad_line)." >&2
+    echo "The service file already sets STUDIO_STATE_DIR, STUDIO_CODE_DIR and STUDIO_SECRETS_DIR from the repo folder," >&2
+    echo "and studio.env would override them. Delete that line from studio.env, then run this again." >&2
+    return 1
+  fi
+  data_dir="$repo/data"
+  if [ "$fresh" != 1 ] && [ ! -f "$data_dir/state.json" ]; then
+    echo "Missing $data_dir/state.json. Starting now would give you an empty studio." >&2
+    echo "Move your data folder (for example from ~/repositories/alfred_posts) into $repo first." >&2
+    echo "If this really is a new install, run this again with --fresh." >&2
     return 1
   fi
   major="$(node -p 'process.versions.node.split(".")[0]')"

@@ -167,6 +167,44 @@ describe('scripts/deploy.sh', () => {
     expect(out.stderr).toContain('move secrets/ and data/');
     expect(out.stderr).toContain('alfred_posts');
   });
+
+  function withState(dir: string, env?: string) {
+    fs.mkdirSync(path.join(dir, 'data'));
+    fs.writeFileSync(path.join(dir, 'data', 'state.json'), '{}');
+    if (env !== undefined) fs.writeFileSync(path.join(dir, 'secrets', 'studio.env'), env);
+  }
+
+  it.each([
+    ["STUDIO_STATE_DIR='/home/george/repositories/alfred_posts/data'\n", 'quoted'],
+    ['STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data\n', 'unquoted'],
+    ['X=1\nSTUDIO_CODE_DIR="/old"\n', 'code dir'],
+  ])('stops when studio.env sets a folder path (%s, %s)', (line) => {
+    const dir = fakeRepo('alfred_studio', true);
+    withState(dir, line);
+    const out = run(dir);
+    expect(out.status).not.toBe(0);
+    expect(out.stderr).toContain('Delete that line');
+    expect(out.stderr).toContain('STUDIO_');
+  });
+
+  it('stops when data/state.json is missing, and goes on with --fresh', () => {
+    const dir = fakeRepo('alfred_studio', true);
+    const out = run(dir);
+    expect(out.status).not.toBe(0);
+    expect(out.stderr).toContain('state.json');
+    expect(out.stderr).toContain('--fresh');
+    const fresh = run(dir, '--fresh');
+    expect(fresh.stderr).not.toContain('state.json');
+    expect(fresh.stderr).not.toContain('Delete that line');
+  });
+
+  it('goes on past the checks when studio.env is clean and state.json exists', () => {
+    const dir = fakeRepo('alfred_studio', true);
+    withState(dir);
+    const out = run(dir);
+    expect(out.stderr).not.toContain('state.json');
+    expect(out.stderr).not.toContain('Delete that line');
+  });
 });
 
 describe('deploy files', () => {
