@@ -2079,6 +2079,11 @@ dialog {
   color: var(--ink);
   box-shadow: 0 20px 80px #152e2340;
 }
+/* The heading and the action buttons stay in view; only the form body scrolls. */
+dialog[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog .modal-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+dialog .modal-body > form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; overflow-y: auto; }
+dialog .modal-body > form > .modal-actions { position: sticky; bottom: 0; background: #fcfdf9; margin-top: auto; }
 dialog::backdrop {
   background: #1736276b;
   backdrop-filter: blur(4px);

@@ -42,7 +42,7 @@ function Dialog({ modal, onClose, children }: { modal: ModalContent; onClose: ()
     <dialog id="studio-dialog" ref={ref}>
       <div className="modal-heading"><div><h2>{modal.title}</h2><p>{modal.description}</p></div>
         <button className="icon-btn" data-action="close-modal" aria-label={t('Close dialog')} onClick={onClose}><Icon name="close" /></button></div>
-      {modal.body}
+      <div className="modal-body">{modal.body}</div>
       {children}
     </dialog>
   );
@@ -157,8 +157,9 @@ export function App(): ReactElement {
   }, [signedIn, demo, sync, working]);
 
   // `id` is only given when retrying: the studio ignores an id it already has, so a retry never runs twice.
-  const command: (payload: Record<string, unknown>, label: string, success: string, id?: string) => Promise<void> = useCallback(async (payload, label, success, id = crypto.randomUUID()) => {
-    if (pendingRef.current || uploadingRef.current) { toast(t('Let the current request finish first.')); return; }
+  // At run time it resolves to true when the request went through, or to the error message when it failed (dialogs use this to stay open).
+  const command = useCallback(async (payload: Record<string, unknown>, label: string, success: string, id: string = crypto.randomUUID()): Promise<void> => {
+    if (pendingRef.current || uploadingRef.current) { toast(t('Let the current request finish first.')); return t('Let the current request finish first.') as unknown as void; }
     setErrorState(prev => prev?.source === 'action' ? null : prev); // A new try starts clean.
     setPending({ id, action: String(payload.action), label: sourceMessage(label), success: sourceMessage(success), started: Date.now(), phase: 'sending',
       openResult: payload.action === 'recover_missed', scope: scopeOf(payload), ...(typeof payload.draft_id === 'string' ? { draftId: payload.draft_id } : {}) });
@@ -172,14 +173,15 @@ export function App(): ReactElement {
         setState(next);
         setPending(null);
         finished(p, next, result);
-        return;
+        return true as unknown as void;
       }
       await dispatch({ ...payload, id });
-      if (!signedInRef.current || (pendingRef.current as Pending | null)?.id !== id) return;
+      if (!signedInRef.current || (pendingRef.current as Pending | null)?.id !== id) return true as unknown as void;
       const now = pendingRef.current as Pending | null;
       if (now?.phase === 'sending') setPending({ ...now, phase: 'running' });
       await sync();
-    } catch (error) { setPending(null); fail(error, () => void command(payload, label, success, id)); }
+      return true as unknown as void;
+    } catch (error) { setPending(null); fail(error, () => void command(payload, label, success, id)); return explainError(error).message as unknown as void; }
   }, [sync, toast, fail]);
 
   async function login(password: string) {

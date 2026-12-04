@@ -23,7 +23,7 @@ function SourceForm({ id }: { id?: string }): ReactElement {
   const [link, setLink] = useState(source ? (/^[A-Za-z0-9_-]{1,200}$/.test(source.folder_id) ? folderLink(source.folder_id) : source.folder_id) : '');
   const [kind, setKind] = useState<SourceKind>(source?.kind ?? 'image');
   const [error, setError] = useState('');
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     try {
       const clean = name.trim();
@@ -33,12 +33,14 @@ function SourceForm({ id }: { id?: string }): ReactElement {
         const users = schedulesUsingSource(state, source.id).filter(s => s.type === source.kind);
         if (users.length) throw new Error(inUseMessage(users.map(s => s.name)));
       }
-      closeModal();
-      void command({ action: 'save_source', source_id: id || undefined, source: { name: clean, link: link.trim(), kind } }, t('Saving your source…'), t('Source saved'));
+      setError('');
+      // The dialog closes only when the save worked; otherwise it stays open with what was typed.
+      const result = (await command({ action: 'save_source', source_id: id || undefined, source: { name: clean, link: link.trim(), kind } }, t('Saving your source…'), t('Source saved'))) as unknown;
+      if (typeof result === 'string') setError(result); else closeModal();
     } catch (failure) { setError(t(sourceMessage((failure as Error).message))); }
   }
   return (
-    <form id="source-form" data-id={id ?? ''} onSubmit={submit}>
+    <form id="source-form" data-id={id ?? ''} onSubmit={e => void submit(e)}>
       <label htmlFor="source-name">{t('Source name')}</label>
       <input id="source-name" name="name" dir="auto" maxLength={100} required value={name} onChange={e => setName(e.target.value)} placeholder={t('e.g. Lesson photos')} />
       <label htmlFor="source-link">{t('Google Drive folder link')}</label>

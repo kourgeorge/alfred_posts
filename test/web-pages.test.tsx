@@ -25,17 +25,27 @@ function fakeStudio(state: State, patch: Partial<Studio> = {}): Studio {
 const inStudio = (studio: Studio, ui: ReactNode) => render(<StudioContext.Provider value={studio}>{ui}</StudioContext.Provider>);
 
 describe('schedule form', () => {
-  it('sends the new schedule with the chosen days and post type', () => {
+  it('sends the new schedule with the chosen days and post type', async () => {
     const studio = fakeStudio(demoState());
     inStudio(studio, <ScheduleForm />);
     fireEvent.change(screen.getByLabelText('Schedule name'), { target: { value: '  Friday tip ' } });
     fireEvent.click(screen.getByLabelText('Fri'));
     fireEvent.click(screen.getByLabelText('Sat'));
     fireEvent.click(screen.getByRole('button', { name: /Save schedule/ }));
-    expect(studio.closeModal).toHaveBeenCalled();
+    await waitFor(() => expect(studio.closeModal).toHaveBeenCalled());
     expect(studio.command).toHaveBeenCalledWith(expect.objectContaining({ action: 'save_schedule', schedule: expect.objectContaining({
       name: 'Friday tip', type: 'image', post_type_id: 'type-image', days: [0, 1, 2, 3, 5], mode: 'draft', targets: ['facebook'] }) }),
     'Saving your schedule…', 'Schedule saved');
+  });
+
+  it('keeps the dialog open with the typed values and shows the error when the save fails', async () => {
+    const studio = fakeStudio(demoState(), { command: vi.fn(async () => 'The server said no.' as unknown as void) });
+    inStudio(studio, <ScheduleForm />);
+    fireEvent.change(screen.getByLabelText('Schedule name'), { target: { value: 'Keep me' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save schedule/ }));
+    await waitFor(() => expect(document.querySelector('#schedule-error')?.textContent).toBe('The server said no.'));
+    expect(studio.closeModal).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Schedule name')).toHaveProperty('value', 'Keep me');
   });
 
   it('shows the error in the form and sends nothing when no day is chosen', () => {

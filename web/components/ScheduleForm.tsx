@@ -48,17 +48,19 @@ export function ScheduleForm({ id }: { id?: string }): ReactElement {
   const postType = types.find(item => item.id === postTypeId) ?? chosen;
   const format = postType?.format ?? schedule.type;
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     try {
       const value = scheduleFromForm({ name, postTypeId, time, timezone, mode, days, instructions, sourceId, targets }, state, saved);
-      closeModal();
-      void command({ action: 'save_schedule', schedule: value, schedule_id: id || undefined }, t('Saving your schedule…'), t('Schedule saved'));
+      setError('');
+      // The dialog closes only when the save worked; otherwise it stays open with what was typed.
+      const result = (await command({ action: 'save_schedule', schedule: value, schedule_id: id || undefined }, t('Saving your schedule…'), t('Schedule saved'))) as unknown;
+      if (typeof result === 'string') setError(result); else closeModal();
     } catch (failure) { setError(t(sourceMessage((failure as Error).message))); }
   }
 
   return (
-    <form id="schedule-form" data-id={id ?? ''} onSubmit={submit}>
+    <form id="schedule-form" data-id={id ?? ''} onSubmit={e => void submit(e)}>
       <label htmlFor="schedule-name">{t('Schedule name')}</label>
       <input id="schedule-name" name="name" dir="auto" value={name} onChange={e => setName(e.target.value)} placeholder={t('e.g. Morning driving tips')} maxLength={100} required />
       <div className="form-grid">
