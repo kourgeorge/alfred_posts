@@ -107,7 +107,10 @@ Facebook and Instagram before you do anything, and never retry a post whose resu
 
 ## Deploy
 
-The server is george-ubuntu, user george, code in `/home/george/repositories/alfred_posts`.
+The server is george-ubuntu, user george, code in the repo folder (now `~/repositories/alfred_studio`).
+`deploy/alfred-web.service` is a template: `scripts/deploy.sh` fills in the real repo folder and
+node path, so renaming or moving the folder cannot break it. If you move the folder, move
+`secrets/` and `data/` over from the old one first; deploy.sh stops if `secrets/studio.env` is missing.
 The app listens on 0.0.0.0:9470 and Caddy (on the Windows gateway, doing HTTPS) passes
 alfstudio.kour.me straight to it. Caddy block:
 

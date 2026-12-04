@@ -1,3 +1,4 @@
+# Template: scripts/deploy.sh fills in @REPO@ (the repo folder) and @NODE@ (the node path), then installs it.
 [Unit]
 Description=Alfred Studio web service
 After=network-online.target
@@ -6,12 +7,12 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=george
-WorkingDirectory=/home/george/repositories/alfred_posts
-EnvironmentFile=/home/george/repositories/alfred_posts/secrets/studio.env
+WorkingDirectory=@REPO@
+EnvironmentFile=@REPO@/secrets/studio.env
 Environment=STUDIO_PORT=9470
-Environment=STUDIO_CODE_DIR=/home/george/repositories/alfred_posts
-Environment=STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data
-ExecStart=/usr/bin/node server.ts
+Environment=STUDIO_CODE_DIR=@REPO@
+Environment=STUDIO_STATE_DIR=@REPO@/data
+ExecStart=@NODE@ server.ts
 Restart=always
 RestartSec=5
 

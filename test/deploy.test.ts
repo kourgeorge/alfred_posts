@@ -122,8 +122,50 @@ describe('scripts/deploy.sh', () => {
     expect([...at].sort((a, b) => a - b)).toEqual(at);
   });
 
-  it('never mentions data/ or secrets/ in a command', () => {
-    expect(commands().join('\n')).not.toMatch(/\b(data|secrets)\//);
+  it('never mentions data/ or secrets/ in a command, except the studio.env check', () => {
+    const lines = commands().filter((l) => !l.includes('studio.env') && !/^\s*echo /.test(l));
+    expect(lines.join('\n')).not.toMatch(/\b(data|secrets)\//);
+  });
+
+  /** A fake repo folder with a copy of the script and the service template. */
+  function fakeRepo(name: string, withEnv: boolean) {
+    const dir = path.join(tmp(), name);
+    fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'deploy'));
+    fs.copyFileSync(file, path.join(dir, 'scripts', 'deploy.sh'));
+    fs.copyFileSync(path.join(deploy, 'alfred-web.service'), path.join(dir, 'deploy', 'alfred-web.service'));
+    if (withEnv) {
+      fs.mkdirSync(path.join(dir, 'secrets'));
+      fs.writeFileSync(path.join(dir, 'secrets', 'studio.env'), 'X=1\n');
+    }
+    return fs.realpathSync(dir);
+  }
+  const run = (dir: string, ...args: string[]) =>
+    spawnSync('bash', [path.join(dir, 'scripts', 'deploy.sh'), ...args], { encoding: 'utf8', env: { PATH: process.env.PATH ?? '' } });
+
+  it('renders the service file for the repo folder: no alfred_posts left, every path uses that folder', () => {
+    const dir = fakeRepo('my_renamed_repo', true);
+    const out = run(dir, '--render');
+    expect(out.status).toBe(0);
+    expect(out.stdout).not.toContain('alfred_posts');
+    expect(out.stdout).not.toContain('@');
+    expect(out.stdout).toContain(`WorkingDirectory=${dir}\n`);
+    expect(out.stdout).toContain(`EnvironmentFile=${dir}/secrets/studio.env\n`);
+    expect(out.stdout).toContain(`STUDIO_CODE_DIR=${dir}\n`);
+    expect(out.stdout).toContain(`STUDIO_STATE_DIR=${dir}/data\n`);
+    const node = spawnSync('bash', ['-c', 'command -v node'], { encoding: 'utf8' }).stdout.trim();
+    expect(out.stdout).toContain(`ExecStart=${node} server.ts\n`);
+    const paths = out.stdout.split('\n').filter((l) => !l.startsWith('#')).flatMap((l) => l.match(/\/[\w./-]+/g) ?? []);
+    expect(paths.filter((p) => p !== node && !p.startsWith(dir) && !/^\/(etc|usr)|^\/$/.test(p))).toEqual([]);
+  });
+
+  it('stops with a clear message when secrets/studio.env is missing', () => {
+    const dir = fakeRepo('alfred_studio', false);
+    const out = run(dir);
+    expect(out.status).not.toBe(0);
+    expect(out.stderr).toContain(`${dir}/secrets/studio.env`);
+    expect(out.stderr).toContain('move secrets/ and data/');
+    expect(out.stderr).toContain('alfred_posts');
   });
 });
 
@@ -134,13 +176,14 @@ describe('deploy files', () => {
 
   it('web service has real values and runs node server.ts on 9470', () => {
     const service = read('alfred-web.service');
-    expect(service).not.toContain('@');
+    expect(service).not.toContain('alfred_posts');
+    expect(service).not.toContain('/home/');
     expect(service).toContain('User=george');
-    expect(service).toContain('WorkingDirectory=/home/george/repositories/alfred_posts');
-    expect(service).toContain('EnvironmentFile=/home/george/repositories/alfred_posts/secrets/studio.env');
+    expect(service).toContain('WorkingDirectory=@REPO@\n');
+    expect(service).toContain('EnvironmentFile=@REPO@/secrets/studio.env');
     expect(service).toContain('STUDIO_PORT=9470');
-    expect(service).toContain('STUDIO_STATE_DIR=/home/george/repositories/alfred_posts/data');
-    expect(service).toContain('ExecStart=/usr/bin/node server.ts');
+    expect(service).toContain('STUDIO_STATE_DIR=@REPO@/data');
+    expect(service).toContain('ExecStart=@NODE@ server.ts');
     expect(service).toContain('Restart=always');
   });
 
