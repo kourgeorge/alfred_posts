@@ -230,7 +230,7 @@ export function Create(): ReactElement {
   }
 
   const dis = blocked;
-  const modeButtons: [SourceMode, string][] = [['library', t('Existing resources')], ['upload', t('Upload image or video')], ['news', t('News Post')]];
+  const modeButtons: [SourceMode, string][] = [['library', t('Existing resources')], ['upload', t('Upload image or video')], ['news', t('News post')]];
   const styleHint = t(styles[captionStyle]?.description ?? '');
   const stylePicker = (
     <div className="caption-style-picker"><label htmlFor="caption-style">{t('Caption style')}</label>

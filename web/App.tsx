@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { emptyState, type Draft, type State } from '../lib/state.ts';
 import { ActivityPage } from './pages/ActivityPage.tsx';
 import { connect, disconnect, dispatch, readState } from './api.ts';
@@ -28,7 +28,7 @@ const readRoute = (): Page => {
   return (PAGES as readonly string[]).includes(hash) ? hash as Page : 'overview';
 };
 
-function Dialog({ modal, onClose }: { modal: ModalContent; onClose: () => void }): ReactElement {
+function Dialog({ modal, onClose, children }: { modal: ModalContent; onClose: () => void; children?: ReactNode }): ReactElement {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -43,6 +43,7 @@ function Dialog({ modal, onClose }: { modal: ModalContent; onClose: () => void }
       <div className="modal-heading"><div><h2>{modal.title}</h2><p>{modal.description}</p></div>
         <button className="icon-btn" data-action="close-modal" aria-label={t('Close dialog')} onClick={onClose}><Icon name="close" /></button></div>
       {modal.body}
+      {children}
     </dialog>
   );
 }
@@ -64,6 +65,8 @@ export function App(): ReactElement {
   const [errorState, setErrorState] = useState<{ error: Explained; retry?: () => void; source: string } | null>(null);
 
   const working = Boolean(pending);
+  // Disabled buttons show the "wait" cursor only while a request is running.
+  useEffect(() => { document.documentElement.classList.toggle('is-busy', working); return () => document.documentElement.classList.remove('is-busy'); }, [working]);
   const pendingRef = useRef<Pending | null>(null);
   const uploadingRef = useRef<UploadJob | null>(null);
   const signedInRef = useRef(false);
@@ -241,21 +244,23 @@ export function App(): ReactElement {
 
   const toastText = toastState ? t(sourceMessage(toastState.message)) : '';
   const dismissError = () => setErrorState(null);
+  // Messages sit inside an open dialog, so the dialog's backdrop never covers them.
+  const overlay = <ProgressOverlay pending={pending} uploading={uploading} demo={demo} done={toastState ? toastText : null} error={errorState} onDismiss={dismissError} />;
   return (
     <>
       {signedIn ? (
         <StudioContext.Provider value={studio}>
-          <Layout page={page} demo={demo} onLanguage={changeLanguage} onLock={lock}>
+          <Layout page={page} demo={demo} connectionFailed={errorState?.source === 'refresh'} onLanguage={changeLanguage} onLock={lock}>
             {page === 'overview' && <Overview />}
             {page === 'create' && <Create />}
             {page === 'schedule' && <SchedulePage />}
             {page === 'activity' && <ActivityPage />}
             {page === 'settings' && <Settings />}
           </Layout>
-          {modal && <Dialog modal={modal} onClose={closeModal} />}
+          {modal && <Dialog modal={modal} onClose={closeModal}>{overlay}</Dialog>}
         </StudioContext.Provider>
       ) : <Login onSubmit={login} onDemo={startDemo} onLanguage={changeLanguage} />}
-      <ProgressOverlay pending={pending} uploading={uploading} demo={demo} done={toastState ? toastText : null} error={errorState} onDismiss={dismissError} />
+      {!(signedIn && modal) && overlay}
     </>
   );
 }

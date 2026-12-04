@@ -52,7 +52,7 @@ export function SchedulePage(): ReactElement {
       <div className="schedule-info"><Icon name="clock" />
         <div><span>{state.scheduler?.last_finished_at ? t('Checks every minute · last post ran {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('Checks every minute · No post has run yet')}</span></div></div>
       {lateRuns.length > 0 && (
-        <div className="schedule-info schedule-warning" role="alert"><Icon name="clock" />
+        <div className="schedule-info schedule-warning" role="alert"><Icon name="info" />
           <div><strong>{t('Some posts missed their time.')}</strong>
             <span>{t('They will go out on the next check, or open Needs attention in Activity to prepare a missed draft.')}</span></div></div>)}
       <WeeklyCalendar />

@@ -35,7 +35,7 @@ function uploadNotice(job: UploadJob): ReactElement {
 
 export function ProgressOverlay({ pending, uploading, demo, done, error, onDismiss }: ProgressOverlayProps): ReactElement {
   return (
-    <div id="toast" className="progress-overlay" role="region" aria-label={t('Request progress')} aria-live="polite">
+    <div id="toast" className="progress-overlay" role="region" aria-label={t('Request progress')}>
       {pending && <div className="overlay-item progress-item">{pendingNotice(pending, demo)}</div>}
       {uploading && <div className="overlay-item progress-item">{uploadNotice(uploading)}</div>}
       {error && <div className="overlay-item error"><ErrorNotice error={error.error} onDismiss={onDismiss} {...(error.retry ? { onRetry: error.retry } : {})} /></div>}

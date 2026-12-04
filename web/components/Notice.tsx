@@ -36,7 +36,7 @@ export function ProgressNotice({ title, step, percent, started, stage, done = fa
   const elapsed = seconds === null ? '' : t('Elapsed {minutes}m {seconds}s', { minutes: number(Math.floor(seconds / 60)),
     seconds: new Intl.NumberFormat(locale(), { minimumIntegerDigits: 2 }).format(seconds % 60) });
   return (
-    <aside id={id} className={`progress-notice ${done ? 'done' : 'working'} ${className}`} aria-label={t('Request progress')} aria-busy={!done}>
+    <div id={id} className={`progress-notice ${done ? 'done' : 'working'} ${className}`} aria-busy={!done}>
       {done ? <span className="notice-icon" aria-hidden="true"><Icon name="check" /></span> : <span className="spinner" aria-hidden="true"></span>}
       <div className="pending-copy" role="status" aria-live="polite" aria-atomic="true">
         {stage && <span className="pending-stage">{stage}</span>}
@@ -48,7 +48,7 @@ export function ProgressNotice({ title, step, percent, started, stage, done = fa
       {(elapsed || onCancel) && <div className="pending-meta">
         {elapsed && <span className="pending-elapsed" role="timer" aria-live="off">{elapsed}</span>}
         {onCancel && <button type="button" className="text-link" data-action="cancel-upload" onClick={onCancel}>{t('Cancel upload')}</button>}</div>}
-    </aside>
+    </div>
   );
 }
 

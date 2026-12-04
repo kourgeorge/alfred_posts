@@ -7,8 +7,8 @@ import { Brand } from './Shared.tsx';
 export const PAGES = ['overview', 'create', 'schedule', 'activity', 'settings'] as const;
 export type Page = typeof PAGES[number];
 
-export function Layout({ page, demo = false, onLanguage, onLock, children }: {
-  page: Page; demo?: boolean; onLanguage: (language: Language) => void; onLock: () => void; children: ReactNode;
+export function Layout({ page, demo = false, connectionFailed = false, onLanguage, onLock, children }: {
+  page: Page; demo?: boolean; connectionFailed?: boolean; onLanguage: (language: Language) => void; onLock: () => void; children: ReactNode;
 }): ReactElement {
   const [navOpen, setNavOpen] = useState(false);
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 650px)').matches ?? false);
@@ -50,17 +50,18 @@ export function Layout({ page, demo = false, onLanguage, onLock, children }: {
 
   return (
     <div className={`app-layout ${open ? 'nav-open' : ''}`}>
+      <a className="skip-link" href="#main-content" onClick={event => { event.preventDefault(); document.getElementById('main-content')?.focus(); }}>{t('Skip to content')}</a>
       <div className="nav-scrim" aria-hidden="true" onClick={() => closeNav()}></div>
       <aside className="sidebar" id="studio-navigation" ref={sidebar} inert={mobile && !open}><Brand />
         <div className="workspace-card"><div className="avatar">AK</div><div><strong>Alfred Kour</strong><span><b className="facebook-mini">f</b> {t('Facebook page')}</span></div></div>
-        <span className="nav-label">{t('WORKSPACE')}</span>
+        <span className="nav-label">{t('Workspace')}</span>
         <nav aria-label={t('Main navigation')}>{nav.map(([id, ico]) => (
           <a key={id} href={`#${id}`} onClick={() => closeNav(false)} className={`nav-link ${id === 'create' ? 'nav-create' : ''} ${page === id ? 'active' : ''}`} {...(page === id ? { 'aria-current': 'page' as const } : {})}>
             <Icon name={ico} />{labels[id]}{id === 'create' && <span className="nav-shortcut" aria-hidden="true">+</span>}</a>))}</nav>
         <div className="sidebar-bottom">
           <a href="#settings" onClick={() => closeNav(false)} className={`nav-link ${page === 'settings' ? 'active' : ''}`}><Icon name="settings" />{t('Settings')}</a>
           <button className="nav-link" data-action="logout" onClick={onLock}><Icon name="logout" />{demo ? t('Exit demo') : t('Lock studio')}</button>
-          <div className="connection-status"><i></i>{demo ? t('Demo workspace') : t('Studio connected')}</div></div>
+          <div className={`connection-status ${!demo && connectionFailed ? 'failed' : ''}`} role="status"><i></i>{demo ? t('Demo workspace') : connectionFailed ? t('Studio not reachable. Retrying…') : t('Studio connected')}</div></div>
       </aside>
       <div className="workspace">
         <header className="topbar"><div className="breadcrumb">
@@ -69,7 +70,7 @@ export function Layout({ page, demo = false, onLanguage, onLock, children }: {
           <div className="topbar-end"><LanguagePicker onChange={onLanguage} onOpen={() => setNavOpen(false)} />{demo && <span className="session-pill"><Icon name="info" />{t('Demo mode')}</span>}</div></header>
         {demo && <div className="demo-banner" inert={open}><span><strong>{t('A look around your future studio.')}</strong> {t('You’re using sample content.')}</span>
           <button data-action="logout" onClick={onLock}>{t('Open your studio')} <Icon name="arrow" /></button></div>}
-        <main id="main-content" inert={open}>{children}</main>
+        <main id="main-content" tabIndex={-1} inert={open}>{children}</main>
         <footer className="workspace-footer" inert={open}><span>Alfred Studio</span><span><Icon name="clock" /> {t('Times shown in Israel time unless specified')}</span></footer>
       </div>
     </div>

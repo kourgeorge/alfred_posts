@@ -48,7 +48,8 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
   typeId: string | null; setTypeId: (id: string | null) => void; stage: NewsStage; setStage: (stage: NewsStage) => void;
 }): ReactElement {
   const studio = useStudio();
-  const { state, demo, pending, blocked, command, toast, openModal, closeModal, newPost } = studio;
+  const [error, setError] = useState('');
+  const { state, demo, pending, blocked, command, openModal, closeModal, newPost } = studio;
   const types = postTypeList(state);
   const type: PostType | null = types.find(item => item.id === typeId) ?? types[0] ?? null;
   const format = type?.format;
@@ -66,6 +67,7 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
 
   const change = (patch: Partial<PromptEdit>) => {
     if (!type || pending) return;
+    setError('');
     setEdits(prev => ({ ...prev, [key]: selection ? { text, revision, ...patch } : { text, name, source_id: sourceId, revision, targets, instagram_caption: igCaption, ...patch } }));
   };
   const edited = (item: PostType) => item.id in edits || (item.format === 'news' && 'news_selection' in edits);
@@ -73,16 +75,17 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!type || pending) return;
+    setError('');
     const value = text.trim();
-    if (!value || value.length > PROMPT_LIMIT) { toast(t('Enter a prompt of 1–8,000 characters.'), true); return; }
+    if (!value || value.length > PROMPT_LIMIT) { setError(t('Enter a prompt of 1–8,000 characters.')); return; }
     if (selection) {
       void command({ action: 'save_prompt', type: 'news_selection', prompt: value, revision }, t('Saving your prompt…'), t('Prompt saved. New posts will use these instructions.'));
       return;
     }
     const clean = name.trim();
-    if (!clean || clean.length > 100) { toast(t(POST_TYPE_NAME_ERROR), true); return; }
+    if (!clean || clean.length > 100) { setError(t(POST_TYPE_NAME_ERROR)); return; }
     const problem = postTypeNameError(state, clean, type.id);
-    if (problem) { toast(t(problem), true); return; }
+    if (problem) { setError(t(problem)); return; }
     void command({ action: 'save_post_type', post_type_id: type.id, revision, post_type: { name: clean, format: type.format, prompt: value,
       source_id: type.format === 'news' ? null : sourceId || null,
       ...(targets ? { targets } : {}), instagram_caption: type.format === 'news' ? null : igCaption } },
@@ -166,6 +169,7 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
         <button type="button" className="text-link" data-action="discard-prompt" disabled={Boolean(pending) || !edit}
           onClick={() => setEdits(prev => { const { [key]: _gone, ...rest } = prev; return rest; })}>{t('Discard changes')}</button>
         {!selection && <button type="button" className="text-link danger" data-action="delete-post-type" data-id={type.id} disabled={blocked} onClick={askDelete}><Icon name="trash" /> {t('Delete post type')}</button>}</div>
+      <div id="prompt-error" className="form-error" role="alert">{error}</div>
       <div className="settings-save prompt-save"><span><Icon name="lock" /> {t('Saved privately for future posts.')}</span>
         <button type="submit" className="btn primary" disabled={Boolean(pending) || !edit || !promptReady(text, name)}><Icon name="check" /> {t('Save prompt')}</button></div>
     </form>

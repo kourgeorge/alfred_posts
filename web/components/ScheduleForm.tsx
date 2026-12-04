@@ -88,7 +88,7 @@ export function ScheduleForm({ id }: { id?: string }): ReactElement {
       <label htmlFor="schedule-mode">{t('When it’s time')}</label>
       <select id="schedule-mode" name="mode" value={mode} onChange={e => setMode(e.target.value as ScheduleMode)}>
         <option value="draft">{t('Prepare a draft for me to review')}</option><option value="publish">{t('Generate and publish automatically')}</option></select>
-      <p className="field-hint" id="mode-hint">{mode === 'publish' ? t('This schedule publishes to Facebook without a manual review.') : t('The post will wait in your drafts until you choose to publish.')}</p>
+      <p className="field-hint" id="mode-hint">{mode === 'publish' ? t(targets.length > 1 ? 'This schedule publishes to Facebook and Instagram without a manual review.' : targets[0] === 'instagram' ? 'This schedule publishes to Instagram without a manual review.' : 'This schedule publishes to Facebook without a manual review.') : t('The post will wait in your drafts until you choose to publish.')}</p>
       <div id="schedule-error" className="form-error" role="alert">{error}</div>
       <div className="modal-actions">
         {id && <button type="button" className="icon-btn danger" data-action="delete-schedule" aria-label={t('Delete schedule')} onClick={() => askDelete(studio, id)}><Icon name="trash" /></button>}

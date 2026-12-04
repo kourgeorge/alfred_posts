@@ -40,7 +40,8 @@ describe('ProgressOverlay', () => {
     const controller = new AbortController();
     render(<ProgressOverlay {...idle} pending={pending} uploading={{ controller, progress: 40, kind: 'video' }} />);
     const host = document.querySelector('#toast')!;
-    expect(host.getAttribute('aria-live')).toBe('polite');
+    expect(host.getAttribute('aria-live')).toBeNull();
+    expect(host.querySelectorAll('[aria-live="polite"]')).toHaveLength(2);
     expect(host.textContent).toContain('Creating your draft…');
     expect(host.querySelector('#upload-progress [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('40');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }));

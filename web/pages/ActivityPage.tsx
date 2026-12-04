@@ -13,7 +13,7 @@ export function operationName(action: string): string {
     save_schedule: 'Save schedule', toggle_schedule: 'Schedule', delete_schedule: 'Delete schedule', save_prompt: 'Save prompt',
     save_post_type: 'Save post type', delete_post_type: 'Delete post type', save_source: 'Save source', delete_source: 'Delete source',
     refresh_models: 'Refresh models', save_model: 'Save model', check_connection: 'Test connection', test_openai: 'Test OpenAI server',
-    refresh: 'Refresh', refresh_stats: 'Refresh stats', run_due: 'Run due tasks', recover_missed: 'Prepare missed draft' };
+    refresh: 'Refresh', refresh_stats: 'Refresh stats', run_due: 'Scheduled check', recover_missed: 'Prepare missed draft' };
   return t(names[action] || action.replaceAll('_', ' '));
 }
 

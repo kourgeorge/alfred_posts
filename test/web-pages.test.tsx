@@ -56,6 +56,16 @@ describe('schedule form', () => {
     expect(document.querySelector('#mode-hint')?.textContent).toBe('This schedule publishes to Facebook without a manual review.');
   });
 
+  it('names Instagram in the hint when only Instagram is ticked, and both when both are', () => {
+    inStudio(fakeStudio(demoState()), <ScheduleForm />);
+    fireEvent.change(screen.getByLabelText('When it’s time'), { target: { value: 'publish' } });
+    fireEvent.click(screen.getByLabelText('Instagram'));
+    fireEvent.click(screen.getByLabelText('Facebook'));
+    expect(document.querySelector('#mode-hint')?.textContent).toBe('This schedule publishes to Instagram without a manual review.');
+    fireEvent.click(screen.getByLabelText('Facebook'));
+    expect(document.querySelector('#mode-hint')?.textContent).toBe('This schedule publishes to Facebook and Instagram without a manual review.');
+  });
+
   it('offers a delete button only when editing', () => {
     inStudio(fakeStudio(demoState()), <ScheduleForm id="demo-s1" />);
     expect(screen.getByLabelText('Schedule name')).toHaveProperty('value', 'Morning driving tips');
@@ -189,7 +199,8 @@ describe('Settings page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
     fireEvent.change(screen.getByLabelText('Post type name'), { target: { value: 'video' } });
     fireEvent.click(screen.getByRole('button', { name: /Save prompt/ }));
-    expect(studio.toast).toHaveBeenCalledWith('Another post type already has this name.', true);
+    expect(document.querySelector('#prompt-error')?.textContent).toBe('Another post type already has this name.');
+    expect(studio.toast).not.toHaveBeenCalled();
     expect(studio.command).not.toHaveBeenCalled();
   });
 
