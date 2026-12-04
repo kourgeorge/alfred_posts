@@ -1076,10 +1076,9 @@ export async function notify(command: Json, store: { read(): Promise<{ state: Js
   }
 }
 
-export interface AlertStore { read(): Promise<{ state: Json }>; change<T>(mutate: (state: any) => T | Promise<T>): Promise<T> }
+export interface AlertStore { read(): Promise<{ state: Json }>; readText?(file: string): Promise<{ text: string; sha: string } | null>; change<T>(mutate: (state: any) => T | Promise<T>): Promise<T> }
 
 const oneLine = (text: unknown): string => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
-const userIds = (value: unknown): string[] => String(value ?? '').split(',').map(id => id.trim()).filter(Boolean);
 
 /** Failures in the saved state, each with a key that stays the same for the same failure. */
 function pendingAlerts(state: Json, now: Date): { key: string; text: string }[] {
@@ -1106,9 +1105,12 @@ function pendingAlerts(state: Json, now: Date): { key: string; text: string }[] 
 /** Tell the owner chat about new failures, once each. Does nothing when the bot is not set up. Never throws. */
 export async function alertFailures(store: AlertStore, options: NotifyOptions & { now?: Date }): Promise<void> {
   try {
-    const token = options.env.TELEGRAM_BOT_TOKEN;
-    const chatId = userIds(options.env.TELEGRAM_ALLOWED_USER_IDS)[0];
-    if (!token || !chatId) return;
+    // Same settings the bot itself uses: the dashboard's saved ones first, then the server variables.
+    const settingsStore = { readText: (file: string) => store.readText ? store.readText(file) : Promise.resolve(null) } as SettingsStore;
+    const bot = await botSettings({ env: options.env, store: settingsStore, log: options.log as any });
+    const token = bot.token;
+    const chatId = bot.users[0];
+    if (!bot.enabled || !token || !chatId) return;
     const now = options.now ?? new Date();
     // Mark them as told first, so the same failure is never sent twice.
     const fresh = await store.change((state: Json) => {

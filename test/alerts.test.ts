@@ -71,4 +71,21 @@ describe('failure alerts', () => {
     expect(studio.command).toHaveBeenCalled();
     expect(alert).toHaveBeenCalledTimes(1);
   });
+
+  it('uses the dashboard bot settings, and respects the off switch', async () => {
+    const files: Record<string, string> = { 'telegram/settings.json': JSON.stringify({ users: ['42'],
+      secrets: { TELEGRAM_BOT_TOKEN: '123456:' + 'a'.repeat(35) } }) };
+    const store: any = new MemoryStore();
+    store.readText = async (f: string) => files[f] ? { text: files[f], sha: 's' } : null;
+    store.state.drafts = [failedDraft];
+    const fetchFn = okFetch();
+    await alertFailures(store, { env: {}, fetchFn: fetchFn as any });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect(JSON.parse((fetchFn.mock.calls[0] as any)[1].body).chat_id).toBe('42');
+
+    files['telegram/settings.json'] = JSON.stringify({ enabled: false });
+    store.state.drafts = [{ id: 'd9', status: 'failed', error: 'x' }];
+    await alertFailures(store, { env: ENV, fetchFn: fetchFn as any });
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+  });
 });
