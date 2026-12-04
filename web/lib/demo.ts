@@ -3,7 +3,7 @@
 import type { Draft, PostFormat, PostType, Schedule, Source, SourceKind, State } from '../../lib/state.ts';
 import defaultPrompts from '../../config/prompts.json' with { type: 'json' };
 import { BUILT_IN, DUPLICATE_ERROR, POST_TYPE_NAME_ERROR as NAME_ERROR, SOURCE_NAME_ERROR, folderLink, parseDriveFolder, postTypeList, schedulesUsingPostType, schedulesUsingSource, sourceList } from './postTypes.ts';
-import { inZone } from './utils.ts';
+import { dueTasks, inZone } from './utils.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export interface DemoCommand { id: string; action: string; [more: string]: any }
@@ -191,6 +191,24 @@ export function demoCommand(state: State, command: DemoCommand): string | undefi
       result = `recovered-${missed.id}`;
       state.drafts.unshift({ ...sample, id: result, missed_run_id: missed.id, schedule_id: missed.schedule_id, created_at: new Date().toISOString(), status: 'draft' });
       Object.assign(missed, { draft_id: result, status: 'draft' });
+      break;
+    }
+    case 'run_due': {
+      const now = new Date().toISOString();
+      for (const task of dueTasks(state)) {
+        if (task.kind === 'draft') {
+          const item = state.drafts.find(d => d.id === task.id)!;
+          Object.assign(item, { status: 'published', published_at: now, scheduled_at: null, revision: item.revision + 1 });
+        } else {
+          const schedule = state.schedules.find(s => s.id === task.id)!;
+          const sample = demoState().drafts.find(d => d.type === task.type)!;
+          const id = `demo-run-${schedule.id}-${task.slot}`;
+          const status = task.mode === 'publish' ? 'published' : 'draft';
+          state.drafts.unshift({ ...sample, id, schedule_id: schedule.id, created_at: now, status, ...(status === 'published' ? { published_at: now } : {}) });
+          Object.assign(schedule, { last_slot: task.slot, last_run: now, last_draft_id: id, last_status: status, last_error: null });
+        }
+      }
+      state.scheduler = { last_started_at: now, last_finished_at: now };
       break;
     }
     case 'save_prompt': {
