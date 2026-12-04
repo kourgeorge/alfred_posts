@@ -6,7 +6,7 @@
 import { type Env, effectiveEnv, captureSettings } from './secrets.ts';
 import { isDue } from './schedule.ts';
 import { RunError, safeError } from './util.ts';
-import { notify as telegramNotify } from './telegram.ts';
+import { notify as telegramNotify, alertFailures } from './telegram.ts';
 import type { Studio } from './studio.ts';
 
 type Json = Record<string, any>;
@@ -27,6 +27,8 @@ export interface RunnerOptions {
   log?: (text: string) => void;
   /** Tell the Telegram chat how a command ended. */
   notify?: (command: Json, error?: string | null) => Promise<void>;
+  /** Tell the Telegram owner chat about new failures (once each). Never throws. */
+  alert?: () => Promise<void>;
   checkEveryMs?: number;
 }
 
@@ -36,6 +38,7 @@ export class Runner {
   private now: () => Date;
   private log: (text: string) => void;
   private notifyChat: (command: Json, error?: string | null) => Promise<void>;
+  private alertOwner: () => Promise<void>;
   private every: number;
   private timer: ReturnType<typeof setInterval> | null = null;
   private tail: Promise<void> = Promise.resolve();
@@ -51,6 +54,8 @@ export class Runner {
     this.now = options.now ?? (() => new Date());
     this.log = options.log ?? ((text: string) => console.log(text));
     this.every = options.checkEveryMs ?? CHECK_EVERY_MS;
+    this.alertOwner = options.alert ?? (() =>
+      alertFailures(this.store, { env: this.env(), log: this.log, now: this.now() }));
     this.notifyChat = options.notify ?? ((command, error) =>
       telegramNotify(command, this.store, { env: this.env(), log: this.log }, error));
   }
@@ -88,6 +93,17 @@ export class Runner {
   /** Start a dashboard command. Returns at once; the command runs when the line is free. */
   command(command: Json): Promise<void> {
     return this.enqueue(async () => {
+      try { await this.runCommand(command); } finally { await this.alertSafely(); }
+    });
+  }
+
+  /** A failing alert never breaks a run. */
+  private async alertSafely(): Promise<void> {
+    try { await this.alertOwner(); } catch { this.log('Telegram alert failed.'); }
+  }
+
+  private async runCommand(command: Json): Promise<void> {
+    {
       await this.captureSettings();
       try {
         await this.studio.command(command);
@@ -101,7 +117,7 @@ export class Runner {
         return;
       }
       await this.notifyChat(command);
-    });
+    }
   }
 
   /** A scheduled check that broke is saved as a failed run, so Activity shows it with the reason. */
@@ -134,8 +150,10 @@ export class Runner {
         await this.studio.tick(now);
       } catch (error) {
         await this.recordFailure(now, error);
+        await this.alertSafely();
         throw error;
       }
+      await this.alertSafely();
     });
   }
 
