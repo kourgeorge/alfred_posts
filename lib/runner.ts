@@ -140,7 +140,8 @@ export class Runner {
       const now = this.now();
       let due = false;
       try {
-        due = isDue((await this.store.read()).state as any, now);
+        const { state } = await this.store.read();
+        due = !(state as any).publishing_paused && isDue(state as any, now);
       } catch {
         due = false; // Trouble reading the state counts as nothing due.
       }

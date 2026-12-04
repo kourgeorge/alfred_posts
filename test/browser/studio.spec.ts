@@ -211,7 +211,7 @@ test('pending recurring slots stay visible until claimed or expired',()=> {
 test('schedule page shows one short line and no Run due button in the demo',async({page})=> {
   await demo(page);
   await page.getByRole('link',{name:'Schedule',exact:true}).click();
-  await expect(page.locator('.schedule-info').first()).toContainText('Checks every minute');
+  await expect(page.locator('.page-heading').first()).toContainText('Checks every minute');
   await expect(page.getByRole('button',{name:/Run due tasks/})).toHaveCount(0);
   await expect(page.locator('.schedule-warning')).toHaveCount(0);
 });

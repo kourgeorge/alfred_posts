@@ -454,6 +454,10 @@ export class Studio {
       await this.store.change((state: Json) => { state.studio_settings = { name, timezone }; });
       return null;
     }
+    if (action === 'set_pause_all') {
+      await this.store.change((state: Json) => { state.publishing_paused = command.paused === true; });
+      return null;
+    }
     if (action === 'save_model') {
       await saveModel(this.store, command, this.models);
       return null;
@@ -639,6 +643,8 @@ export class Studio {
 
   /** The scheduled check: refresh statuses, publish what is due, make due schedules' posts. */
   async tick(now: Date = this.clock()): Promise<void> {
+    // Pause all: publish nothing. Schedules keep their own state and resume when this is turned off.
+    if ((await this.store.read()).state.publishing_paused) return;
     this.media = null; // Read the saved keys again for every run.
     await this.store.change((s: Json) => { (s.scheduler ??= {}).last_started_at = nowIso(now); });
     await this.store.change((s: Json) => captureMissed(s as any, now));

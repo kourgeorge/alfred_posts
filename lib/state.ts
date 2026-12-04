@@ -174,6 +174,8 @@ export interface State {
   openai_test?: { ok: boolean; reason?: string; status?: number; models?: unknown; checked_at: IsoTime };
   connection_check?: { checked_at: IsoTime; ok: boolean; checks: ConnectionCheckItem[] };
   connection_settings?: { values: Record<string, string>; updated_at?: IsoTime; run_number?: number };
+  /** Studio-wide pause (holidays). Each schedule keeps its own enabled flag. */
+  publishing_paused?: boolean;
   scheduler?: { last_started_at?: IsoTime | null; last_finished_at?: IsoTime | null };
 }
 
@@ -216,7 +218,7 @@ export const ACTIONS = [
   'schedule_draft', 'cancel_draft', 'delete_draft', 'save_schedule', 'toggle_schedule', 'delete_schedule',
   'refresh', 'save_prompt', 'refresh_models', 'save_model', 'run_due', 'recover_missed',
   'save_source', 'delete_source', 'save_post_type', 'delete_post_type', 'check_connection',
-  'test_openai', 'refresh_stats', 'save_studio',
+  'test_openai', 'refresh_stats', 'save_studio', 'set_pause_all',
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -360,5 +362,6 @@ export function validateCommand(input: unknown): Command {
   if (action === 'save_studio' && (typeof command.name !== 'string' || command.name.length > 100
     || typeof command.timezone !== 'string' || !isTimezone(command.timezone)))
     fail('Invalid studio settings.');
+  if (action === 'set_pause_all' && typeof command.paused !== 'boolean') fail('Invalid pause setting.');
   return command;
 }

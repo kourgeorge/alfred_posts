@@ -86,12 +86,12 @@ export function ActivityPage(): ReactElement {
       <Heading title={t('Every post has a story.')} description={t('See what’s published, what’s on its way, and what needs a little attention.')}
         action={<button className="btn secondary" data-action="refresh" disabled={blocked} onClick={refresh('refresh', t('Refreshing publication status and stats…'), t('Activity refreshed'))}><Icon name="refresh" /> {t('Refresh')}</button>} />
       <div className="filter-bar activity-filters" role="group" aria-label={t('Filter activity')}>{filters.map(([value, label]) => (
-        <button key={value} data-action="filter" aria-pressed={filter === value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label} <span>{filterActivity(all, value).length}</span></button>))}</div>
+        <button key={value} data-action="filter" aria-pressed={filter === value} className={filter === value ? 'selected' : ''} onClick={() => setFilter(value)}>{label} <span>{filterActivity(all, value).length + (value === 'attention' ? failedOps.length : 0)}</span></button>))}</div>
       {filter === 'attention' && <p className="activity-help">{t('Overdue tasks, missed runs, and posts needing review stay here until handled. Upcoming posts appear under Scheduled.')}</p>}
       <section className="activity-feed">{filtered.length ? filtered.map(item => <ActivityCard key={item.id} item={item} />)
         : <EmptyState icon="activity" title={filter === 'published' ? t('No published posts yet') : t('Nothing here right now')}
           description={filter === 'published' ? t('Posts published through Alfred Studio appear here with their saved content.') : t('Your posts and scheduled tasks will appear here.')} />}</section>
-      {['all', 'attention'].includes(filter) && failedOps.length > 0 && (
+      {filter === 'attention' && failedOps.length > 0 && (
         <section className="panel operation-panel"><div className="section-title"><h2>{t('Recent workflow issues')}</h2></div>
           {failedOps.map(op => (
             <div className="operation-row" key={op.id}><span className="error-dot"></span><div><strong>{operationName(op.action)}</strong><OperationReason error={op.error} /></div><span className="muted">{formatDate(op.created_at)}</span></div>))}</section>)}

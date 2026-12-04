@@ -3,7 +3,7 @@ import type { Schedule } from '../../lib/state.ts';
 import { Icon } from '../components/icons.tsx';
 import { t } from '../i18n/i18n.ts';
 import { DraftRow } from '../components/DraftRow.tsx';
-import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
+import { PauseAllSwitch, PauseBanner } from '../components/PauseAll.tsx';
 import { useTypeLabel } from '../components/useTypeLabel.ts';
 import { openScheduleModal } from '../components/ScheduleForm.tsx';
 import { networkNames, Badge, EmptyState, Heading, TargetIcons, TypeIcon } from '../components/Shared.tsx';
@@ -26,9 +26,15 @@ function ScheduleCard({ schedule: s }: { schedule: Schedule }): ReactElement {
       <div className="schedule-card-main">
         <div><h3 dir="auto">{s.name}</h3><TargetIcons targets={targets} />
           <span className={`badge ${s.enabled ? 'active' : 'paused'}`}><i></i>{s.enabled ? t('Active') : t('Paused')}</span></div>
-        <p><span className="post-type-name" dir="auto">{typeLabel(s.type, s.post_type_id)}</span> <b>·</b> {s.days.map(d => dayNames()[d]).join(', ')} <b>·</b> {s.time} <b>·</b> {s.timezone} <b>·</b> {s.mode === 'draft' ? t('Prepare a draft') : t('Publish automatically')}
-          {targets.includes('instagram') && <> <b>·</b> {targets.map(n => networkNames[n]).join(' + ')}</>}
-          {s.instructions && <> <b>·</b> <span className="schedule-instructions-marker" title={s.instructions}>{t('Extra instructions')}</span></>}</p>
+        <ul className="schedule-chips">
+          <li className="chip post-type-name" dir="auto">{typeLabel(s.type, s.post_type_id)}</li>
+          <li className="chip">{s.days.map(d => dayNames()[d]).join(', ')}</li>
+          <li className="chip">{s.time}</li>
+          <li className="chip">{s.timezone}</li>
+          <li className="chip">{s.mode === 'draft' ? t('Prepare a draft') : t('Publish automatically')}</li>
+          {targets.includes('instagram') && <li className="chip">{targets.map(n => networkNames[n]).join(' + ')}</li>}
+          {s.instructions && <li className="chip schedule-instructions-marker" title={s.instructions}>{t('Extra instructions')}</li>}
+        </ul>
         {run && <div className="schedule-run"><Badge status={run.status} /><span>{formatDate(run.date)} · {message}</span></div>}
       </div>
       <div className="schedule-card-actions">
@@ -47,15 +53,14 @@ export function SchedulePage(): ReactElement {
   const lateRuns = state.schedules.filter(s => ['overdue', 'missed'].includes(scheduleRun(s, state.drafts)?.status ?? ''));
   return (
     <>
-      <Heading title={t('A little planning. A lot of freedom.')} description={t('Set it up once. Keep showing up for your audience.')}
-        action={<button className="btn primary" data-action="new-schedule" disabled={blocked} onClick={() => openScheduleModal(studio)}><Icon name="plus" /> {t('Add a schedule')}</button>} />
-      <div className="schedule-info"><Icon name="clock" />
-        <div><span>{state.scheduler?.last_finished_at ? t('Checks every minute · last post ran {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('Checks every minute · No post has run yet')}</span></div></div>
+      <Heading title={t('A little planning. A lot of freedom.')}
+        description={state.scheduler?.last_finished_at ? t('Checks every minute · last post ran {date}', { date: formatDate(state.scheduler.last_finished_at) }) : t('Checks every minute · No post has run yet')}
+        action={<><PauseAllSwitch /><button className="btn primary" data-action="new-schedule" disabled={blocked} onClick={() => openScheduleModal(studio)}><Icon name="plus" /> {t('Add a schedule')}</button></>} />
+      <PauseBanner />
       {lateRuns.length > 0 && (
         <div className="schedule-info schedule-warning" role="alert"><Icon name="info" />
           <div><strong>{t('Some posts missed their time.')}</strong>
             <span>{t('They will go out on the next check, or open Needs attention in Activity to prepare a missed draft.')}</span></div></div>)}
-      <WeeklyCalendar />
       <section className="schedules-list"><div className="section-title"><h2>{t('Recurring schedules')} <span className="count-chip">{state.schedules.length}</span></h2></div>
         {state.schedules.length ? state.schedules.map(s => <ScheduleCard key={s.id} schedule={s} />)
           : <EmptyState icon="calendar" title={t('Make room for consistency')} description={t('Add your first schedule. You can prepare drafts or publish automatically.')} />}</section>

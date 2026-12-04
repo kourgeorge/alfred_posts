@@ -90,6 +90,29 @@ describe('the clock', () => {
     r.stop();
   });
 
+  it('pause all: nothing runs while it is on, it resumes after, and each schedule keeps its own state', async () => {
+    store.state.schedules = [schedule(), schedule({ id: 'off', name: 'Off', enabled: false })];
+    store.state.drafts = [{ id: 'd1', status: 'scheduled', scheduled_at: '2026-01-05T10:00:00+00:00', revision: 0 }];
+    vi.setSystemTime(at(10, 5));
+    const media = { prepare: async () => ({ text: 'Caption', source: { key: 'k', name: 'N', sha256: 'x' }, preview: null }) };
+    const studio = new Studio(store, () => media as unknown as StudioMedia, { log: () => {} });
+    const r = runner(studio);
+    await r.command({ id: 'pause-on-1', action: 'set_pause_all', paused: true });
+    expect(store.state.publishing_paused).toBe(true);
+    await r.check();
+    await studio.tick(); // even a direct tick does nothing
+    expect(store.state.drafts).toHaveLength(1);
+    expect(store.state.drafts[0].status).toBe('scheduled');
+    expect(store.state.schedules[0].last_slot).toBe('2026-01-04@10:00');
+    expect(store.state.schedules.map((s: Json) => s.enabled)).toEqual([true, false]);
+    await r.command({ id: 'pause-off-2', action: 'set_pause_all', paused: false });
+    expect(store.state.publishing_paused).toBe(false);
+    expect(store.state.schedules.map((s: Json) => s.enabled)).toEqual([true, false]);
+    await r.check();
+    expect(store.state.schedules[0].last_slot).toBe('2026-01-05@10:00');
+    expect(store.state.drafts.length).toBeGreaterThan(1);
+  });
+
   it('an approved post with a time is published when its time comes', async () => {
     store.state.drafts = [{ id: 'd1', status: 'scheduled', scheduled_at: '2026-01-05T10:00:00+00:00' }];
     vi.setSystemTime(at(9, 59, 0));

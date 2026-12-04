@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { INSTAGRAM_STATS_DAYS, type Draft } from '../../lib/state.ts';
 import { Icon } from '../components/icons.tsx';
 import { locale, t } from '../i18n/i18n.ts';
+import { PauseBanner } from '../components/PauseAll.tsx';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, NetworkBadges, TargetIcons, TypeIcon } from '../components/Shared.tsx';
 import { DraftRow } from '../components/DraftRow.tsx';
 import { useTypeLabel } from '../components/useTypeLabel.ts';
@@ -99,6 +100,7 @@ export function Overview(): ReactElement {
     <>
       <Heading title={t('Overview')} description={t('What needs you today, and what is coming up.')}
         action={<button className="btn primary" data-action="new" onClick={() => newPost()}><Icon name="plus" /> {t('Create a post')}</button>} />
+      <PauseBanner />
       <section className="stats-grid" aria-label={t('Workspace totals')}>{stats.map(([n, label, icon, note]) => (
         <div className="stat-card" key={label}><div><span className="stat-label">{label}</span><strong>{two.format(n)}</strong><small>{note}</small></div><span className="stat-icon"><Icon name={icon} /></span></div>))}</section>
       {attention.length > 0 && (
