@@ -91,19 +91,19 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
   #toast { bottom: max(16px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
 
   .login-form-wrap > p, .page-heading p, .section-title p { font-size: 13px; }
-  .stat-label { font-size: 11px; }
-  .stat-card small { font-size: 10px; }
+  .stat-label { font-size: var(--fs-xs); }
+  .stat-card small { font-size: var(--fs-xs); }
   .stat-card { padding: 15px 10px; }
   .draft-row-main strong, .upcoming-row strong { font-size: 13px; }
-  .draft-row-main > span, .upcoming-row span:not(.type-icon), .cadence-note { font-size: 11px; }
-  .draft-row .badge { font-size: 10px; }
+  .draft-row-main > span, .upcoming-row span:not(.type-icon), .cadence-note { font-size: var(--fs-xs); }
+  .draft-row .badge { font-size: var(--fs-xs); }
   .section-title .text-link { font-size: 12px; }
   label, .settings-form label { font-size: 13px; }
-  label span { font-size: 10px; }
+  label span { font-size: var(--fs-xs); }
   .field-hint, .settings-form .field-hint, .micro-note { font-size: 12px; }
   .source-picker button, .filter-bar button, .editor-actions .btn,
   .activity-post-actions .text-link, .prompt-tools .text-link { font-size: 12px; }
-  .caption-meta, .source-label { font-size: 11px; }
+  .caption-meta, .source-label { font-size: var(--fs-xs); }
   .editor-actions { flex-wrap: wrap; gap: 8px; }
   .publish-actions { flex-wrap: wrap; }
   .publish-actions > .btn { flex: 1 1 140px; }
@@ -132,7 +132,7 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
   .schedule-info strong { font-size: 13px; }
   .schedule-info span, .schedule-card-main p { font-size: 12px; }
   .schedule-card-main h3 { font-size: 14px; }
-  .schedule-card-main .badge { font-size: 10px; }
+  .schedule-card-main .badge { font-size: var(--fs-xs); }
   .schedule-card-actions { gap: 4px; }
   .schedule-card { gap: 10px; }
   .one-time-row > .muted { white-space: normal; line-height: 1.7; }
