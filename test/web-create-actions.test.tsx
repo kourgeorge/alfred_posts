@@ -41,7 +41,7 @@ describe('deleting a draft with unsaved edits', () => {
     studio.selectedDraft = draft.id;
     const { container } = render(<StudioContext.Provider value={studio}><Create /></StudioContext.Provider>);
     fireEvent.click(container.querySelector('[data-action="delete-draft"], [aria-label*="elete"]')!);
-    const modal = (studio.openModal as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const modal = (studio.openModal as ReturnType<typeof vi.fn>).mock.calls[0]![0];
     render(<div>{modal.body}</div>);
     fireEvent.click(document.querySelector('[data-action="confirm-delete-draft"]')!);
     expect(studio.clearEdit).toHaveBeenCalledWith(draft.id);
