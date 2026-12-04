@@ -20,7 +20,7 @@ export function studioProfile(state: State): StudioProfile {
   const page = state.connection_check?.checks.find(check => check.id === 'page_access' && check.ok);
   const fromFacebook = typeof page?.page_name === 'string' ? page.page_name.trim() : '';
   const name = fromFacebook || state.studio_settings?.name?.trim() || t('Your studio');
-  const picture = typeof page?.page_picture === 'string' && /^https:\/\//.test(page.page_picture) ? page.page_picture : '';
+  const picture = typeof page?.page_picture === 'string' && /^data:image\/(jpeg|png|gif|webp);base64,/.test(page.page_picture) ? page.page_picture : '';
   return { name, initials: initials(name), picture, facebook: Boolean(fromFacebook), timezone: state.studio_settings?.timezone || DEFAULT_TIMEZONE };
 }
 

@@ -31,8 +31,8 @@ describe('Layout', () => {
     const state = emptyState();
     state.studio_settings = { name: 'Fallback', timezone: 'UTC' };
     state.connection_check = { checked_at: '2026-01-01T00:00:00Z', ok: true, checks: [
-      { network: 'facebook', id: 'page_access', ok: true, page_name: 'My Page', page_picture: 'https://example.com/p.jpg' }] };
-    expect(studioProfile(state)).toMatchObject({ name: 'My Page', initials: 'MP', picture: 'https://example.com/p.jpg', facebook: true });
+      { network: 'facebook', id: 'page_access', ok: true, page_name: 'My Page', page_picture: 'data:image/png;base64,AAAA' }] };
+    expect(studioProfile(state)).toMatchObject({ name: 'My Page', initials: 'MP', picture: 'data:image/png;base64,AAAA', facebook: true });
     expect(initials('אלפרד קור')).toBe('אק');
     expect(studioProfile(emptyState()).timezone).toBe('Asia/Jerusalem');
   });

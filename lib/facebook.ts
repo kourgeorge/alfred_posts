@@ -17,6 +17,22 @@ export class WorkflowError extends Error {
   }
 }
 
+/** Downloads a small picture and returns it as a data link, because the web page only allows its own pictures. */
+async function pictureAsDataUrl(fetchFn: FetchFn, url: string): Promise<string | null> {
+  try {
+    if (!/^https:\/\//.test(url)) return null;
+    const response = await fetchFn(url, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return null;
+    const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+    if (!/^image\/(jpeg|png|gif|webp)$/.test(type)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > 200_000) return null;
+    return `data:${type};base64,${bytes.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
 async function send(
   fetchFn: FetchFn,
   url: string,
@@ -199,11 +215,12 @@ export async function checkConnection(
       if (kind === 'PAGE') ok = String(info.profile_id ?? '') === pageId && page !== null;
       else ok = page !== null && !!page.access_token; // A user token works only when Facebook gives it a Page token.
       if (page) delete page.access_token; // Never keep the Page token around.
+      const picture = ok && page?.picture?.data?.url ? await pictureAsDataUrl(fetchFn, String(page.picture.data.url)) : null;
       checks.push(
         mk('facebook', ok ? 'page_access' : 'page_no_access', ok, {
           page_id: pageId,
           page_name: ok ? (page?.name ?? null) : null,
-          ...(ok && page?.picture?.data?.url ? { page_picture: String(page.picture.data.url) } : {}),
+          ...(picture ? { page_picture: picture } : {}),
           token_type: kind.toLowerCase() || null,
         }),
       );

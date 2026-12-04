@@ -64,7 +64,7 @@ for (const language of ['he', 'ar']) for (const width of [320, 390, 844, 1440]) 
     await page.getByRole('button', { name: label(language, 'Add a schedule'), exact: true }).tap();
     await page.locator('#schedule-name').fill('تجربة עברית');
     await page.locator('#schedule-time').fill('12:15');
-    await page.locator('#schedule-zone').fill('UTC');
+    await page.locator('#schedule-zone').selectOption('UTC');
     const saturday = page.locator('.day-picker label').filter({ has: page.locator('input[value="5"]') });
     await saturday.tap();
     await expect(saturday.locator('input')).toBeChecked();
