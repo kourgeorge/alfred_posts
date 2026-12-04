@@ -220,7 +220,7 @@ export function Create(): ReactElement {
     openModal({ title: t('Let this idea go?'), description: t('This deletes the draft and cancels its scheduled publication.'), body: (
       <div className="modal-actions"><button className="btn secondary" onClick={closeModal}>{t('Keep draft')}</button>
         <button className="btn danger-solid" data-action="confirm-delete-draft" onClick={() => {
-          closeModal(); const payload = draftCommand('delete_draft'); selectDraft(null);
+          closeModal(); const payload = draftCommand('delete_draft'); clearEdit(draft.id); selectDraft(null);
           void command(payload, t('Deleting your draft…'), t('Draft deleted'));
         }}>{t('Delete draft')}</button></div>) });
   }

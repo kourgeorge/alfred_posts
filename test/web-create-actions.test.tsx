@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { demoState } from '../web/lib/demo.ts';
 import { Create } from '../web/pages/Create.tsx';
@@ -31,6 +31,20 @@ describe('Create action bar', () => {
     expect(actions.slice(0, 4)).toEqual(['publish', 'schedule-draft', 'save-draft', 'revert-edits']);
     expect(container.querySelector('.publish-step span')?.textContent).toBe('03');
     expect(container.querySelectorAll('.caption-style-picker .field-hint')).toHaveLength(1);
+  });
+});
+
+describe('deleting a draft with unsaved edits', () => {
+  it('clears that draft\'s edits so the leave warning does not stay on', () => {
+    const studio = studioFor(null);
+    const draft = studio.state.drafts.find(d => d.status === 'draft')!;
+    studio.selectedDraft = draft.id;
+    const { container } = render(<StudioContext.Provider value={studio}><Create /></StudioContext.Provider>);
+    fireEvent.click(container.querySelector('[data-action="delete-draft"], [aria-label*="elete"]')!);
+    const modal = (studio.openModal as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    render(<div>{modal.body}</div>);
+    fireEvent.click(document.querySelector('[data-action="confirm-delete-draft"]')!);
+    expect(studio.clearEdit).toHaveBeenCalledWith(draft.id);
   });
 });
 
