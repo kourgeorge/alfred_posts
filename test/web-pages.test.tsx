@@ -302,17 +302,35 @@ describe('Settings tabs and the one OpenAI key', () => {
 });
 
 describe('overview layout', () => {
-  it('shows drafts before the week strip, coming up and recent posts, and has no full calendar', () => {
+  it('shows drafts before the week strip, coming up and recent posts, and shows the full weekly calendar', () => {
     const { container } = inStudio(fakeStudio(demoState()), <Overview />);
-    const order = ['.drafts-panel', '#week-strip', '.next-panel'].map(sel => container.querySelector(sel));
+    const order = ['.drafts-panel', '.week-panel', '.next-panel'].map(sel => container.querySelector(sel));
     order.forEach(el => expect(el).not.toBeNull());
     for (let i = 0; i < order.length - 1; i++) {
       expect(order[i]!.compareDocumentPosition(order[i + 1]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
     const recent = container.querySelector('.recent-panel');
     if (recent) expect(order[2]!.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(container.querySelector('.week-grid')).toBeNull();
+    expect(container.querySelector('.week-grid')).not.toBeNull();
+    expect(container.querySelector('.week-event')).not.toBeNull();
     expect(container.querySelector('.cadence-note')).toBeNull();
     container.querySelectorAll('.upcoming-details').forEach(el => expect(el.textContent).not.toMatch(/^\s*·/));
+  });
+});
+
+describe('weekly calendar', () => {
+  it('shows the schedules’ events on Overview and above the list on Schedule', () => {
+    const state = demoState();
+    const names = state.schedules.filter(s => s.enabled).map(s => s.name);
+    expect(names.length).toBeGreaterThan(0);
+    for (const page of [<Overview />, <SchedulePage />]) {
+      const { container } = inStudio(fakeStudio(state), page);
+      expect(container.querySelector('.week-grid')).not.toBeNull();
+      const events = Array.from(container.querySelectorAll('.week-event')).map(e => e.querySelector('strong')?.textContent);
+      for (const n of names) expect(events).toContain(n);
+      cleanup();
+    }
+    const { container } = inStudio(fakeStudio(state), <SchedulePage />);
+    expect(container.querySelector('.week-panel')!.compareDocumentPosition(container.querySelector('.schedules-list')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

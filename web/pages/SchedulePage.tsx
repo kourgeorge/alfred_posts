@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { Schedule } from '../../lib/state.ts';
 import { Icon } from '../components/icons.tsx';
 import { t } from '../i18n/i18n.ts';
+import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
 import { DraftRow } from '../components/DraftRow.tsx';
 import { PauseAllSwitch, PauseBanner } from '../components/PauseAll.tsx';
 import { useTypeLabel } from '../components/useTypeLabel.ts';
@@ -61,6 +62,7 @@ export function SchedulePage(): ReactElement {
         <div className="schedule-info schedule-warning" role="alert"><Icon name="info" />
           <div><strong>{t('Some posts missed their time.')}</strong>
             <span>{t('They will go out on the next check, or open Needs attention in Activity to prepare a missed draft.')}</span></div></div>)}
+      <WeeklyCalendar />
       <section className="schedules-list"><div className="section-title"><h2>{t('Recurring schedules')} <span className="count-chip">{state.schedules.length}</span></h2></div>
         {state.schedules.length ? state.schedules.map(s => <ScheduleCard key={s.id} schedule={s} />)
           : <EmptyState icon="calendar" title={t('Make room for consistency')} description={t('Add your first schedule. You can prepare drafts or publish automatically.')} />}</section>

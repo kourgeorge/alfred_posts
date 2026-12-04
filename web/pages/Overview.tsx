@@ -4,10 +4,11 @@ import { Icon } from '../components/icons.tsx';
 import { locale, t } from '../i18n/i18n.ts';
 import { PauseBanner } from '../components/PauseAll.tsx';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, NetworkBadges, TargetIcons, TypeIcon } from '../components/Shared.tsx';
+import { WeeklyCalendar } from '../components/WeeklyCalendar.tsx';
 import { DraftRow } from '../components/DraftRow.tsx';
 import { useTypeLabel } from '../components/useTypeLabel.ts';
 import { useStudio } from '../lib/studio.ts';
-import { dayNames, formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
+import { formatDate, nextOccurrence, postTargets, scheduleRun, typeName } from '../lib/utils.ts';
 
 export function instagramTotals(drafts: Draft[], now: Date = new Date()): { posts: number; likes: number; comments: number; reach: number } {
   const totals = { posts: 0, likes: 0, comments: 0, reach: 0 };
@@ -75,15 +76,6 @@ function RecentPosts(): ReactElement | null {
   );
 }
 
-function WeekStrip(): ReactElement {
-  const { state } = useStudio();
-  const counts = dayNames().map((day, i) => `${day} ${state.schedules.filter(sc => sc.enabled && sc.days.includes(i)).length || '—'}`);
-  return (
-    <p className="week-strip" id="week-strip" aria-label={t('This week')}><Icon name="calendar" /> <strong>{t('This week')}</strong> {counts.join(' · ')}{' '}
-      <a href="#schedule" className="text-link">{t('Manage schedules')} <Icon name="arrow" /></a></p>
-  );
-}
-
 export function Overview(): ReactElement {
   const { state, newPost } = useStudio();
   const attention = state.drafts.filter(d => ['failed', 'uncertain'].includes(d.status));
@@ -109,7 +101,7 @@ export function Overview(): ReactElement {
       <section className="panel drafts-panel"><div className="section-title"><div><h2>{t('On your desk')} <span className="count-chip">{drafts.length}</span></h2><p>{t('A few words away from ready.')}</p></div>
         <a className="text-link" href="#activity?filter=drafts">{t('Open drafts')} <Icon name="arrow" /></a></div>
         {drafts.length ? drafts.slice(0, 3).map(d => <DraftRow key={d.id} draft={d} />) : <EmptyState icon="edit" title={t('Room for your next idea')} description={t('Create a photo, video, or question post to get started.')} />}</section>
-      <InstagramTotals /><WeekStrip />
+      <WeeklyCalendar /><InstagramTotals />
       <div className="overview-grid">
         <section className="panel next-panel"><div className="section-title"><h2>{t('Coming up next')}</h2><a href="#schedule" className="text-link">{t('View all')} <Icon name="arrow" /></a></div>
           <UpcomingRows /></section>

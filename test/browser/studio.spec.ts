@@ -605,6 +605,7 @@ test('a schedule and a new post use the owner’s post type; the schedule keeps 
   expect(sent).toMatchObject({action:'save_schedule',schedule:{type:'image',post_type_id:'simulator-posts',source_id:null}});
   await page.reload();await open();
   await expect(card.locator('.post-type-name')).toHaveText('Simulator posts');
+  await expect(page.locator('.week-event').filter({hasText:'Simulator mornings'}).first()).toContainText('Simulator posts');
   await card.getByRole('button',{name:'Edit Simulator mornings'}).click();
   await expect(page.getByLabel('Post type',{exact:true})).toHaveValue('simulator-posts');
   await expect(page.getByLabel('Source',{exact:true})).toHaveValue('simulator');
@@ -746,9 +747,7 @@ test('Instagram results, skips and problems show in the editor and Activity', as
   await expect(recentPhoto.getByRole('link',{name:'View on Instagram'})).toBeVisible();
   await expect(page.locator('.recent-post[data-post-id="demo-video"] .network-badge[data-network="instagram"]')).toContainText('Failed');
   await expect(page.locator('.recent-post[data-post-id="demo-video"]').getByRole('link',{name:'View on Instagram'})).toHaveCount(0);
-  await page.getByRole('link',{name:'Schedule',exact:true}).click();
-  await expect(page.locator('.schedule-card .target-icons').first()).toBeVisible();
-  await page.getByRole('link',{name:'Overview',exact:true}).click();
+  await expect(page.locator('.week-event .target-icons').first()).toBeVisible();
   await page.locator('[data-action="open-draft"][data-id="old-draft"]').click();
   await expect(page.locator('.caption-panel .source-label')).toContainText('An older draft');
   await expect(page.getByRole('checkbox',{name:'Facebook',exact:true})).toBeChecked();

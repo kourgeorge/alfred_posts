@@ -3962,22 +3962,6 @@ and the Source pickers. */
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.week-strip {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-  font-size: var(--fs-xs);
-  color: var(--muted);
-  margin: 0 0 22px;
-}
-.week-strip .icon {
-  width: 14px;
-  height: 14px;
-}
-.week-strip .text-link {
-  margin-left: auto;
-}
 .attention-panel,
 .drafts-panel {
   margin-bottom: 22px;
