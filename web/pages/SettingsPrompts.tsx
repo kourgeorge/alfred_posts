@@ -113,7 +113,7 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
           onClick={() => openModal({ title: t('Add a post type'), description: t('A kind of post with its own prompt and source, for example Arabic videos or Simulator posts.'), body: <PostTypeForm /> })}><Icon name="plus" /> {t('Add a post type')}</button></div>
       <div className="format-picker post-type-picker" role="group" aria-label={t('Post types')}>{types.map(item => (
         <button type="button" key={item.id} className={`format-option ${item.id === type?.id ? 'selected' : ''}`} data-action="prompt-type" data-id={item.id} aria-pressed={item.id === type?.id} disabled={blocked}
-          onClick={() => { setTypeId(item.id); setStage('caption'); }}>
+          onClick={() => { setError(''); setTypeId(item.id); setStage('caption'); }}>
           <Icon name={item.format} /><span dir="auto">{postTypeLabel(item)}</span>{edited(item) && <span className="prompt-unsaved" title={t('Unsaved changes')}>{t('Edited')}</span>}</button>))}</div>
     </>);
   const heading = (
@@ -136,7 +136,7 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
         <div className="filter-bar prompt-stages" role="group" aria-label={t('News prompt stage')}>{([['news_selection', 'Select news'], ['caption', 'Write caption']] as [NewsStage, string][]).map(([s, label]) => {
           const on = (s === 'news_selection') === selection;
           const k = s === 'caption' ? type.id : 'news_selection';
-          return <button type="button" key={s} data-action="prompt-stage" data-stage={s} className={on ? 'selected' : ''} aria-pressed={on} disabled={blocked} onClick={() => setStage(s)}>{t(label)}{k in edits ? ` · ${t('Edited')}` : ''}</button>;
+          return <button type="button" key={s} data-action="prompt-stage" data-stage={s} className={on ? 'selected' : ''} aria-pressed={on} disabled={blocked} onClick={() => { setError(''); setStage(s); }}>{t(label)}{k in edits ? ` · ${t('Edited')}` : ''}</button>;
         })}</div>)}
       {!selection && (
         <>
@@ -165,9 +165,9 @@ export function Prompts({ edits, setEdits, typeId, setTypeId, stage, setStage }:
       <p className="field-hint">{hint}</p>
       <div className="prompt-tools">
         <button type="button" className="text-link" data-action="default-prompt" disabled={blocked}
-          onClick={() => setEdits(prev => ({ ...prev, [key]: selection ? { text: fallback, revision } : { text: fallback, name, source_id: sourceId, revision } }))}><Icon name="refresh" /> {t('Restore default')}</button>
+          onClick={() => { setError(''); setEdits(prev => ({ ...prev, [key]: selection ? { text: fallback, revision } : { text: fallback, name, source_id: sourceId, revision } })); }}><Icon name="refresh" /> {t('Restore default')}</button>
         <button type="button" className="text-link" data-action="discard-prompt" disabled={Boolean(pending) || !edit}
-          onClick={() => setEdits(prev => { const { [key]: _gone, ...rest } = prev; return rest; })}>{t('Discard changes')}</button>
+          onClick={() => { setError(''); setEdits(prev => { const { [key]: _gone, ...rest } = prev; return rest; }); }}>{t('Discard changes')}</button>
         {!selection && <button type="button" className="text-link danger" data-action="delete-post-type" data-id={type.id} disabled={blocked} onClick={askDelete}><Icon name="trash" /> {t('Delete post type')}</button>}</div>
       <div id="prompt-error" className="form-error" role="alert">{error}</div>
       <div className="settings-save prompt-save"><span><Icon name="lock" /> {t('Saved privately for future posts.')}</span>

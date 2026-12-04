@@ -204,6 +204,23 @@ describe('Settings page', () => {
     expect(studio.command).not.toHaveBeenCalled();
   });
 
+  it('clears the inline prompt error on discard and when another post type is picked', () => {
+    inStudio(fakeStudio(demoState()), <Settings />);
+    fireEvent.click(screen.getByRole('button', { name: 'AI prompts' }));
+    const save = () => {
+      fireEvent.change(screen.getByLabelText('Post type name'), { target: { value: 'video' } });
+      fireEvent.click(screen.getByRole('button', { name: /Save prompt/ }));
+    };
+    save();
+    expect(document.querySelector('#prompt-error')?.textContent).toBe('Another post type already has this name.');
+    fireEvent.click(document.querySelector('[data-action="discard-prompt"]') as HTMLElement);
+    expect(document.querySelector('#prompt-error')?.textContent).toBe('');
+    save();
+    expect(document.querySelector('#prompt-error')?.textContent).toBe('Another post type already has this name.');
+    fireEvent.click(document.querySelectorAll('[data-action="prompt-type"]')[1] as HTMLElement);
+    expect(document.querySelector('#prompt-error')?.textContent).toBe('');
+  });
+
   it('only explains the Telegram bot in the demo', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
