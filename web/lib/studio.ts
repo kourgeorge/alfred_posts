@@ -22,7 +22,7 @@ export interface SettingsMemory {
   promptEdits?: PromptEdits; promptType?: string | null; newsStage?: NewsStage; modelEdit?: ModelEdit | null;
 }
 
-export interface UploadJob { controller: AbortController; progress: number; replace?: boolean }
+export interface UploadJob { controller: AbortController; progress: number; replace?: boolean; kind?: 'video' | 'photo' }
 
 /** Unsaved changes to one draft. `revision` is the draft revision the edit started from. */
 export interface DraftEdit { text?: string; targets?: Network[]; instagramText?: string; revision?: number }

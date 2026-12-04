@@ -2,15 +2,11 @@
 .progress-notice .pending-copy>strong{display:block}
 .progress-bar{height:6px;border-radius:3px;background:#dbe5cf;margin-top:10px;overflow:hidden}
 .progress-bar>i{display:block;height:100%;background:#66884b;border-radius:3px;transition:width .2s}
-.progress-notice.inline{position:static;margin:14px 0;padding:14px 16px}
 .notice-icon{display:inline-flex;flex-shrink:0;width:18px;height:18px}
 .notice-icon .icon{width:18px;height:18px}
 /* A finished message inside the toast is a plain line with a check mark. */
 .progress-notice.done{display:flex;align-items:center;gap:10px;margin:0;padding:0;background:none;border:0;box-shadow:none;color:inherit}
 .progress-notice.done .pending-copy>strong{font-weight:500}
-#toast.visible{pointer-events:auto}
-#toast>*+*{margin-top:12px}
-#toast.error{min-width:min(340px,calc(100% - 32px));background:#fff4ee;color:#5b3322;border-color:#d9a58c;box-shadow:0 6px 30px #80533f33}
 .error-notice{display:flex;gap:12px;align-items:flex-start;max-width:540px}
 .error-notice>.notice-icon{margin-top:2px;color:#a4502c}
 .error-notice-copy{flex:1;min-width:0}

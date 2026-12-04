@@ -24,6 +24,6 @@ for (const [name, width, height] of [['desktop', 1280, 800], ['phone', 360, 740]
     const clipped = await toast.evaluate(el => ({ w: el.scrollWidth - el.clientWidth, h: el.scrollHeight - el.clientHeight }));
     expect(clipped.w).toBeLessThanOrEqual(1);
     expect(clipped.h).toBeLessThanOrEqual(1);
-    expect(box.width).toBeGreaterThan(width / 2 + 20);
+    expect(box.width).toBeGreaterThan(Math.min(width, 400) - 40);
   });
 }

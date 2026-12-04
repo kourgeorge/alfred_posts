@@ -181,7 +181,7 @@ test('Password login, dispatch payload and saved credentials use the studio serv
   expect(requests.some(r=>r.url.endsWith('/secrets/public-key'))).toBeFalsy();
   await page.getByRole('link',{name:'Create a post'}).click();
   await page.getByRole('button',{name:'Generate photo draft'}).click();
-  await expect(page.locator('.pending-banner')).toContainText('Creating your draft');
+  await expect(page.locator('#toast .progress-notice.working')).toContainText('Creating your draft');
   const sent=JSON.parse(requests.find(r=>r.url.endsWith('/commands')).body);
   expect(sent).toMatchObject({action:'generate',type:'image'});
   expect(requests.filter(r=>!r.url.endsWith('/login')).every(r=>r.auth==='Bearer test-session')).toBeTruthy();
@@ -254,8 +254,8 @@ for (const width of [1440,390]) test(`Waiting and running feedback stays visible
   await expect(page.locator('#caption')).toHaveValue(caption);
   await expect(page.locator('#caption')).toHaveAttribute('data-preserved','yes');
   await page.evaluate(()=>window.scrollTo(0,450));
-  const banner=await page.locator('.pending-banner').boundingBox();
-  expect(banner.y).toBeGreaterThanOrEqual(width<650?62:0);
+  const banner=await page.locator('#toast .progress-notice.working').boundingBox();
+  expect(banner.y).toBeGreaterThanOrEqual(0);
   expect(banner.y+banner.height).toBeLessThan(850);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBeTruthy();
   await page.screenshot({path:`test-results/pending-${width}.png`});
@@ -269,7 +269,7 @@ for (const width of [1440,390]) test(`Waiting and running feedback stays visible
   Object.assign(remote.operations[0],{status:failed?'failed':'complete',error:'The draft changed in another session.',result:remote.drafts[0].id});
   if(!failed) Object.assign(remote.drafts[0],{text:caption,revision:2});
   await page.clock.fastForward(9000);
-  await expect(page.locator('.pending-banner')).toHaveCount(0);
+  await expect(page.locator('#toast .progress-notice.working')).toHaveCount(0);
   await expect(page.locator('#toast')).toContainText(failed?'changed in another session':'Draft saved');
   await expect(page.getByRole('button',{name:'Save draft',exact:true})).toBeEnabled();
   await expect(page.locator('#caption')).toHaveValue(caption);

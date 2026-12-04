@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ErrorNotice, ProgressNotice } from '../web/components/Notice.tsx';
+import { ProgressOverlay } from '../web/components/ProgressOverlay.tsx';
 
 afterEach(cleanup);
 
@@ -12,7 +13,7 @@ describe('ProgressNotice', () => {
     expect(screen.getByText('Writing the caption…')).toBeTruthy();
     expect(screen.getByRole('timer').textContent).toContain('Elapsed');
     expect(document.querySelector('.spinner')).not.toBeNull();
-    expect(document.querySelector('.pending-banner')).not.toBeNull();
+    expect(document.querySelector('.progress-notice.working')).not.toBeNull();
   });
 
   it('shows a percent bar and a cancel button for an upload', () => {
@@ -27,7 +28,32 @@ describe('ProgressNotice', () => {
     render(<ProgressNotice done title="Draft saved" />);
     expect(screen.getByText('Draft saved')).toBeTruthy();
     expect(document.querySelector('.spinner')).toBeNull();
-    expect(document.querySelector('.pending-banner')).toBeNull();
+    expect(document.querySelector('.progress-notice.working')).toBeNull();
+  });
+});
+
+describe('ProgressOverlay', () => {
+  const pending = { id: 'a', action: 'x', label: 'Creating your draft…', success: 'ok', started: Date.now(), phase: 'running' as const, openResult: false };
+  const idle = { pending: null, uploading: null, demo: false, done: null, error: null, onDismiss: () => {} };
+
+  it('stacks a running command and an upload, and the upload can be cancelled', () => {
+    const controller = new AbortController();
+    render(<ProgressOverlay {...idle} pending={pending} uploading={{ controller, progress: 40, kind: 'video' }} />);
+    const host = document.querySelector('#toast')!;
+    expect(host.getAttribute('aria-live')).toBe('polite');
+    expect(host.textContent).toContain('Creating your draft…');
+    expect(host.querySelector('#upload-progress [role="progressbar"]')!.getAttribute('aria-valuenow')).toBe('40');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel upload' }));
+    expect(controller.signal.aborted).toBe(true);
+  });
+
+  it('shows a finished message and an error that can be dismissed', () => {
+    const dismiss = vi.fn();
+    render(<ProgressOverlay {...idle} done="Draft saved" error={{ error: { message: 'It failed.', details: 'why', network: false } }} onDismiss={dismiss} />);
+    expect(screen.getByText('Draft saved')).toBeTruthy();
+    expect(screen.getByText('It failed.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(dismiss).toHaveBeenCalled();
   });
 });
 

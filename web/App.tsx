@@ -7,7 +7,7 @@ import { demoCommand, demoState } from './lib/demo.ts';
 import { SchedulePage } from './pages/SchedulePage.tsx';
 import { Settings } from './pages/Settings.tsx';
 import { Icon } from './components/icons.tsx';
-import { ErrorNotice, ProgressNotice } from './components/Notice.tsx';
+import { ProgressOverlay } from './components/ProgressOverlay.tsx';
 import { explainError, type Explained } from './lib/errors.ts';
 import { applyLocale, setLocale, sourceMessage, t, type Language } from './i18n/i18n.ts';
 import { Layout, PAGES, type Page } from './components/Layout.tsx';
@@ -245,7 +245,7 @@ export function App(): ReactElement {
     <>
       {signedIn ? (
         <StudioContext.Provider value={studio}>
-          <Layout page={page} pending={pending} demo={demo} onLanguage={changeLanguage} onLock={lock}>
+          <Layout page={page} demo={demo} onLanguage={changeLanguage} onLock={lock}>
             {page === 'overview' && <Overview />}
             {page === 'create' && <Create />}
             {page === 'schedule' && <SchedulePage />}
@@ -255,10 +255,7 @@ export function App(): ReactElement {
           {modal && <Dialog modal={modal} onClose={closeModal} />}
         </StudioContext.Provider>
       ) : <Login onSubmit={login} onDemo={startDemo} onLanguage={changeLanguage} />}
-      <div id="toast" aria-live="polite" className={errorState ? 'visible error' : toastState ? 'visible' : ''}>
-        {errorState && <ErrorNotice error={errorState.error} onDismiss={dismissError} {...(errorState.retry ? { onRetry: errorState.retry } : {})} />}
-        {toastState && <ProgressNotice done title={toastText} />}
-      </div>
+      <ProgressOverlay pending={pending} uploading={uploading} demo={demo} done={toastState ? toastText : null} error={errorState} onDismiss={dismissError} />
     </>
   );
 }

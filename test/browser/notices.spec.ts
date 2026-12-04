@@ -10,7 +10,7 @@ test('a long action shows a busy state, then a finished message (demo)', async (
   const generate = page.getByRole('button', { name: 'Generate photo draft' });
   await generate.click();
   // Busy: the progress notice says what is happening and the button cannot be pressed again.
-  const banner = page.locator('.progress-notice.working');
+  const banner = page.locator('#toast .progress-notice.working');
   await expect(banner).toBeVisible();
   await expect(banner).toContainText('Creating your draft');
   await expect(banner.locator('.pending-message')).not.toBeEmpty();
@@ -18,7 +18,7 @@ test('a long action shows a busy state, then a finished message (demo)', async (
   await expect(generate).toBeDisabled();
   // Finished: the busy notice goes and a finished message appears.
   await page.clock.fastForward(600);
-  await expect(page.locator('.progress-notice.working')).toHaveCount(0);
+  await expect(page.locator('#toast .progress-notice.working')).toHaveCount(0);
   await expect(page.locator('#toast .progress-notice.done')).toContainText('(demo only)');
   // A success message fades by itself.
   await page.clock.fastForward(7000);
@@ -47,7 +47,7 @@ test('a failed request shows a readable error with Details and Retry, and it sta
   const error = page.locator('#toast .error-notice');
   await expect(error).toContainText('Could not reach the studio');
   await expect(error).not.toContainText('Failed to fetch');
-  await expect(page.locator('.pending-banner')).toHaveCount(0);
+  await expect(page.locator('#toast .progress-notice.working')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Generate photo draft' })).toBeEnabled();
 
   // Details: the technical text is behind a toggle.
@@ -64,5 +64,21 @@ test('a failed request shows a readable error with Details and Retry, and it sta
   await error.getByRole('button', { name: 'Retry' }).click();
   await expect.poll(() => commands).toBe(2);
   await expect(page.locator('#toast .error-notice')).toHaveCount(0);
-  await expect(page.locator('.progress-notice.working')).toBeVisible();
+  await expect(page.locator('#toast .progress-notice.working')).toBeVisible();
+});
+
+test('progress is a floating overlay that stays while you move between pages (demo)', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore the demo' }).click();
+  await page.getByRole('link', { name: 'Create a post' }).click();
+  await page.getByRole('button', { name: 'Generate photo draft' }).click();
+  const working = page.locator('#toast .progress-notice.working');
+  await expect(working).toContainText('Creating your draft');
+  await page.getByRole('link', { name: 'Schedule' }).click();
+  await expect(working).toContainText('Creating your draft');
+  await expect(page.locator('main .progress-notice')).toHaveCount(0);
+  await page.clock.fastForward(600);
+  await expect(working).toHaveCount(0);
+  await expect(page.locator('#toast .progress-notice.done')).toBeVisible();
 });

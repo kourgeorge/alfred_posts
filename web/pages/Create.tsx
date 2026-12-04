@@ -3,14 +3,13 @@ import type { Draft, Network, PostType } from '../../lib/state.ts';
 import captionStyles from '../../config/caption_styles.json' with { type: 'json' };
 import { fileDetails, uploadFile, uploadedMedia, type FileDetails, type UploadManifest } from '../lib/uploads.ts';
 import { Icon } from '../components/icons.tsx';
-import { ProgressNotice } from '../components/Notice.tsx';
 import { explainError } from '../lib/errors.ts';
 import { number, sourceMessage, t } from '../i18n/i18n.ts';
 import { postTypeLabel, postTypeList, resolvePostType, resolveSource, sourceList } from '../lib/postTypes.ts';
 import { Badge, EmptyState, FacebookLink, Heading, InstagramLink, InstagramResult, MediaPreview, NetworkBadges, NetworkIcon, TypeIcon, networkNames } from '../components/Shared.tsx';
 import { NetworkChoices } from '../components/NetworkChoices.tsx';
 import { SourceSelect } from '../components/ScheduleForm.tsx';
-import { useStudio } from '../lib/studio.ts';
+import { useStudio, type UploadJob } from '../lib/studio.ts';
 import { INSTAGRAM_CAPTION_LIMIT, editable, formatDate, inZone, newsUrl, postTargets, sourceUrl, typeName, zonedParts } from '../lib/utils.ts';
 
 type SourceMode = 'library' | 'upload' | 'news';
@@ -152,7 +151,7 @@ export function Create(): ReactElement {
     if (blocked) return;
     const text = description.trim();
     if (!selection || !text || text.length > 2000) { setUploadError(t('Choose an image or video and describe it in a few words.')); return; }
-    const job = { controller: new AbortController(), progress: 0 };
+    const job: UploadJob = { controller: new AbortController(), progress: 0, kind: selection.details.type === 'video' ? 'video' : 'photo' };
     setUploading(job); setUploadError('');
     try {
       // The demo keeps the file in the browser and sends nothing.
@@ -179,7 +178,7 @@ export function Create(): ReactElement {
     const id = crypto.randomUUID(), url = URL.createObjectURL(file);
     // Taken now, so caption edits made before choosing the file are saved with it.
     const payload = draftCommand('replace_media', { type: details.type, upload_id: id, ...(demo ? { demo_upload: { id, ...details } } : {}) });
-    const job = { controller: new AbortController(), progress: 0, replace: true };
+    const job: UploadJob = { controller: new AbortController(), progress: 0, replace: true, kind: details.type === 'video' ? 'video' : 'photo' };
     setUploading(job);
     try {
       if (!demo) await uploadFile(file, id, progress => { job.progress = progress; setUploading({ ...job }); }, job.controller.signal);
@@ -194,13 +193,6 @@ export function Create(): ReactElement {
     }
   }
 
-  const cancelUpload = () => uploading?.controller.abort();
-  const uploadProgress = (job: { progress: number }) => {
-    const kind = (selection?.details.type ?? draft?.type) === 'video' ? 'video' : 'photo';
-    return <ProgressNotice id="upload-progress" className="inline" onCancel={cancelUpload} percent={job.progress}
-      title={t(kind === 'video' ? 'Uploading your video… {progress}%' : 'Uploading your photo… {progress}%', { progress: number(job.progress) })}
-      step={job.progress >= 100 ? t('Almost done. Saving your file…') : t('Keep this tab open until the upload finishes.')} />;
-  };
 
   function askPublish() {
     if (!draft) return;
@@ -316,7 +308,6 @@ export function Create(): ReactElement {
           <p className="field-hint">{t('A few words are enough. Your description and saved writing instructions guide the caption.')}</p>
           {stylePicker}
           <div id="upload-error" className="form-error" role="alert">{uploadError}</div>
-          {uploading && !uploading.replace && uploadProgress(uploading)}
           <button className="btn primary generate-btn" type="submit" disabled={dis || !selection || !description.trim()}><Icon name="spark" /> {t('Generate caption')}</button>
         </form>)}
       <div className="micro-note">{t('Creates a preview. You decide when to publish.')}</div></div>
@@ -337,9 +328,7 @@ export function Create(): ReactElement {
             <div className="replace-media">
               <input id="replace-media" ref={replaceInput} type="file" accept={MEDIA_TYPES} aria-label={t('Replace photo or video')} hidden disabled={dis} onChange={e => void replaceMedia(e)} />
               <button type="button" className="btn secondary" data-action="replace-media" aria-controls="replace-media" disabled={dis} onClick={() => { if (replaceInput.current) { replaceInput.current.value = ''; replaceInput.current.click(); } }}><Icon name="image" /> {t('Replace photo or video')}</button>
-              {uploading?.replace
-                ? uploadProgress(uploading)
-                : <p className="field-hint">{t('JPG, PNG, WebP up to 10 MB; MP4 or MOV up to 50 MB. Your caption stays as it is.')}</p>}</div>)}
+              <p className="field-hint">{t('JPG, PNG, WebP up to 10 MB; MP4 or MOV up to 50 MB. Your caption stays as it is.')}</p></div>)}
           <label htmlFor="caption">{t('Post caption')} <span>{t('Hebrew supported')}</span></label>
           <textarea id="caption" dir="auto" maxLength={12000} readOnly={readonly} value={text} onChange={e => change({ text: e.target.value, revision: edit?.revision ?? draft.revision })} />
           <div className="caption-meta"><span id="caption-count" className={overLimit ? 'over' : ''}>{count(text)}</span><span id="edit-state">{unsaved ? t('Unsaved changes') : t('Saved draft')}</span></div>

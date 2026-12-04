@@ -54,7 +54,7 @@ for (const width of [1440,390]) test(`saved settings and replacement visibility 
   await page.getByLabel('Facebook page ID',{exact:true}).fill('987654321');
   await page.getByRole('button',{name:'Save credentials',exact:true}).click();
   await expect(page.locator('#toast')).toContainText('Saved connection settings refreshed');
-  await expect(page.locator('.pending-banner')).toHaveCount(0);
+  await expect(page.locator('#toast .progress-notice.working')).toHaveCount(0);
   await expect(page.getByLabel('Facebook page ID',{exact:true})).toHaveValue('987654321');
   expect(saved).toEqual({FB_PAGE_ID:'987654321',OPENAI_API_KEY:'replacement-api-key',FB_PAGE_ACCESS_TOKEN:'replacement-page-token',TAVILY_API_KEY:'replacement-tavily-key'});
   expect(commands.map(c=>c.action)).toEqual(['refresh']);

@@ -2,23 +2,13 @@ import { useEffect, useRef, useState, type ReactElement, type ReactNode } from '
 import { Icon } from './icons.tsx';
 import { LanguagePicker } from './LanguagePicker.tsx';
 import { t, type Language } from '../i18n/i18n.ts';
-import { ProgressNotice } from './Notice.tsx';
 import { Brand } from './Shared.tsx';
-import type { Pending } from '../lib/studio.ts';
 
 export const PAGES = ['overview', 'create', 'schedule', 'activity', 'settings'] as const;
 export type Page = typeof PAGES[number];
 
-function PendingBanner({ pending, demo }: { pending: Pending; demo: boolean }): ReactElement {
-  const stage = demo ? t('Demo in progress') : pending.phase === 'sending' ? t('Sending request') : t('In progress');
-  // The step comes from the studio while it works; until then a short plain line.
-  const step = demo ? t('Simulating your request. No real post will be sent.') : pending.phase === 'sending' ? t('Sending your request to the studio. Please keep this tab open.')
-    : t(pending.step || 'Working on it. The result will appear here when it is ready.');
-  return <ProgressNotice stage={stage} title={t(pending.label)} step={step} started={pending.started} />;
-}
-
-export function Layout({ page, pending, demo = false, onLanguage, onLock, children }: {
-  page: Page; pending: Pending | null; demo?: boolean; onLanguage: (language: Language) => void; onLock: () => void; children: ReactNode;
+export function Layout({ page, demo = false, onLanguage, onLock, children }: {
+  page: Page; demo?: boolean; onLanguage: (language: Language) => void; onLock: () => void; children: ReactNode;
 }): ReactElement {
   const [navOpen, setNavOpen] = useState(false);
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 650px)').matches ?? false);
@@ -79,7 +69,7 @@ export function Layout({ page, pending, demo = false, onLanguage, onLock, childr
           <div className="topbar-end"><LanguagePicker onChange={onLanguage} onOpen={() => setNavOpen(false)} />{demo && <span className="session-pill"><Icon name="info" />{t('Demo mode')}</span>}</div></header>
         {demo && <div className="demo-banner" inert={open}><span><strong>{t('A look around your future studio.')}</strong> {t('You’re using sample content.')}</span>
           <button data-action="logout" onClick={onLock}>{t('Open your studio')} <Icon name="arrow" /></button></div>}
-        <main id="main-content" inert={open}>{pending && <PendingBanner pending={pending} demo={demo} />}{children}</main>
+        <main id="main-content" inert={open}>{children}</main>
         <footer className="workspace-footer" inert={open}><span>Alfred Studio</span><span><Icon name="clock" /> {t('Times shown in Israel time unless specified')}</span></footer>
       </div>
     </div>

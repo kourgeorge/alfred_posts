@@ -87,9 +87,8 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
     padding-right: max(20px, env(safe-area-inset-right));
   }
   .workspace-footer, .login-panel { padding-bottom: max(30px, env(safe-area-inset-bottom)); }
-  .pending-banner { top: calc(74px + env(safe-area-inset-top)); }
   .pending-meta { flex-wrap: wrap; }
-  #toast { bottom: max(15px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+  #toast { bottom: max(16px, env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
 
   .login-form-wrap > p, .page-heading p, .section-title p { font-size: 13px; }
   .stat-label { font-size: 11px; }
@@ -156,7 +155,7 @@ dialog { max-height: calc(100dvh - 40px); overscroll-behavior: contain; }
 }
 
 @media (max-height: 500px) {
-  .pending-banner, .preview-column { position: static; }
+  .preview-column { position: static; }
   .sidebar { padding-top: 15px; }
   .workspace-card { margin-top: 10px; margin-bottom: 15px; }
   .sidebar-bottom { padding-top: 15px; }
