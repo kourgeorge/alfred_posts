@@ -616,6 +616,28 @@ describe('Settings: Telegram bot', () => {
     expect((await w.api('/api/telegram', token)).json().openai_key_set).toBe(true);
   });
 
+  it('saving a new main key or base URL replaces an older bot-only copy', async () => {
+    const w = await world({ ai: [said('Hi')] });
+    const token = await w.login();
+    fs.mkdirSync(path.join(w.dir, 'telegram'), { recursive: true });
+    fs.writeFileSync(path.join(w.dir, 'telegram', 'settings.json'), JSON.stringify({ revision: 1,
+      secrets: { OPENAI_API_KEY: 'sk-old-bot-key-1234567890', TELEGRAM_BOT_TOKEN: '123:secret-bot-token' }, openai_base: 'https://old.example/v1' }));
+    expect((await w.api('/api/secrets/OPENAI_API_KEY', token, { method: 'PUT', value: { value: 'sk-new-main-key-1234567890' } })).statusCode).toBe(204);
+    expect((await w.api('/api/secrets/OPENAI_BASE_URL', token, { method: 'PUT', value: { value: 'https://new.example/v1' } })).statusCode).toBe(204);
+    const stored = JSON.parse(fs.readFileSync(path.join(w.dir, 'telegram', 'settings.json'), 'utf8'));
+    expect(stored.secrets).toEqual({ TELEGRAM_BOT_TOKEN: '123:secret-bot-token' });
+    expect(stored.openai_base).toBeUndefined();
+    await w.webhook(message({ text: 'hello' }));
+    expect(w.openai.map(r => r.authorization)).toEqual(['Bearer sk-new-main-key-1234567890']);
+  });
+
+  it('the saved settings are captured when the page first asks for the state', async () => {
+    const w = await world({ env: { FB_PAGE_ID: '98765' } });
+    const token = await w.login();
+    const state = (await w.api('/api/state', token)).json();
+    expect(state.connection_settings.values.FB_PAGE_ID).toBe('98765');
+  });
+
   it('connects with the saved token', async () => {
     const w = await world({ env: { STUDIO_SETTINGS_KEY: '', SETTINGS_KEY: SETTINGS_KEY } });
     const token = await w.login();

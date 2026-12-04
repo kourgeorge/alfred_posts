@@ -960,6 +960,21 @@ export async function saveTelegram(origin: string, deps: SettingsDeps, input: un
   throw new HttpError(503, 'The settings are busy. Try again shortly.');
 }
 
+/** The main OpenAI key or base URL changed: forget the bot's older saved copy so the bot follows the main one. */
+export async function dropBotOpenAi(deps: SettingsDeps, name: 'OPENAI_API_KEY' | 'OPENAI_BASE_URL'): Promise<void> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { saved, sha } = await read(deps);
+    if (name === 'OPENAI_API_KEY' ? !saved.secrets?.OPENAI_API_KEY : saved.openai_base === undefined) return;
+    const next: Json = { ...saved, revision: (saved.revision ?? 0) + 1, updated_at: new Date().toISOString() };
+    if (name === 'OPENAI_API_KEY') {
+      const secrets = plainSecrets(deps.env, saved, deps.log ?? console.error);
+      delete secrets.OPENAI_API_KEY;
+      next.secrets = secrets;
+    } else delete next.openai_base;
+    if (await deps.store.writeText(FILE, JSON.stringify(next), sha)) return;
+  }
+}
+
 /** POST /api/telegram/connect: point the bot at this server. */
 export async function connectTelegram(origin: string, deps: SettingsDeps): Promise<Json> {
   const settings = await botSettings(deps);

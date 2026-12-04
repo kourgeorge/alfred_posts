@@ -13,9 +13,9 @@ import fastifyStatic from '@fastify/static';
 import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { CommandError, validateCommand } from './lib/state.ts';
 import { HttpError, LoginThrottle, UPLOAD_CHUNK, UPLOAD_ID, authenticated, base64Size, clientIp, createSession, parseJson, uploadManifest, validPassword } from './lib/auth.ts';
-import { readSecrets, SecretsError, writeSecret, type Env, SECRET_NAMES, effectiveEnv } from './lib/secrets.ts';
+import { captureSettings, readSecrets, SecretsError, writeSecret, type Env, SECRET_NAMES, effectiveEnv } from './lib/secrets.ts';
 import { PREVIEW_PREFIX, StoreError, FileStore } from './lib/store.ts';
-import { botSettings, handleTelegram, type BotDeps, connectTelegram, saveTelegram, telegramStatus, type SettingsDeps } from './lib/telegram.ts';
+import { botSettings, dropBotOpenAi, handleTelegram, type BotDeps, connectTelegram, saveTelegram, telegramStatus, type SettingsDeps } from './lib/telegram.ts';
 import { Runner } from './lib/runner.ts';
 import { createStudio } from './lib/studio.ts';
 import { setupTelegram } from './lib/telegram.ts';
@@ -163,7 +163,14 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
 
   // ---- state and previews ----
   app.get('/api/state', async (_request, reply) => {
-    const { state } = await store.read();
+    let { state } = await store.read();
+    // Saved settings (page ID and so on) are captured the first time they are asked for, so Settings never has to wait for a command.
+    if (!state.connection_settings) {
+      try {
+        await store.change((draft: Json) => { if (!draft.connection_settings) captureSettings(draft, botEnv()); });
+        state = (await store.read()).state;
+      } catch { log('Could not save the settings snapshot.'); }
+    }
     // Draft images are never sent inline: the page asks for each one on demand.
     for (const draft of (state.drafts ?? []) as Json[])
       if (typeof draft?.preview === 'string' && draft.preview.startsWith(PREVIEW_PREFIX)) {
@@ -244,6 +251,8 @@ export async function createApp(options: AppOptions): Promise<FastifyInstance> {
     const text = typeof value?.value === 'string' ? value.value : '';
     if (!text.trim() || text.length > 100000) throw new HttpError(400, 'Enter a value to save.');
     writeSecret(env(), name, text);
+    // The bot has no key of its own any more: a new main key or base URL replaces an older bot-only copy.
+    if (name === 'OPENAI_API_KEY' || name === 'OPENAI_BASE_URL') await dropBotOpenAi(settingsDeps(), name);
     return json(reply, null, 204);
   });
 
